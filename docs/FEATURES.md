@@ -33,9 +33,9 @@
 
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
-| 16 | Git 状态感知 | 🔵 已计划 | P1 | 无 | 当前分支、变更文件、最近提交 |
-| 17 | 项目结构扫描 | 🔵 已计划 | P1 | 无 | 文件树、构建配置识别 |
-| 18 | 上下文自动注入 | 🔵 已计划 | P1 | Git 状态、项目扫描 | 自动将项目上下文注入系统提示词 |
+| 16 | Git 状态感知 | 🟢 已实现 | P1 | git CLI | `project/git.rs`，gix + git CLI 双通道，分支/变更/提交 |
+| 17 | 项目结构扫描 | 🟢 已实现 | P1 | 无 | `project/scanner.rs`，文件树、项目类型、构建配置检测 |
+| 18 | 上下文自动注入 | 🟢 已实现 | P1 | Git 状态、项目扫描 | `project/context.rs`，`build_context_text()` 生成 `<project_context>` XML |
 | 19 | 项目侧边栏 | 🔵 已计划 | P2 | Git 状态、项目扫描 | GitStatusPanel、FileTree |
 
 ## 上下文窗口
@@ -85,6 +85,7 @@
 | 2026-05-04 | 配置管理实现：`config/settings.rs`（AppConfig/LlmConfig/AgentConfig/ContextConfig/FeatureFlags + TOML 序列化）、`config/file.rs`（平台路径读写 + 600 权限）、`config/feature_flags.rs`（运行时检查）。engine.rs 已统一使用此配置模块 |
 | 2026-05-04 | 对话管理实现：`conversation/message.rs`（Message 枚举 + Conversation 结构体 + ChatMessage 转换）、`conversation/store.rs`（ConversationStore + JSON 持久化 + index.json 索引）、`conversation/summary.rs`（标题生成 + 消息摘要） |
 | 2026-05-04 | Tauri 桥接层实现：`state.rs`（AppState + TauriEventEmitter）、`events.rs`（事件常量）、`commands/`（chat/config/project/tools/system 共 12 个 IPC 命令）、`lib.rs`（应用构建 + 插件注册）、`main.rs`（入口）。oa-core 全部模块已串联 |
+| 2026-05-04 | 项目上下文实现：`project/scanner.rs`（文件树/项目类型/构建配置检测）、`project/git.rs`（gix + git CLI 双通道，分支/变更/提交）、`project/context.rs`（上下文注入文本）、`tools/project_context.rs`（新增工具）。Tauri get_project_context 命令已接入 |
 
 ---
 

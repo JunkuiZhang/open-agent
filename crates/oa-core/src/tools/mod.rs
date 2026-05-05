@@ -8,6 +8,7 @@ pub mod edit_file;
 pub mod glob;
 pub mod grep;
 pub mod list_dir;
+pub mod project_context;
 pub mod read_file;
 pub mod write_file;
 
