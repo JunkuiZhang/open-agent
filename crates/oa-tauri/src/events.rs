@@ -1,5 +1,19 @@
 //! Tauri 事件发射辅助函数。
 //!
-//! 提供类型安全的事件发射方法：
-//! emit_thinking、emit_token、emit_tool_call、emit_tool_result、
-//! emit_message、emit_done、emit_error。
+//! 提供事件名称常量。实际事件发射由 state.rs 中的
+//! TauriEventEmitter 实现 EventEmitter trait 完成。
+
+/// Agent 开始思考
+pub const EVENT_THINKING: &str = "agent:thinking";
+/// 流式 token
+pub const EVENT_TOKEN: &str = "agent:token";
+/// 工具调用开始
+pub const EVENT_TOOL_CALL: &str = "agent:tool_call";
+/// 工具执行完成
+pub const EVENT_TOOL_RESULT: &str = "agent:tool_result";
+/// 助手最终文本回复
+pub const EVENT_MESSAGE: &str = "agent:message";
+/// 本轮生成完成
+pub const EVENT_DONE: &str = "agent:done";
+/// 发生错误
+pub const EVENT_ERROR: &str = "agent:error";

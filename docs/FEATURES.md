@@ -84,6 +84,7 @@
 | 2026-05-04 | Agent 引擎实现：`agent/state.rs`（状态机）、`agent/engine.rs`（思考-行动-观察循环 + EventEmitter trait + NoOpEmitter）、`agent/compaction.rs`（上下文压缩），含 CancelToken 支持 |
 | 2026-05-04 | 配置管理实现：`config/settings.rs`（AppConfig/LlmConfig/AgentConfig/ContextConfig/FeatureFlags + TOML 序列化）、`config/file.rs`（平台路径读写 + 600 权限）、`config/feature_flags.rs`（运行时检查）。engine.rs 已统一使用此配置模块 |
 | 2026-05-04 | 对话管理实现：`conversation/message.rs`（Message 枚举 + Conversation 结构体 + ChatMessage 转换）、`conversation/store.rs`（ConversationStore + JSON 持久化 + index.json 索引）、`conversation/summary.rs`（标题生成 + 消息摘要） |
+| 2026-05-04 | Tauri 桥接层实现：`state.rs`（AppState + TauriEventEmitter）、`events.rs`（事件常量）、`commands/`（chat/config/project/tools/system 共 12 个 IPC 命令）、`lib.rs`（应用构建 + 插件注册）、`main.rs`（入口）。oa-core 全部模块已串联 |
 
 ---
 

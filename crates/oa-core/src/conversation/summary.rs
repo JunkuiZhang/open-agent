@@ -12,9 +12,7 @@ use super::message::Message;
 /// 2. 截取前 30 个字符作为标题
 /// 3. 如果超过 30 字符，添加 "..."
 pub fn generate_title(messages: &[Message]) -> String {
-    let first_user = messages
-        .iter()
-        .find(|m| matches!(m, Message::User { .. }));
+    let first_user = messages.iter().find(|m| matches!(m, Message::User { .. }));
 
     match first_user {
         Some(msg) => {
@@ -45,7 +43,11 @@ pub fn summarize_messages(messages: &[Message]) -> String {
         let role = msg.role();
         let content = msg.content();
         let preview: String = content.chars().take(50).collect();
-        let suffix = if content.chars().count() > 50 { "..." } else { "" };
+        let suffix = if content.chars().count() > 50 {
+            "..."
+        } else {
+            ""
+        };
 
         summary.push_str(&format!("{i}. [{role}] {preview}{suffix}\n"));
     }

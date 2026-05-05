@@ -39,14 +39,13 @@ impl ConversationStore {
             return Ok(Vec::new());
         }
 
-        let content = fs::read_to_string(&self.index_path)
-            .map_err(|e| StoreError::Read {
-                path: self.index_path.clone(),
-                source: e,
-            })?;
+        let content = fs::read_to_string(&self.index_path).map_err(|e| StoreError::Read {
+            path: self.index_path.clone(),
+            source: e,
+        })?;
 
-        let summaries: Vec<ConversationSummary> = serde_json::from_str(&content)
-            .map_err(|e| StoreError::Deserialize {
+        let summaries: Vec<ConversationSummary> =
+            serde_json::from_str(&content).map_err(|e| StoreError::Deserialize {
                 path: self.index_path.clone(),
                 source: e,
             })?;
@@ -56,8 +55,11 @@ impl ConversationStore {
 
     /// 保存索引到磁盘
     fn save_index(&self) -> Result<(), StoreError> {
-        let summaries: Vec<ConversationSummary> =
-            self.conversations.values().map(|c| c.to_summary()).collect();
+        let summaries: Vec<ConversationSummary> = self
+            .conversations
+            .values()
+            .map(|c| c.to_summary())
+            .collect();
 
         // 创建数据目录（如果不存在）
         fs::create_dir_all(&self.data_dir).map_err(|e| StoreError::Write {
@@ -65,9 +67,8 @@ impl ConversationStore {
             source: e,
         })?;
 
-        let json = serde_json::to_string_pretty(&summaries).map_err(|e| StoreError::Serialize {
-            source: e,
-        })?;
+        let json = serde_json::to_string_pretty(&summaries)
+            .map_err(|e| StoreError::Serialize { source: e })?;
 
         fs::write(&self.index_path, &json).map_err(|e| StoreError::Write {
             path: self.index_path.clone(),
@@ -87,11 +88,7 @@ impl ConversationStore {
     }
 
     /// 追加消息到对话
-    pub fn append_message(
-        &mut self,
-        conv_id: Uuid,
-        message: Message,
-    ) -> Result<(), StoreError> {
+    pub fn append_message(&mut self, conv_id: Uuid, message: Message) -> Result<(), StoreError> {
         let conv = self
             .conversations
             .get_mut(&conv_id)
@@ -154,10 +151,11 @@ impl ConversationStore {
             source: e,
         })?;
 
-        let conv: Conversation = serde_json::from_str(&content).map_err(|e| StoreError::Deserialize {
-            path: file_path,
-            source: e,
-        })?;
+        let conv: Conversation =
+            serde_json::from_str(&content).map_err(|e| StoreError::Deserialize {
+                path: file_path,
+                source: e,
+            })?;
 
         self.conversations.insert(conv_id, conv);
         Ok(self.conversations.get(&conv_id).unwrap())
@@ -165,7 +163,10 @@ impl ConversationStore {
 
     /// 保存对话到磁盘
     fn save_conversation(&self, conv_id: Uuid) -> Result<(), StoreError> {
-        let conv = self.conversations.get(&conv_id).ok_or(StoreError::NotFound(conv_id))?;
+        let conv = self
+            .conversations
+            .get(&conv_id)
+            .ok_or(StoreError::NotFound(conv_id))?;
         let file_path = self.conversation_path(conv_id);
 
         fs::create_dir_all(&self.data_dir).map_err(|e| StoreError::Write {
@@ -173,9 +174,8 @@ impl ConversationStore {
             source: e,
         })?;
 
-        let json = serde_json::to_string_pretty(conv).map_err(|e| StoreError::Serialize {
-            source: e,
-        })?;
+        let json =
+            serde_json::to_string_pretty(conv).map_err(|e| StoreError::Serialize { source: e })?;
 
         fs::write(&file_path, &json).map_err(|e| StoreError::Write {
             path: file_path,

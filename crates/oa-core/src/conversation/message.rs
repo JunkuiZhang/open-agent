@@ -106,10 +106,7 @@ impl Message {
     }
 
     /// 创建助手消息（含工具调用）
-    pub fn assistant_with_tools(
-        content: Option<String>,
-        tool_calls: Vec<ToolCall>,
-    ) -> Self {
+    pub fn assistant_with_tools(content: Option<String>, tool_calls: Vec<ToolCall>) -> Self {
         Message::Assistant {
             content,
             tool_calls,
@@ -132,7 +129,9 @@ impl Message {
         match self {
             Message::User { content, .. } => ChatMessage::user(content),
             Message::Assistant {
-                content, tool_calls, ..
+                content,
+                tool_calls,
+                ..
             } => {
                 if tool_calls.is_empty() {
                     ChatMessage::assistant(content.clone().unwrap_or_default())

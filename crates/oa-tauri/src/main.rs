@@ -1,7 +1,9 @@
 //! Open-Agent Tauri 桌面应用入口。
 //!
-//! 构造 Tauri 应用，注册命令，初始化状态，启动应用。
+//! 委托 lib::run() 构造并启动 Tauri 应用。
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    println!("Open-Agent 启动中...");
+    oa_tauri::run();
 }

@@ -1,4 +1,192 @@
 //! Tauri 管理状态。
 //!
 //! AppState 结构体被 Tauri 管理并注入到命令处理器中。
-//! 包含对话存储、配置、工具注册表和取消令牌。
+//! 包含对话存储、配置、工具注册表、LLM 客户端和取消令牌。
+
+use std::sync::Arc;
+
+use oa_core::agent::engine::EventEmitter;
+use oa_core::config::settings::AppConfig;
+use oa_core::conversation::store::ConversationStore;
+use oa_core::llm::client::LlmClient;
+use oa_core::tools::ToolRegistry;
+use parking_lot::RwLock;
+use tauri::Emitter;
+use tokio_util::sync::CancellationToken;
+use tracing::info;
+
+/// Tauri 应用全局状态
+pub struct AppState {
+    /// 对话存储
+    pub conversation_store: Arc<RwLock<ConversationStore>>,
+    /// 应用配置
+    pub config: Arc<RwLock<AppConfig>>,
+    /// 工具注册表
+    pub tool_registry: Arc<ToolRegistry>,
+    /// LLM 客户端（可动态重建）
+    pub llm_client: Arc<RwLock<Option<Arc<LlmClient>>>>,
+    /// 当前取消令牌
+    pub cancellation_token: Arc<RwLock<Option<CancellationToken>>>,
+    /// 事件发射器
+    pub emitter: Arc<TauriEventEmitter>,
+}
+
+impl AppState {
+    /// 初始化应用状态
+    pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        // 加载配置
+        let config = oa_core::config::file::load_config().unwrap_or_default();
+
+        // 初始化对话存储
+        let data_dir = oa_core::config::file::data_dir();
+        let conversation_store = ConversationStore::new(data_dir);
+
+        // 初始化工具注册表
+        let tool_registry = Arc::new(ToolRegistry::new());
+
+        // 构建 LLM 客户端（如果 API Key 已配置）
+        let llm_client = if config.llm.has_api_key() {
+            let client = LlmClient::new(
+                config.llm.api_key_secret(),
+                &config.llm.base_url,
+                &config.llm.model,
+            );
+            Some(Arc::new(client))
+        } else {
+            None
+        };
+
+        info!(
+            "AppState 初始化完成。LLM 客户端：{}",
+            if llm_client.is_some() {
+                "已配置"
+            } else {
+                "待配置（请设置 API Key）"
+            }
+        );
+
+        Ok(Self {
+            conversation_store: Arc::new(RwLock::new(conversation_store)),
+            config: Arc::new(RwLock::new(config)),
+            tool_registry,
+            llm_client: Arc::new(RwLock::new(llm_client)),
+            cancellation_token: Arc::new(RwLock::new(None)),
+            emitter: Arc::new(TauriEventEmitter::new()),
+        })
+    }
+
+    /// 重建 LLM 客户端（配置变更时调用）
+    pub fn rebuild_llm_client(&self) {
+        let config = self.config.read();
+        if config.llm.has_api_key() {
+            let client = LlmClient::new(
+                config.llm.api_key_secret(),
+                &config.llm.base_url,
+                &config.llm.model,
+            );
+            *self.llm_client.write() = Some(Arc::new(client));
+            info!("LLM 客户端已重建：{}", config.llm.model);
+        }
+    }
+}
+
+/// 通过 Tauri AppHandle 发射事件的 EventEmitter 实现
+pub struct TauriEventEmitter {
+    /// 延迟绑定的 AppHandle（初始化时设置）
+    app_handle: parking_lot::Mutex<Option<tauri::AppHandle>>,
+}
+
+impl TauriEventEmitter {
+    pub fn new() -> Self {
+        Self {
+            app_handle: parking_lot::Mutex::new(None),
+        }
+    }
+
+    /// 设置 AppHandle（在 Tauri 应用初始化时调用）
+    pub fn set_app_handle(&self, handle: tauri::AppHandle) {
+        *self.app_handle.lock() = Some(handle);
+    }
+
+    fn emit<T: serde::Serialize + Clone>(&self, event: &str, payload: T) {
+        if let Some(ref handle) = *self.app_handle.lock() {
+            let _ = handle.emit(event, payload);
+        }
+    }
+}
+
+impl EventEmitter for TauriEventEmitter {
+    fn emit_thinking(&self, request_id: &str, message_count: usize, tool_count: usize) {
+        self.emit(
+            "agent:thinking",
+            serde_json::json!({
+                "requestId": request_id,
+                "messageCount": message_count,
+                "toolCount": tool_count,
+            }),
+        );
+    }
+
+    fn emit_token(&self, delta: &str) {
+        self.emit(
+            "agent:token",
+            serde_json::json!({
+                "delta": delta,
+            }),
+        );
+    }
+
+    fn emit_tool_call(&self, id: &str, name: &str, arguments: &serde_json::Value) {
+        self.emit(
+            "agent:tool_call",
+            serde_json::json!({
+                "id": id,
+                "name": name,
+                "arguments": arguments,
+            }),
+        );
+    }
+
+    fn emit_tool_result(&self, name: &str, content: &str, is_error: bool, duration_ms: u64) {
+        self.emit(
+            "agent:tool_result",
+            serde_json::json!({
+                "name": name,
+                "content": content,
+                "isError": is_error,
+                "durationMs": duration_ms,
+            }),
+        );
+    }
+
+    fn emit_message(&self, content: &str, usage: Option<&oa_core::llm::types::TokenUsage>) {
+        self.emit(
+            "agent:message",
+            serde_json::json!({
+                "role": "assistant",
+                "content": content,
+                "usage": usage,
+            }),
+        );
+    }
+
+    fn emit_done(&self, usage: &oa_core::llm::types::TokenUsage) {
+        self.emit(
+            "agent:done",
+            serde_json::json!({
+                "usage": usage,
+            }),
+        );
+    }
+
+    fn emit_error(&self, message: &str, code: &str, recoverable: bool) {
+        self.emit(
+            "agent:error",
+            serde_json::json!({
+                "message": message,
+                "code": code,
+                "recoverable": recoverable,
+            }),
+        );
+    }
+}
