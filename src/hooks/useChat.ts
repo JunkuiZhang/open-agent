@@ -1,31 +1,23 @@
 /**
  * 对话操作 Hook。
  * 封装发送消息、取消生成和事件监听逻辑。
- * 使用 ref 跟踪已处理的消息以避免重复。
  */
-
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useChatStore } from "../stores/chatStore";
 import { useTauriEvent } from "./useTauriEvent";
 import { sendMessage as apiSendMessage, cancelGeneration } from "../lib/api";
 import type {
   AgentTokenEvent,
-  AgentToolCallEvent,
-  AgentToolResultEvent,
   AgentMessageEvent,
   AgentDoneEvent,
   AgentErrorEvent,
 } from "../types/events";
-
-/** 去重：跟踪最近处理过的消息内容 */
-const seenContents = new Set<string>();
 
 export function useChat() {
   const {
     messages,
     isGenerating,
     agentState,
-    setMessages,
     setIsGenerating,
     setAgentState,
     setStreamBuffer,
@@ -34,60 +26,32 @@ export function useChat() {
     setActiveId,
   } = useChatStore();
 
-  // 用 ref 稳定回调引用，避免事件监听重复注册
-  const appendTokenRef = useRef(appendToken);
-  appendTokenRef.current = appendToken;
-  const appendMessageRef = useRef(appendMessage);
-  appendMessageRef.current = appendMessage;
-  const setStreamBufferRef = useRef(setStreamBuffer);
-  setStreamBufferRef.current = setStreamBuffer;
-  const setIsGeneratingRef = useRef(setIsGenerating);
-  setIsGeneratingRef.current = setIsGenerating;
-  const setAgentStateRef = useRef(setAgentState);
-  setAgentStateRef.current = setAgentState;
-  const setActiveIdRef = useRef(setActiveId);
-  setActiveIdRef.current = setActiveId;
-
   // 监听流式 Token
-  useTauriEvent<AgentTokenEvent>(
-    "agent:token",
-    (event) => {
-      appendTokenRef.current(event.delta);
-    },
-  );
+  useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
+    appendToken(event.delta);
+  });
 
-  // 监听助手消息（带去重）
-  useTauriEvent<AgentMessageEvent>(
-    "agent:message",
-    (event) => {
-      const key = event.content.slice(0, 100);
-      if (seenContents.has(key)) return;
-      seenContents.add(key);
-
-      const msg = {
-        id: crypto.randomUUID(),
-        role: "assistant" as const,
-        content: event.content,
-        timestamp: Date.now(),
-      };
-      appendMessageRef.current(msg);
-      setStreamBufferRef.current("");
-
-      // 定期清理旧的 key
-      if (seenContents.size > 50) seenContents.clear();
-    },
-  );
+  // 监听助手消息
+  useTauriEvent<AgentMessageEvent>("agent:message", (event) => {
+    appendMessage({
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: event.content,
+      timestamp: Date.now(),
+    });
+    setStreamBuffer("");
+  });
 
   // 监听生成完成
   useTauriEvent<AgentDoneEvent>("agent:done", () => {
-    setIsGeneratingRef.current(false);
-    setAgentStateRef.current("done");
+    setIsGenerating(false);
+    setAgentState("done");
   });
 
   // 监听错误
   useTauriEvent<AgentErrorEvent>("agent:error", (event) => {
-    setIsGeneratingRef.current(false);
-    setAgentStateRef.current("error");
+    setIsGenerating(false);
+    setAgentState("error");
     console.error("Agent 错误：", event.message);
   });
 
@@ -108,7 +72,6 @@ export function useChat() {
           setActiveId(conversationId);
         }
 
-        // 追加用户消息
         appendMessage({
           id: crypto.randomUUID(),
           role: "user",
