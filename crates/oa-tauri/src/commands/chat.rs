@@ -179,8 +179,10 @@ pub async fn send_message(
 #[tauri::command]
 pub async fn cancel_generation(state: State<'_, AppState>) -> Result<(), String> {
     cancel_current(state.inner());
-    // 等待旧任务退出
-    if let Some(handle) = state.active_task.write().take() {
+    // 等待旧任务退出（注意：锁守卫不能跨 await）
+    let old_handle = state.active_task.write().take();
+    drop(state); // 释放 State 引用
+    if let Some(handle) = old_handle {
         handle.await.ok();
     }
     Ok(())
