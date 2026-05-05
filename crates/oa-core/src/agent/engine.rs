@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use super::state::AgentState;
+use crate::config::settings::{AgentConfig, CompactionStrategy, ContextConfig};
 use crate::error::AgentError;
 use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
@@ -37,43 +38,7 @@ pub trait EventEmitter: Send + Sync {
 }
 
 /// Agent 运行配置
-#[derive(Debug, Clone)]
-pub struct AgentConfig {
-    /// 系统提示词
-    pub system_prompt: String,
-    /// 最大工具调用轮次
-    pub max_tool_rounds: u32,
-    /// 工具默认超时（毫秒）
-    pub tool_timeout_ms: u64,
-    /// 最大上下文 token 数
-    pub context_window_size: usize,
-    /// 压缩时保留的最近消息数
-    pub keep_recent_messages: usize,
-    /// 压缩策略
-    pub compaction_strategy: CompactionStrategy,
-}
-
-/// 压缩策略
-#[derive(Debug, Clone, PartialEq)]
-pub enum CompactionStrategy {
-    /// 对旧消息进行摘要
-    Summary,
-    /// 直接丢弃最旧的消息
-    DropOldest,
-}
-
-impl Default for AgentConfig {
-    fn default() -> Self {
-        Self {
-            system_prompt: String::new(),
-            max_tool_rounds: 25,
-            tool_timeout_ms: 30_000,
-            context_window_size: 64_000,
-            keep_recent_messages: 20,
-            compaction_strategy: CompactionStrategy::Summary,
-        }
-    }
-}
+// AgentConfig 和 CompactionStrategy 现在从 crate::config::settings 导入
 
 /// Agent 运行结果
 #[derive(Debug)]
@@ -98,8 +63,10 @@ pub struct AgentEngine {
     llm_client: Arc<LlmClient>,
     /// 工具注册表
     tool_registry: Arc<ToolRegistry>,
-    /// 引擎配置
-    config: AgentConfig,
+    /// Agent 运行配置
+    agent_config: AgentConfig,
+    /// 上下文窗口配置
+    context_config: ContextConfig,
     /// 当前状态
     state: AgentState,
     /// 对话历史
@@ -115,13 +82,15 @@ impl AgentEngine {
     pub fn new(
         llm_client: Arc<LlmClient>,
         tool_registry: Arc<ToolRegistry>,
-        config: AgentConfig,
+        agent_config: AgentConfig,
+        context_config: ContextConfig,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
             llm_client,
             tool_registry,
-            config,
+            agent_config,
+            context_config,
             state: AgentState::Idle,
             history: Vec::new(),
             cancellation_token: CancellationToken::new(),
@@ -133,7 +102,8 @@ impl AgentEngine {
     pub fn with_conversation(
         llm_client: Arc<LlmClient>,
         tool_registry: Arc<ToolRegistry>,
-        config: AgentConfig,
+        agent_config: AgentConfig,
+        context_config: ContextConfig,
         conversation_id: Uuid,
         history: Vec<ChatMessage>,
     ) -> Self {
@@ -141,7 +111,8 @@ impl AgentEngine {
             conversation_id,
             llm_client,
             tool_registry,
-            config,
+            agent_config,
+            context_config,
             state: AgentState::Idle,
             history,
             cancellation_token: CancellationToken::new(),
@@ -184,8 +155,8 @@ impl AgentEngine {
 
         // 添加系统提示词（如果尚未添加）
         if self.history.is_empty() || !matches!(self.history.first(), Some(msg) if msg.role == crate::llm::types::Role::System) {
-            if !self.config.system_prompt.is_empty() {
-                self.history.insert(0, ChatMessage::system(&self.config.system_prompt));
+            if !self.agent_config.system_prompt.is_empty() {
+                self.history.insert(0, ChatMessage::system(&self.agent_config.system_prompt));
             }
         }
 
@@ -224,10 +195,10 @@ impl AgentEngine {
 
             // 检查最大轮次
             let current_round = self.state.tool_round();
-            if current_round >= self.config.max_tool_rounds {
-                warn!("达到最大工具轮次限制 {}", self.config.max_tool_rounds);
+            if current_round >= self.agent_config.max_tool_rounds {
+                warn!("达到最大工具轮次限制 {}", self.agent_config.max_tool_rounds);
                 emitter.emit_error(
-                    &format!("达到最大工具调用轮次（{}）", self.config.max_tool_rounds),
+                    &format!("达到最大工具调用轮次（{}）", self.agent_config.max_tool_rounds),
                     "max_rounds_exceeded",
                     false,
                 );
@@ -427,7 +398,7 @@ impl AgentEngine {
     /// 如果需要，压缩对话历史
     fn compact_if_needed(&mut self) -> Result<(), AgentError> {
         let total_tokens = self.token_counter.count_messages(&self.history);
-        let threshold = self.config.context_window_size * 80 / 100; // 80% 触发压缩
+        let threshold = self.context_config.window_size * 80 / 100; // 80% 触发压缩
 
         if total_tokens < threshold {
             return Ok(());
@@ -438,11 +409,11 @@ impl AgentEngine {
             total_tokens, threshold
         );
 
-        match self.config.compaction_strategy {
+        match self.context_config.compaction_strategy {
             CompactionStrategy::Summary => {
                 // 简化版：对最旧的非系统消息进行截断
                 // 完整摘要实现需要额外的 LLM 调用
-                let keep = self.config.keep_recent_messages.min(self.history.len().saturating_sub(2));
+                let keep = self.context_config.keep_recent_messages.min(self.history.len().saturating_sub(2));
                 let remove_count = self.history.len().saturating_sub(keep + 1); // +1 for system prompt
 
                 if remove_count > 0 {
@@ -474,7 +445,7 @@ impl AgentEngine {
                 }
             }
             CompactionStrategy::DropOldest => {
-                let keep = self.config.keep_recent_messages.min(self.history.len().saturating_sub(2));
+                let keep = self.context_config.keep_recent_messages.min(self.history.len().saturating_sub(2));
                 let remove_count = self.history.len().saturating_sub(keep + 1);
 
                 if remove_count > 0 {
