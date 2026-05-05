@@ -8,6 +8,8 @@ import { useTauriEvent } from "./useTauriEvent";
 import { sendMessage as apiSendMessage, cancelGeneration } from "../lib/api";
 import type {
   AgentTokenEvent,
+  AgentToolCallEvent,
+  AgentToolResultEvent,
   AgentMessageEvent,
   AgentDoneEvent,
   AgentErrorEvent,
@@ -23,8 +25,38 @@ export function useChat() {
     setStreamBuffer,
     appendToken,
     appendMessage,
+    updateMessage,
     setActiveId,
   } = useChatStore();
+
+  // 监听工具调用
+  useTauriEvent<AgentToolCallEvent>("agent:tool_call", (event) => {
+    setAgentState("executing_tool");
+    const id = `tool-${event.id}`;
+    appendMessage({
+      id,
+      role: "tool",
+      content: `${toolLabel(event.name)}`,
+      timestamp: Date.now(),
+    });
+  });
+
+  // 监听工具结果
+  useTauriEvent<AgentToolResultEvent>("agent:tool_result", (event) => {
+    // 更新之前添加的工具消息
+    const state = useChatStore.getState();
+    const lastTool = [...state.messages].reverse().find(
+      (m) => m.role === "tool" && m.content === toolLabel(event.name),
+    );
+    if (lastTool) {
+      updateMessage(lastTool.id, {
+        content: event.isError
+          ? `${toolLabel(event.name)} — 失败 (${event.durationMs}ms)`
+          : `${toolLabel(event.name)} — 完成 (${event.durationMs}ms)`,
+        isError: event.isError,
+      });
+    }
+  });
 
   // 监听流式 Token
   useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
@@ -106,4 +138,19 @@ export function useChat() {
     isGenerating,
     agentState,
   };
+}
+
+/** 工具名称 → 中文标签 */
+function toolLabel(name: string): string {
+  const labels: Record<string, string> = {
+    read_file: "读取文件",
+    write_file: "写入文件",
+    edit_file: "编辑文件",
+    list_dir: "列出目录",
+    bash: "执行命令",
+    grep: "搜索代码",
+    glob: "查找文件",
+    get_project_context: "获取项目信息",
+  };
+  return labels[name] || `执行工具：${name}`;
 }

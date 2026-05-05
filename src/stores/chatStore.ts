@@ -25,6 +25,7 @@ interface ChatState {
   setStreamBuffer: (buffer: string) => void;
   appendToken: (delta: string) => void;
   appendMessage: (message: Message) => void;
+  updateMessage: (id: string, updates: Partial<Message>) => void;
   setWorkspacePath: (path: string | null) => void;
 }
 
@@ -49,6 +50,11 @@ export const useChatStore = create<ChatState>((set) => ({
 
   appendMessage: (message) =>
     set((state) => ({ messages: [...state.messages, message] })),
+
+  updateMessage: (id, updates) =>
+    set((state) => ({
+      messages: state.messages.map((m) => (m.id === id ? { ...m, ...updates } : m)),
+    })),
 
   setWorkspacePath: (workspacePath) => set({ workspacePath }),
 }));

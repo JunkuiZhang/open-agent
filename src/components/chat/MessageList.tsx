@@ -99,10 +99,18 @@ export default function MessageList({
             }`}
           >
             {msg.role === "tool" ? (
-              <details className="cursor-pointer">
-                <summary className="text-xs opacity-70">工具执行结果</summary>
-                <MessageContent text={msg.content} />
-              </details>
+              <div className="flex items-center gap-2 text-xs">
+                <span
+                  className={`inline-block h-2 w-2 rounded-full ${
+                    msg.content.includes("— 完成")
+                      ? "bg-green-400"
+                      : msg.content.includes("— 失败")
+                        ? "bg-red-400"
+                        : "animate-pulse bg-yellow-400"
+                  }`}
+                />
+                <span>{msg.content}</span>
+              </div>
             ) : (
               <MessageContent
                 text={msg.content}
