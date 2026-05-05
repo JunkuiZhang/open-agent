@@ -576,15 +576,51 @@ impl AgentEngine {
                 if remove_count > 0 {
                     // 保留系统消息（如果存在）
                     let system_msg = self.history.first().cloned();
-                    // 保留工具结果消息（工具结果对推理至关重要）
-                    let mut tool_messages: Vec<_> = self
-                        .history
+
+                    // 收集删除范围内的 Tool 消息及其对应的 Assistant 消息
+                    // API 要求 Tool 消息前必须有包含 tool_calls 的 Assistant 消息
+                    let mut kept: Vec<usize> = Vec::new();
+                    let remove_indices: Vec<usize> = (1..=remove_count).collect();
+
+                    // 找到删除范围内所有 Tool 消息的索引
+                    let tool_indices: Vec<usize> = remove_indices
                         .iter()
-                        .skip(1)
-                        .take(remove_count)
-                        .filter(|m| m.role == crate::llm::types::Role::Tool)
-                        .cloned()
+                        .filter(|&&i| {
+                            i < self.history.len()
+                                && self.history[i].role == crate::llm::types::Role::Tool
+                        })
+                        .copied()
                         .collect();
+
+                    for tool_idx in &tool_indices {
+                        // 向前查找包含对应 tool_call_id 的 Assistant 消息
+                        let target_id = self.history[*tool_idx].tool_call_id.clone();
+                        if let Some(target_id) = target_id {
+                            // 从 tool 消息向前扫描，找包含匹配 tool_calls 的 Assistant
+                            for j in (1..*tool_idx).rev() {
+                                if self.history[j].role == crate::llm::types::Role::Assistant {
+                                    if let Some(ref tc) = self.history[j].tool_calls {
+                                        if tc.iter().any(|c| c.id == target_id) {
+                                            kept.push(j);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 构建保留的排序索引
+                    kept.extend(tool_indices);
+                    kept.sort();
+                    kept.dedup();
+
+                    // 收集保留的消息
+                    let mut preserved: Vec<_> = kept
+                        .iter()
+                        .filter_map(|&i| self.history.get(i).cloned())
+                        .collect();
+
                     let recent: Vec<_> = self
                         .history
                         .iter()
@@ -598,7 +634,7 @@ impl AgentEngine {
                             self.history.push(sys);
                         }
                     }
-                    self.history.extend(tool_messages.drain(..));
+                    self.history.append(&mut preserved);
                     self.history.extend(recent);
 
                     debug!(
