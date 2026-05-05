@@ -31,6 +31,12 @@ gix = "0.83"
 # 文件忽略规则
 ignore = "0.4"
 
+# 正则表达式
+regex = "1"
+
+# Glob 模式匹配
+glob = "0.3"
+
 # 日期时间
 chrono = { version = "0.4", features = ["serde"] }
 

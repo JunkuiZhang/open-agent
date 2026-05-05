@@ -31,6 +31,24 @@ pub struct ToolFunctionDef {
     pub parameters: Value,
 }
 
+impl ToolOutput {
+    /// 创建成功结果
+    pub fn success(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            is_error: false,
+        }
+    }
+
+    /// 创建错误结果
+    pub fn error(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            is_error: true,
+        }
+    }
+}
+
 /// 所有工具必须实现此 trait
 #[async_trait::async_trait]
 pub trait Tool: Send + Sync {

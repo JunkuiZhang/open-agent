@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | 1 | Agentic Loop（思考-行动-观察循环） | 🔵 已计划 | P0 | LLM 客户端、工具系统 | 核心引擎，所有功能的基础 |
 | 2 | DeepSeek API 集成（OpenAI 兼容格式） | 🟡 开发中 | P0 | 无 | `llm/types.rs` + `llm/client.rs` 已实现，支持 chat + streaming |
-| 3 | 工具系统（Tool Use） | 🔵 已计划 | P0 | Agent 引擎 | read_file、write_file、edit_file、list_dir、bash、grep、glob、get_project_context |
+| 3 | 工具系统（Tool Use） | 🟡 开发中 | P0 | Agent 引擎 | 7 个工具已实现，含路径校验和测试 |
 | 4 | 流式 Token 输出 | 🟡 开发中 | P0 | LLM 客户端 SSE | `client.rs:chat_stream()` 已实现 SSE 流解析 |
 | 5 | 配置管理 | 🔵 已计划 | P0 | 无 | API Key、模型、温度、系统提示词等 |
 | 6 | 对话管理（CRUD） | 🔵 已计划 | P0 | 无 | 创建、切换、删除对话；JSON 持久化 |
@@ -80,6 +80,7 @@
 | 日期 | 更新内容 |
 |---|---|
 | 2026-05-04 | LLM 客户端模块实现：`llm/types.rs`（OpenAI 在线格式类型）、`llm/client.rs`（chat + chat_stream + SSE 解析）、`llm/token_counter.rs`（tiktoken-rs 集成 + 测试） |
+| 2026-05-04 | 工具系统实现：`read_file`、`write_file`、`edit_file`、`list_dir`、`bash`、`grep`、`glob` 共 7 个工具，含路径安全校验（validate_path） |
 
 ---
 
