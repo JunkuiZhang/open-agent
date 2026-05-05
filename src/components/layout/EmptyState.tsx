@@ -5,13 +5,15 @@ import { useChatStore } from "../../stores/chatStore";
 import { newConversation } from "../../lib/api";
 
 export default function EmptyState() {
-  const { setActiveId, setMessages } = useChatStore();
+  const { setActiveId, setMessages, setAgentState, setIsGenerating } = useChatStore();
 
   const handleStart = async () => {
     try {
       const { conversationId } = await newConversation();
       setActiveId(conversationId);
       setMessages([]);
+      setAgentState("idle");
+      setIsGenerating(false);
     } catch (e) {
       console.error("创建对话失败：", e);
     }

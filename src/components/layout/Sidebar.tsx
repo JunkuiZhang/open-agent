@@ -12,7 +12,8 @@ import type { ConversationSummary } from "../../types/chat";
 import SettingsPanel from "../settings/SettingsPanel";
 
 export default function Sidebar() {
-  const { activeId, setActiveId, setMessages, setStreamBuffer } = useChatStore();
+  const { activeId, setActiveId, setMessages, setStreamBuffer, setAgentState, setIsGenerating } =
+    useChatStore();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -30,6 +31,8 @@ export default function Sidebar() {
       setActiveId(conversationId);
       setMessages([]);
       setStreamBuffer("");
+      setAgentState("idle");
+      setIsGenerating(false);
       loadList();
     } catch (e) {
       console.error("创建对话失败：", e);
@@ -39,6 +42,8 @@ export default function Sidebar() {
   const handleSelect = (id: string) => {
     setActiveId(id);
     setStreamBuffer("");
+    setAgentState("idle");
+    setIsGenerating(false);
   };
 
   const handleDelete = async (id: string) => {
