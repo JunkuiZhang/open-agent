@@ -16,6 +16,7 @@ interface ChatState {
   streamBuffer: string;
   reasoningBuffer: string;
   reasoningStartTime: number | null;
+  reasoningEndTime: number | null;
   workspacePath: string | null;
 
   // 操作
@@ -31,6 +32,7 @@ interface ChatState {
   appendReasoning: (delta: string) => void;
   setReasoningStartTime: (time: number | null) => void;
   clearReasoning: () => void;
+  freezeReasoningTime: () => void;
   setWorkspacePath: (path: string | null) => void;
 }
 
@@ -43,6 +45,7 @@ export const useChatStore = create<ChatState>((set) => ({
   streamBuffer: "",
   reasoningBuffer: "",
   reasoningStartTime: null,
+  reasoningEndTime: null,
   workspacePath: null,
 
   setConversations: (conversations) => set({ conversations }),
@@ -68,7 +71,9 @@ export const useChatStore = create<ChatState>((set) => ({
 
   setReasoningStartTime: (time) => set({ reasoningStartTime: time }),
 
-  clearReasoning: () => set({ reasoningBuffer: "", reasoningStartTime: null }),
+  clearReasoning: () => set({ reasoningBuffer: "", reasoningStartTime: null, reasoningEndTime: null }),
+
+  freezeReasoningTime: () => set({ reasoningEndTime: Date.now() }),
 
   setWorkspacePath: (workspacePath) => set({ workspacePath }),
 }));

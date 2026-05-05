@@ -32,6 +32,8 @@ export function useChat() {
     appendReasoning,
     setReasoningStartTime,
     clearReasoning,
+    reasoningEndTime,
+    freezeReasoningTime,
   } = useChatStore();
 
   // 监听工具调用
@@ -74,6 +76,10 @@ export function useChat() {
 
   // 监听流式 Token
   useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
+    // 首次 token 时冻结思考计时
+    if (reasoningEndTime === null && reasoningStartTime !== null) {
+      freezeReasoningTime();
+    }
     appendToken(event.delta);
   });
 

@@ -123,6 +123,14 @@ export default function MessageList({
         </div>
       ))}
 
+      {/* 思考/推理区域：在输出上方，可折叠 */}
+      {(isGenerating || reasoningBuffer) && (reasoningBuffer || !streamBuffer) && (
+        <ThinkingSection
+          reasoningBuffer={reasoningBuffer}
+          reasoningStartTime={reasoningStartTime}
+        />
+      )}
+
       {/* 流式输出中 */}
       {isGenerating && streamBuffer && (
         <div className="mb-4 flex justify-start">
@@ -131,22 +139,6 @@ export default function MessageList({
             <span className="inline-block h-4 w-0.5 animate-pulse bg-[var(--color-accent)] align-middle" />
           </div>
         </div>
-      )}
-
-      {/* 思考/推理区域：可折叠展示 DeepSeek thinking 内容 */}
-      {isGenerating && !streamBuffer && (
-        <ThinkingSection
-          reasoningBuffer={reasoningBuffer}
-          reasoningStartTime={reasoningStartTime}
-        />
-      )}
-
-      {/* 思考完成后（已开始输出 token），显示可折叠的"已思考 Xs" */}
-      {isGenerating && streamBuffer && reasoningBuffer && (
-        <ThinkingSection
-          reasoningBuffer={reasoningBuffer}
-          reasoningStartTime={reasoningStartTime}
-        />
       )}
 
       <div ref={bottomRef} />
@@ -164,10 +156,12 @@ function ThinkingSection({
 }) {
   const [expanded, setExpanded] = useState(false);
   const streamBuffer = useChatStore((s) => s.streamBuffer);
+  const reasoningEndTime = useChatStore((s) => s.reasoningEndTime);
 
   const elapsed = reasoningStartTime
-    ? `${((Date.now() - reasoningStartTime) / 1000).toFixed(1)}s`
+    ? `${(((reasoningEndTime || Date.now()) - reasoningStartTime) / 1000).toFixed(1)}s`
     : null;
+  const isDone = !!reasoningEndTime;
 
   if (!reasoningBuffer) {
     return (
@@ -187,7 +181,7 @@ function ThinkingSection({
           className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
         >
           <span className="text-[10px]">{expanded ? "▼" : "▶"}</span>
-          {reasoningStartTime && streamBuffer ? (
+          {isDone ? (
             <span>已思考 {elapsed}</span>
           ) : (
             <span>思考中{elapsed ? ` (${elapsed})` : "..."}</span>

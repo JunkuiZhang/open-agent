@@ -414,18 +414,14 @@ impl AgentEngine {
                                 return (call, Err("已取消".into()));
                             }
 
-                            emitter.emit_tool_call(
-                                &call.id,
-                                &call.function.name,
-                                &serde_json::Value::Null,
-                            );
-
                             let args: Value = match serde_json::from_str(&call.function.arguments) {
                                 Ok(a) => a,
                                 Err(e) => {
                                     return (call, Err(format!("参数解析失败：{e}")));
                                 }
                             };
+
+                            emitter.emit_tool_call(&call.id, &call.function.name, &args);
 
                             let ctx = ToolContext {
                                 workspace_root: workspace,
