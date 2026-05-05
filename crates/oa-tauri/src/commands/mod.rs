@@ -7,3 +7,4 @@ pub mod config;
 pub mod project;
 pub mod system;
 pub mod tools;
+pub mod workspace;

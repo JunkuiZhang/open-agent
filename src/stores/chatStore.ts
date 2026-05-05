@@ -14,6 +14,7 @@ interface ChatState {
   isGenerating: boolean;
   agentState: AgentState;
   streamBuffer: string;
+  workspacePath: string | null;
 
   // 操作
   setConversations: (conversations: ConversationSummary[]) => void;
@@ -24,6 +25,7 @@ interface ChatState {
   setStreamBuffer: (buffer: string) => void;
   appendToken: (delta: string) => void;
   appendMessage: (message: Message) => void;
+  setWorkspacePath: (path: string | null) => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -33,6 +35,7 @@ export const useChatStore = create<ChatState>((set) => ({
   isGenerating: false,
   agentState: "idle",
   streamBuffer: "",
+  workspacePath: null,
 
   setConversations: (conversations) => set({ conversations }),
   setActiveId: (activeId) => set({ activeId }),
@@ -46,4 +49,6 @@ export const useChatStore = create<ChatState>((set) => ({
 
   appendMessage: (message) =>
     set((state) => ({ messages: [...state.messages, message] })),
+
+  setWorkspacePath: (workspacePath) => set({ workspacePath }),
 }));

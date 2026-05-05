@@ -49,6 +49,9 @@ pub fn run() {
             commands::tools::list_available_tools,
             commands::tools::execute_tool,
             commands::system::get_system_info,
+            commands::workspace::set_workspace,
+            commands::workspace::get_workspace,
+            commands::workspace::open_folder_dialog,
         ])
         .run(tauri::generate_context!())
         .expect("启动应用失败");

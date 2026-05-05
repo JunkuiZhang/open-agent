@@ -87,6 +87,7 @@
 | 2026-05-04 | Tauri 桥接层实现：`state.rs`（AppState + TauriEventEmitter）、`events.rs`（事件常量）、`commands/`（chat/config/project/tools/system 共 12 个 IPC 命令）、`lib.rs`（应用构建 + 插件注册）、`main.rs`（入口）。oa-core 全部模块已串联 |
 | 2026-05-04 | 项目上下文实现：`project/scanner.rs`（文件树/项目类型/构建配置检测）、`project/git.rs`（gix + git CLI 双通道，分支/变更/提交）、`project/context.rs`（上下文注入文本）、`tools/project_context.rs`（新增工具）。Tauri get_project_context 命令已接入 |
 | 2026-05-04 | React 前端实现：AppShell 布局 + Sidebar（对话列表/新建/删除）+ ChatView/MessageList/ChatInput + StatusBar + EmptyState + SettingsPanel（模态窗配置面板）。Tailwind v4、Zustand 状态管理、Tauri 事件监听、Vite 构建通过 |
+| 2026-05-05 | Slash 命令系统：`lib/slashCommands.ts`（命令注册表 + /open-project /workspace /help）、ChatInput 斜杠检测+下拉建议+键盘导航、Tauri workspace 命令（set/get/open_folder_dialog）、AppState 添加 workspace_path + workspace:changed 事件 |
 
 ---
 

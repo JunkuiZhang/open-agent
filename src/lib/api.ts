@@ -90,6 +90,23 @@ export async function executeTool(
   return invoke("execute_tool", { name, args });
 }
 
+// ── 工作空间命令 ────────────────────────────────────────────
+
+/** 设置工作空间路径 */
+export async function setWorkspace(path: string): Promise<void> {
+  return invoke("set_workspace", { path });
+}
+
+/** 获取当前工作空间路径 */
+export async function getWorkspace(): Promise<string | null> {
+  return invoke("get_workspace");
+}
+
+/** 打开文件夹选择对话框 */
+export async function openFolderDialog(): Promise<string | null> {
+  return invoke("open_folder_dialog");
+}
+
 // ── 系统命令 ────────────────────────────────────────────────
 
 /** 获取系统信息 */

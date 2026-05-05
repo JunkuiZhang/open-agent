@@ -3,6 +3,7 @@
 //! AppState 结构体被 Tauri 管理并注入到命令处理器中。
 //! 包含对话存储、配置、工具注册表、LLM 客户端和取消令牌。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use oa_core::agent::engine::EventEmitter;
@@ -29,6 +30,8 @@ pub struct AppState {
     pub cancellation_token: Arc<RwLock<Option<CancellationToken>>>,
     /// 事件发射器
     pub emitter: Arc<TauriEventEmitter>,
+    /// 当前工作空间路径
+    pub workspace_path: Arc<RwLock<Option<PathBuf>>>,
 }
 
 impl AppState {
@@ -72,6 +75,7 @@ impl AppState {
             llm_client: Arc::new(RwLock::new(llm_client)),
             cancellation_token: Arc::new(RwLock::new(None)),
             emitter: Arc::new(TauriEventEmitter::new()),
+            workspace_path: Arc::new(RwLock::new(None)),
         })
     }
 
@@ -112,6 +116,11 @@ impl TauriEventEmitter {
         if let Some(ref handle) = *self.app_handle.lock() {
             let _ = handle.emit(event, payload);
         }
+    }
+
+    /// 公开的事件发射方法（供外部模块使用）
+    pub fn emit_event(&self, event: &str, payload: serde_json::Value) {
+        self.emit(event, payload);
     }
 }
 

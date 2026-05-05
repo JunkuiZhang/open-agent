@@ -13,7 +13,7 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 export default function StatusBar() {
-  const { agentState, isGenerating } = useChatStore();
+  const { agentState, isGenerating, workspacePath } = useChatStore();
 
   return (
     <div className="flex h-7 items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-4 text-xs text-[var(--color-text-secondary)]">
@@ -30,6 +30,11 @@ export default function StatusBar() {
         <span>{STATE_LABELS[agentState] || agentState}</span>
       </div>
       <div className="flex items-center gap-3">
+        {workspacePath && (
+          <span title={workspacePath} className="max-w-[200px] truncate">
+            {workspacePath.split("/").pop() || workspacePath}
+          </span>
+        )}
         <span>deepseek-chat</span>
       </div>
     </div>
