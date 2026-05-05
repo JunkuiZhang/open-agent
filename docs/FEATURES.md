@@ -8,7 +8,7 @@
 
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
-| 1 | Agentic Loop（思考-行动-观察循环） | 🔵 已计划 | P0 | LLM 客户端、工具系统 | 核心引擎，所有功能的基础 |
+| 1 | Agentic Loop（思考-行动-观察循环） | 🟡 开发中 | P0 | LLM 客户端、工具系统 | `agent/engine.rs` 已实现，含状态机、EventEmitter trait、NoOpEmitter |
 | 2 | DeepSeek API 集成（OpenAI 兼容格式） | 🟡 开发中 | P0 | 无 | `llm/types.rs` + `llm/client.rs` 已实现，支持 chat + streaming |
 | 3 | 工具系统（Tool Use） | 🟡 开发中 | P0 | Agent 引擎 | 7 个工具已实现，含路径校验和测试 |
 | 4 | 流式 Token 输出 | 🟡 开发中 | P0 | LLM 客户端 SSE | `client.rs:chat_stream()` 已实现 SSE 流解析 |
@@ -43,7 +43,7 @@
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
 | 20 | Token 计数 | 🟢 已实现 | P1 | 无 | `llm/token_counter.rs` 已实现，含测试 |
-| 21 | 上下文窗口压缩 | 🔵 已计划 | P1 | Token 计数 | Summary 和 DropOldest 两种策略 |
+| 21 | 上下文窗口压缩 | 🟢 已实现 | P1 | Token 计数 | `agent/compaction.rs` + `engine.rs:compact_if_needed()`，Summary/DropOldest |
 | 22 | 对话摘要生成 | 🔵 已计划 | P2 | LLM 客户端 | 用于压缩时生成摘要和对话标题 |
 
 ## 安全
@@ -81,6 +81,7 @@
 |---|---|
 | 2026-05-04 | LLM 客户端模块实现：`llm/types.rs`（OpenAI 在线格式类型）、`llm/client.rs`（chat + chat_stream + SSE 解析）、`llm/token_counter.rs`（tiktoken-rs 集成 + 测试） |
 | 2026-05-04 | 工具系统实现：`read_file`、`write_file`、`edit_file`、`list_dir`、`bash`、`grep`、`glob` 共 7 个工具，含路径安全校验（validate_path） |
+| 2026-05-04 | Agent 引擎实现：`agent/state.rs`（状态机）、`agent/engine.rs`（思考-行动-观察循环 + EventEmitter trait + NoOpEmitter）、`agent/compaction.rs`（上下文压缩），含 CancelToken 支持 |
 
 ---
 
