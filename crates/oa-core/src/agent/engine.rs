@@ -548,7 +548,7 @@ impl AgentEngine {
         );
 
         match self.context_config.compaction_strategy {
-            CompactionStrategy::Summary => {
+            CompactionStrategy::TruncateWithNotice => {
                 // 简化版：对最旧的非系统消息进行截断
                 // 完整摘要实现需要额外的 LLM 调用
                 let keep = self

@@ -49,8 +49,8 @@ pub struct ContextConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CompactionStrategy {
-    /// 对旧消息进行摘要
-    Summary,
+    /// 丢弃旧消息并插入提示（当前未调用 LLM 生成真实摘要）
+    TruncateWithNotice,
     /// 直接丢弃最旧的消息（保留系统提示词和工具结果）
     DropOldest,
 }
@@ -110,7 +110,7 @@ impl Default for ContextConfig {
     fn default() -> Self {
         Self {
             window_size: 64_000,
-            compaction_strategy: CompactionStrategy::Summary,
+            compaction_strategy: CompactionStrategy::TruncateWithNotice,
             keep_recent_messages: 20,
         }
     }
