@@ -86,6 +86,10 @@ pub async fn send_message(
     let conversation_store = state.conversation_store.clone();
     let cancellation = state.cancellation_token.clone();
 
+    // 创建共享的取消令牌（引擎和外部取消共用同一个）
+    let cancel_token = CancellationToken::new();
+    *cancellation.write() = Some(cancel_token.clone());
+
     let (agent_config, context_config) = {
         let config = state.config.read();
         let mut system_prompt = config.agent.system_prompt.clone();
@@ -115,13 +119,10 @@ pub async fn send_message(
         (ac, cc)
     };
 
-    // 设置取消令牌
-    let cancel_token = CancellationToken::new();
-    *cancellation.write() = Some(cancel_token.clone());
-
-    // 后台运行 Agent 循环
+    // 后台运行 Agent 循环（使用共享取消令牌）
     let app_handle = app.clone();
     let msg = message.clone();
+    let engine_cancel = cancel_token.clone();
 
     tokio::spawn(async move {
         let mut engine = oa_core::agent::engine::AgentEngine::new(
@@ -129,6 +130,7 @@ pub async fn send_message(
             tool_registry,
             agent_config,
             context_config,
+            engine_cancel,
         );
 
         match engine.run(msg, emitter.as_ref()).await {

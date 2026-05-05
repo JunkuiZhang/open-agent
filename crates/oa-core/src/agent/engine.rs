@@ -84,6 +84,7 @@ impl AgentEngine {
         tool_registry: Arc<ToolRegistry>,
         agent_config: AgentConfig,
         context_config: ContextConfig,
+        cancellation_token: CancellationToken,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
@@ -93,7 +94,7 @@ impl AgentEngine {
             context_config,
             state: AgentState::Idle,
             history: Vec::new(),
-            cancellation_token: CancellationToken::new(),
+            cancellation_token,
             token_counter: TokenCounter::default(),
         }
     }
@@ -106,6 +107,7 @@ impl AgentEngine {
         context_config: ContextConfig,
         conversation_id: Uuid,
         history: Vec<ChatMessage>,
+        cancellation_token: CancellationToken,
     ) -> Self {
         Self {
             conversation_id,
@@ -115,7 +117,7 @@ impl AgentEngine {
             context_config,
             state: AgentState::Idle,
             history,
-            cancellation_token: CancellationToken::new(),
+            cancellation_token,
             token_counter: TokenCounter::default(),
         }
     }
@@ -128,11 +130,6 @@ impl AgentEngine {
     /// 获取当前状态
     pub fn state(&self) -> &AgentState {
         &self.state
-    }
-
-    /// 获取取消令牌（用于外部取消）
-    pub fn cancellation_token(&self) -> CancellationToken {
-        self.cancellation_token.clone()
     }
 
     /// 获取对话历史
