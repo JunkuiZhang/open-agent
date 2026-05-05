@@ -48,15 +48,11 @@ export function useChat() {
     setAgentState("done");
   });
 
-  // 监听错误（取消不算错误，恢复为 idle）
+  // 监听错误
   useTauriEvent<AgentErrorEvent>("agent:error", (event) => {
     setIsGenerating(false);
-    // 用户主动取消 → 恢复空闲；真正的错误 → 标记 error
-    const isCancelled = event.message.includes("已被用户取消");
-    setAgentState(isCancelled ? "idle" : "error");
-    if (!isCancelled) {
-      console.error("Agent 错误：", event.message);
-    }
+    setAgentState("error");
+    console.error("Agent 错误：", event.message);
   });
 
   // 发送消息

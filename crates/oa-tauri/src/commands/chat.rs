@@ -147,6 +147,10 @@ pub async fn send_message(
                     error!("保存助手消息失败：{e}");
                 }
             }
+            Err(oa_core::error::AgentError::Cancelled) => {
+                info!("Agent 已被用户取消");
+                // 取消是正常的用户操作，不发送错误事件
+            }
             Err(e) => {
                 error!("Agent 运行失败：{e}");
                 let _ = app_handle.emit(
@@ -154,7 +158,12 @@ pub async fn send_message(
                     serde_json::json!({
                         "message": format!("{e}"),
                         "code": "agent_error",
-                        "recoverable": false,
+                        "recoverable": matches!(
+                            e,
+                            oa_core::error::AgentError::Llm(
+                                oa_core::error::LlmError::RateLimited { .. }
+                            )
+                        ),
                     }),
                 );
             }
