@@ -1,9 +1,72 @@
 /**
  * 消息列表 — 可滚动的消息容器。
+ * 助手消息使用 Markdown 渲染。
  */
 import { useEffect, useRef } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
+import type { Components } from "react-markdown";
 import { useChatStore } from "../../stores/chatStore";
 import type { Message } from "../../types/chat";
+
+/** 代码块组件（带语法高亮 + 复制按钮） */
+const CodeBlock: Components["code"] = ({ className, children, ...props }) => {
+  const match = /language-(\w+)/.exec(className || "");
+  const codeStr = String(children).replace(/\n$/, "");
+
+  if (match) {
+    return (
+      <div className="my-2 overflow-hidden rounded-lg border border-[var(--color-border)]">
+        <div className="flex items-center justify-between bg-[var(--color-bg-secondary)] px-3 py-1 text-xs text-[var(--color-text-secondary)]">
+          <span>{match[1]}</span>
+          <button
+            onClick={() => navigator.clipboard.writeText(codeStr)}
+            className="hover:text-[var(--color-accent)] transition-colors"
+          >
+            复制
+          </button>
+        </div>
+        <SyntaxHighlighter
+          style={oneDark}
+          language={match[1]}
+          PreTag="div"
+          customStyle={{ margin: 0, borderRadius: 0, fontSize: "0.8rem" }}
+        >
+          {codeStr}
+        </SyntaxHighlighter>
+      </div>
+    );
+  }
+
+  return (
+    <code
+      className="rounded bg-[var(--color-bg-secondary)] px-1 py-0.5 text-xs font-mono text-[var(--color-accent)]"
+      {...props}
+    >
+      {children}
+    </code>
+  );
+};
+
+/** 消息内容渲染 */
+function MessageContent({ text, isUser }: { text: string; isUser?: boolean }) {
+  if (isUser) {
+    return <div className="whitespace-pre-wrap">{text}</div>;
+  }
+
+  return (
+    <div className="prose prose-sm max-w-none prose-headings:text-[var(--color-text)] prose-p:text-[var(--color-text)] prose-strong:text-[var(--color-text)] prose-a:text-[var(--color-accent)] prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{ code: CodeBlock }}
+      >
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+}
 
 export default function MessageList({
   messages,
@@ -27,7 +90,7 @@ export default function MessageList({
           className={`mb-4 flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
         >
           <div
-            className={`max-w-[80%] rounded-xl px-4 py-3 text-sm leading-relaxed ${
+            className={`max-w-[85%] rounded-xl px-4 py-3 text-sm ${
               msg.role === "user"
                 ? "bg-[var(--color-accent)] text-white"
                 : msg.role === "tool"
@@ -38,12 +101,13 @@ export default function MessageList({
             {msg.role === "tool" ? (
               <details className="cursor-pointer">
                 <summary className="text-xs opacity-70">工具执行结果</summary>
-                <pre className="mt-1 max-h-48 overflow-auto text-xs whitespace-pre-wrap">
-                  {msg.content}
-                </pre>
+                <MessageContent text={msg.content} />
               </details>
             ) : (
-              <div className="whitespace-pre-wrap">{msg.content}</div>
+              <MessageContent
+                text={msg.content}
+                isUser={msg.role === "user"}
+              />
             )}
           </div>
         </div>
@@ -52,11 +116,9 @@ export default function MessageList({
       {/* 流式输出中 */}
       {isGenerating && streamBuffer && (
         <div className="mb-4 flex justify-start">
-          <div className="max-w-[80%] rounded-xl bg-[var(--color-border)] px-4 py-3 text-sm leading-relaxed">
-            <div className="whitespace-pre-wrap">
-              {streamBuffer}
-              <span className="inline-block h-4 w-0.5 animate-pulse bg-current align-middle" />
-            </div>
+          <div className="max-w-[85%] rounded-xl bg-[var(--color-border)] px-4 py-3 text-sm">
+            <MessageContent text={streamBuffer} />
+            <span className="inline-block h-4 w-0.5 animate-pulse bg-[var(--color-accent)] align-middle" />
           </div>
         </div>
       )}
