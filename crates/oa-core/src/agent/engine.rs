@@ -11,13 +11,15 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
+use std::path::PathBuf;
+
 use super::state::AgentState;
 use crate::config::settings::{AgentConfig, CompactionStrategy, ContextConfig};
 use crate::error::AgentError;
 use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
-use crate::tools::ToolRegistry;
+use crate::tools::{ToolContext, ToolRegistry};
 
 /// 事件发射器 trait — 由上层（Tauri 或测试）实现
 pub trait EventEmitter: Send + Sync {
@@ -75,6 +77,8 @@ pub struct AgentEngine {
     cancellation_token: CancellationToken,
     /// Token 计数器
     token_counter: TokenCounter,
+    /// 工作空间根目录（供工具执行）
+    workspace_root: PathBuf,
 }
 
 impl AgentEngine {
@@ -85,6 +89,7 @@ impl AgentEngine {
         agent_config: AgentConfig,
         context_config: ContextConfig,
         cancellation_token: CancellationToken,
+        workspace_root: PathBuf,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
@@ -96,6 +101,7 @@ impl AgentEngine {
             history: Vec::new(),
             cancellation_token,
             token_counter: TokenCounter::default(),
+            workspace_root,
         }
     }
 
@@ -108,6 +114,7 @@ impl AgentEngine {
         conversation_id: Uuid,
         history: Vec<ChatMessage>,
         cancellation_token: CancellationToken,
+        workspace_root: PathBuf,
     ) -> Self {
         Self {
             conversation_id,
@@ -119,6 +126,7 @@ impl AgentEngine {
             history,
             cancellation_token,
             token_counter: TokenCounter::default(),
+            workspace_root,
         }
     }
 
@@ -416,8 +424,15 @@ impl AgentEngine {
                     debug!("执行工具：{}", call.function.name);
                     emitter.emit_tool_call(&call.id, &call.function.name, &args);
 
-                    // 执行工具
-                    let result = self.tool_registry.execute(&call.function.name, args).await;
+                    // 执行工具（传入运行时上下文）
+                    let tool_ctx = ToolContext {
+                        workspace_root: self.workspace_root.clone(),
+                        timeout_ms: self.agent_config.tool_timeout_ms,
+                    };
+                    let result = self
+                        .tool_registry
+                        .execute(&call.function.name, tool_ctx, args)
+                        .await;
                     let duration_ms = tool_start.elapsed().as_millis() as u64;
 
                     emitter.emit_tool_result(

@@ -44,19 +44,16 @@ impl AppState {
         let data_dir = oa_core::config::file::data_dir();
         let conversation_store = ConversationStore::new(data_dir);
 
-        // 初始化工具注册表（使用当前目录作为默认工作空间）
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        // 初始化全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
         let mut tool_registry = ToolRegistry::new();
-        tool_registry.register(oa_core::tools::read_file::ReadFileTool::new(cwd.clone()));
-        tool_registry.register(oa_core::tools::write_file::WriteFileTool::new(cwd.clone()));
-        tool_registry.register(oa_core::tools::edit_file::EditFileTool::new(cwd.clone()));
-        tool_registry.register(oa_core::tools::list_dir::ListDirTool::new(cwd.clone()));
-        tool_registry.register(oa_core::tools::bash::BashTool::new(cwd.clone()));
-        tool_registry.register(oa_core::tools::grep::GrepTool::new(cwd.clone()));
-        tool_registry.register(oa_core::tools::glob::GlobTool::new(cwd.clone()));
-        tool_registry.register(oa_core::tools::project_context::ProjectContextTool::new(
-            cwd,
-        ));
+        tool_registry.register(oa_core::tools::read_file::ReadFileTool::new());
+        tool_registry.register(oa_core::tools::write_file::WriteFileTool::new());
+        tool_registry.register(oa_core::tools::edit_file::EditFileTool::new());
+        tool_registry.register(oa_core::tools::list_dir::ListDirTool::new());
+        tool_registry.register(oa_core::tools::bash::BashTool::new());
+        tool_registry.register(oa_core::tools::grep::GrepTool::new());
+        tool_registry.register(oa_core::tools::glob::GlobTool::new());
+        tool_registry.register(oa_core::tools::project_context::ProjectContextTool::new());
         let tool_registry = Arc::new(tool_registry);
 
         // 构建 LLM 客户端（如果 API Key 已配置）

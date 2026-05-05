@@ -18,7 +18,7 @@ mod trait_def;
 use std::path::{Path, PathBuf};
 
 pub use registry::ToolRegistry;
-pub use trait_def::{Tool, ToolDefinition, ToolFunctionDef, ToolOutput};
+pub use trait_def::{Tool, ToolContext, ToolDefinition, ToolFunctionDef, ToolOutput};
 
 /// 校验并解析文件路径，防止目录穿越攻击。
 ///

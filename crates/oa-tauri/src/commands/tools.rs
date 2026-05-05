@@ -3,6 +3,9 @@
 //! list_available_tools（返回所有工具 schema 供 UI 展示）、
 //! execute_tool（直接执行工具，用于调试）。
 
+use std::path::PathBuf;
+
+use oa_core::tools::ToolContext;
 use serde_json::Value;
 use tauri::State;
 
@@ -36,7 +39,16 @@ pub async fn execute_tool(
     name: String,
     args: Value,
 ) -> Result<Value, String> {
-    let result = state.tool_registry.execute(&name, args).await;
+    let ws = state
+        .workspace_path
+        .read()
+        .clone()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let ctx = ToolContext {
+        workspace_root: ws,
+        timeout_ms: 30_000,
+    };
+    let result = state.tool_registry.execute(&name, ctx, args).await;
     Ok(serde_json::json!({
         "content": result.content,
         "isError": result.is_error,

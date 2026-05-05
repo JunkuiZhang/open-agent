@@ -1,21 +1,15 @@
-//! 获取项目上下文工具。
-//!
-//! 扫描项目结构、Git 状态，返回结构化的项目上下文信息供 LLM 使用。
+//! 获取项目上下文工具。无状态——workspace 通过 ToolContext 注入。
 
 use async_trait::async_trait;
 use serde_json::Value;
-use std::path::PathBuf;
 
-use super::trait_def::{Tool, ToolOutput};
+use super::trait_def::{Tool, ToolContext, ToolOutput};
 
-/// 获取项目上下文工具
-pub struct ProjectContextTool {
-    workspace_root: PathBuf,
-}
+pub struct ProjectContextTool;
 
 impl ProjectContextTool {
-    pub fn new(workspace_root: PathBuf) -> Self {
-        Self { workspace_root }
+    pub fn new() -> Self {
+        Self
     }
 }
 
@@ -24,31 +18,22 @@ impl Tool for ProjectContextTool {
     fn name(&self) -> &'static str {
         "get_project_context"
     }
-
     fn description(&self) -> &'static str {
-        "获取当前项目的上下文信息：项目类型、文件结构、构建配置、Git 状态和最近提交。用于了解项目整体情况。"
+        "获取当前项目的上下文信息：项目类型、文件结构、构建配置、Git 状态和最近提交。"
     }
-
     fn schema(&self) -> Value {
-        serde_json::json!({
-            "type": "object",
-            "properties": {},
-            "required": []
-        })
+        serde_json::json!({ "type": "object", "properties": {}, "required": [] })
     }
 
-    async fn call(&self, _args: Value) -> ToolOutput {
-        let ctx = crate::project::context::build_context(&self.workspace_root);
-
-        let mut output = String::new();
-        output.push_str(&format!("项目根目录：{}\n", ctx.root));
-        output.push_str(&format!("项目类型：{}\n", ctx.project_type));
-        output.push_str(&format!("{}\n", ctx.file_summary));
-
-        if let Some(ref git) = ctx.git_summary {
-            output.push_str(&format!("\n{git}"));
+    async fn call(&self, ctx: ToolContext, _args: Value) -> ToolOutput {
+        let c = crate::project::context::build_context(&ctx.workspace_root);
+        let mut out = format!(
+            "项目根目录：{}\n项目类型：{}\n{}\n",
+            c.root, c.project_type, c.file_summary
+        );
+        if let Some(g) = &c.git_summary {
+            out.push_str(&format!("\n{g}"));
         }
-
-        ToolOutput::success(output)
+        ToolOutput::success(out)
     }
 }

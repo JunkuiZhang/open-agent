@@ -11,20 +11,16 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::process::Command;
 
-use super::trait_def::{Tool, ToolOutput};
+use super::trait_def::{Tool, ToolContext, ToolOutput};
 
 /// Shell 命令执行工具
 pub struct BashTool {
-    workspace_root: PathBuf,
-    default_timeout_ms: u64,
     max_output_chars: usize,
 }
 
 impl BashTool {
-    pub fn new(workspace_root: PathBuf) -> Self {
+    pub fn new() -> Self {
         Self {
-            workspace_root,
-            default_timeout_ms: 30_000,
             max_output_chars: 10_000,
         }
     }
@@ -35,30 +31,21 @@ impl Tool for BashTool {
     fn name(&self) -> &'static str {
         "bash"
     }
-
     fn description(&self) -> &'static str {
         "执行 shell 命令并返回 stdout、stderr 和退出码。命令在项目工作目录下执行。默认超时 30 秒。"
     }
-
     fn schema(&self) -> Value {
         serde_json::json!({
             "type": "object",
             "properties": {
-                "command": {
-                    "type": "string",
-                    "description": "要执行的 shell 命令"
-                },
-                "timeout": {
-                    "type": "integer",
-                    "description": "超时时间（毫秒），默认 30000",
-                    "default": 30000
-                }
+                "command": { "type": "string", "description": "要执行的 shell 命令" },
+                "timeout": { "type": "integer", "description": "超时时间（毫秒），默认 30000", "default": 30000 }
             },
             "required": ["command"]
         })
     }
 
-    async fn call(&self, args: Value) -> ToolOutput {
+    async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let command_str = match args.get("command").and_then(|v| v.as_str()) {
             Some(c) => c,
             None => return ToolOutput::error("缺少必填参数：command"),
@@ -67,10 +54,9 @@ impl Tool for BashTool {
         let timeout_ms = args
             .get("timeout")
             .and_then(|v| v.as_u64())
-            .unwrap_or(self.default_timeout_ms);
+            .unwrap_or(ctx.timeout_ms);
 
-        // 使用进程组运行命令，确保超时时可清理整个进程树
-        let mut child = match Self::spawn_command(&command_str, &self.workspace_root) {
+        let mut child = match Self::spawn_command(&command_str, &ctx.workspace_root) {
             Ok(c) => c,
             Err(e) => return ToolOutput::error(format!("命令启动失败：{e}")),
         };

@@ -3,8 +3,6 @@
 //! 核心命令：send_message（启动 Agent 循环）、cancel_generation、
 //! get_conversation_history、list_conversations、delete_conversation、new_conversation。
 
-use std::sync::Arc;
-
 use uuid::Uuid;
 
 use oa_core::config::settings::{AgentConfig, ContextConfig};
@@ -66,23 +64,12 @@ pub async fn send_message(
 
     // 获取工作空间路径
     let workspace = state.workspace_path.read().clone();
-
-    // 根据工作空间创建工具注册表
     let cwd = workspace.clone().unwrap_or_else(|| {
         std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
     });
-    let mut tool_registry = oa_core::tools::ToolRegistry::new();
-    tool_registry.register(oa_core::tools::read_file::ReadFileTool::new(cwd.clone()));
-    tool_registry.register(oa_core::tools::write_file::WriteFileTool::new(cwd.clone()));
-    tool_registry.register(oa_core::tools::edit_file::EditFileTool::new(cwd.clone()));
-    tool_registry.register(oa_core::tools::list_dir::ListDirTool::new(cwd.clone()));
-    tool_registry.register(oa_core::tools::bash::BashTool::new(cwd.clone()));
-    tool_registry.register(oa_core::tools::grep::GrepTool::new(cwd.clone()));
-    tool_registry.register(oa_core::tools::glob::GlobTool::new(cwd.clone()));
-    tool_registry.register(oa_core::tools::project_context::ProjectContextTool::new(
-        cwd,
-    ));
-    let tool_registry = Arc::new(tool_registry);
+
+    // 使用全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
+    let tool_registry = state.tool_registry.clone();
     let conversation_store = state.conversation_store.clone();
     let cancellation = state.cancellation_token.clone();
 
@@ -131,6 +118,7 @@ pub async fn send_message(
             agent_config,
             context_config,
             engine_cancel,
+            cwd,
         );
 
         match engine.run(msg, emitter.as_ref()).await {

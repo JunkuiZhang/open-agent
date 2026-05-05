@@ -6,7 +6,7 @@
 use serde_json::Value;
 use std::collections::HashMap;
 
-use super::trait_def::{Tool, ToolDefinition, ToolOutput};
+use super::trait_def::{Tool, ToolContext, ToolDefinition, ToolOutput};
 
 /// 工具注册表，管理所有已注册的工具
 pub struct ToolRegistry {
@@ -36,10 +36,10 @@ impl ToolRegistry {
         self.tools.values().map(|t| t.to_definition()).collect()
     }
 
-    /// 执行指定工具
-    pub async fn execute(&self, name: &str, args: Value) -> ToolOutput {
+    /// 执行指定工具（传入运行时上下文）
+    pub async fn execute(&self, name: &str, ctx: ToolContext, args: Value) -> ToolOutput {
         match self.get(name) {
-            Some(tool) => tool.call(args).await,
+            Some(tool) => tool.call(ctx, args).await,
             None => ToolOutput {
                 content: format!("未知工具：{name}"),
                 is_error: true,

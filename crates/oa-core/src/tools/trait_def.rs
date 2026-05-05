@@ -15,6 +15,15 @@ pub struct ToolOutput {
     pub is_error: bool,
 }
 
+/// 工具执行上下文（运行时注入，无需在工具构造时绑定）
+#[derive(Debug, Clone)]
+pub struct ToolContext {
+    /// 当前工作空间根目录
+    pub workspace_root: std::path::PathBuf,
+    /// 工具执行超时（毫秒）
+    pub timeout_ms: u64,
+}
+
 /// 工具定义（用于发送给 LLM）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolDefinition {
@@ -50,6 +59,9 @@ impl ToolOutput {
 }
 
 /// 所有工具必须实现此 trait
+///
+/// 工具实例不含工作空间状态——运行时上下文（workspace_root 等）
+/// 通过 ToolContext 参数传入，使得单个 ToolRegistry 可全局复用。
 #[async_trait::async_trait]
 pub trait Tool: Send + Sync {
     /// 工具唯一名称（function-calling 中使用）
@@ -61,8 +73,8 @@ pub trait Tool: Send + Sync {
     /// 参数 JSON Schema（OpenAI parameters 字段）
     fn schema(&self) -> Value;
 
-    /// 执行工具，传入已解析的 JSON 参数
-    async fn call(&self, args: Value) -> ToolOutput;
+    /// 执行工具，传入执行上下文和已解析的 JSON 参数
+    async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput;
 
     /// 转换为 ToolDefinition 供 API 请求使用
     fn to_definition(&self) -> ToolDefinition {
