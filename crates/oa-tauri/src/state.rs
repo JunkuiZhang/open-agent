@@ -148,6 +148,10 @@ impl EventEmitter for TauriEventEmitter {
         );
     }
 
+    fn emit_reasoning(&self, delta: &str) {
+        self.emit("agent:reasoning", serde_json::json!({ "delta": delta }));
+    }
+
     fn emit_token(&self, delta: &str) {
         self.emit(
             "agent:token",

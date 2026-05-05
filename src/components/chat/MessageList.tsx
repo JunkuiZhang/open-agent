@@ -2,7 +2,7 @@
  * 消息列表 — 可滚动的消息容器。
  * 助手消息使用 Markdown 渲染。
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -77,6 +77,8 @@ export default function MessageList({
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const streamBuffer = useChatStore((s) => s.streamBuffer);
+  const reasoningBuffer = useChatStore((s) => s.reasoningBuffer);
+  const reasoningStartTime = useChatStore((s) => s.reasoningStartTime);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -131,16 +133,72 @@ export default function MessageList({
         </div>
       )}
 
-      {/* 思考指示器 */}
+      {/* 思考/推理区域：可折叠展示 DeepSeek thinking 内容 */}
       {isGenerating && !streamBuffer && (
-        <div className="mb-4 flex justify-start">
-          <div className="rounded-xl bg-[var(--color-border)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
-            思考中...
-          </div>
-        </div>
+        <ThinkingSection
+          reasoningBuffer={reasoningBuffer}
+          reasoningStartTime={reasoningStartTime}
+        />
+      )}
+
+      {/* 思考完成后（已开始输出 token），显示可折叠的"已思考 Xs" */}
+      {isGenerating && streamBuffer && reasoningBuffer && (
+        <ThinkingSection
+          reasoningBuffer={reasoningBuffer}
+          reasoningStartTime={reasoningStartTime}
+        />
       )}
 
       <div ref={bottomRef} />
+    </div>
+  );
+}
+
+/** 可折叠的思考区域 */
+function ThinkingSection({
+  reasoningBuffer,
+  reasoningStartTime,
+}: {
+  reasoningBuffer: string;
+  reasoningStartTime: number | null;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const streamBuffer = useChatStore((s) => s.streamBuffer);
+
+  const elapsed = reasoningStartTime
+    ? `${((Date.now() - reasoningStartTime) / 1000).toFixed(1)}s`
+    : null;
+
+  if (!reasoningBuffer) {
+    return (
+      <div className="mb-4 flex justify-start">
+        <div className="rounded-xl bg-[var(--color-border)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
+          思考中...
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-4 flex justify-start">
+      <div className="max-w-[85%] rounded-xl bg-[var(--color-border)] text-sm">
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
+        >
+          <span className="text-[10px]">{expanded ? "▼" : "▶"}</span>
+          {reasoningStartTime && streamBuffer ? (
+            <span>已思考 {elapsed}</span>
+          ) : (
+            <span>思考中{elapsed ? ` (${elapsed})` : "..."}</span>
+          )}
+        </button>
+        {expanded && (
+          <div className="border-t border-[var(--color-bg)] px-4 py-2 text-xs whitespace-pre-wrap text-[var(--color-text-secondary)] max-h-48 overflow-y-auto">
+            {reasoningBuffer}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

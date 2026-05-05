@@ -14,6 +14,8 @@ interface ChatState {
   isGenerating: boolean;
   agentState: AgentState;
   streamBuffer: string;
+  reasoningBuffer: string;
+  reasoningStartTime: number | null;
   workspacePath: string | null;
 
   // 操作
@@ -26,6 +28,9 @@ interface ChatState {
   appendToken: (delta: string) => void;
   appendMessage: (message: Message) => void;
   updateMessage: (id: string, updates: Partial<Message>) => void;
+  appendReasoning: (delta: string) => void;
+  setReasoningStartTime: (time: number | null) => void;
+  clearReasoning: () => void;
   setWorkspacePath: (path: string | null) => void;
 }
 
@@ -36,6 +41,8 @@ export const useChatStore = create<ChatState>((set) => ({
   isGenerating: false,
   agentState: "idle",
   streamBuffer: "",
+  reasoningBuffer: "",
+  reasoningStartTime: null,
   workspacePath: null,
 
   setConversations: (conversations) => set({ conversations }),
@@ -55,6 +62,13 @@ export const useChatStore = create<ChatState>((set) => ({
     set((state) => ({
       messages: state.messages.map((m) => (m.id === id ? { ...m, ...updates } : m)),
     })),
+
+  appendReasoning: (delta) =>
+    set((state) => ({ reasoningBuffer: state.reasoningBuffer + delta })),
+
+  setReasoningStartTime: (time) => set({ reasoningStartTime: time }),
+
+  clearReasoning: () => set({ reasoningBuffer: "", reasoningStartTime: null }),
 
   setWorkspacePath: (workspacePath) => set({ workspacePath }),
 }));

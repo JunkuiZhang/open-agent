@@ -25,6 +25,8 @@ use crate::tools::{ToolContext, ToolRegistry};
 pub trait EventEmitter: Send + Sync {
     /// 开始思考
     fn emit_thinking(&self, request_id: &str, message_count: usize, tool_count: usize);
+    /// 推理/思考内容增量（DeepSeek thinking mode）
+    fn emit_reasoning(&self, delta: &str);
     /// 流式 token
     fn emit_token(&self, delta: &str);
     /// 工具调用开始
@@ -282,6 +284,7 @@ impl AgentEngine {
                             if let Some(ref rc) = choice.delta.reasoning_content {
                                 if !rc.is_empty() {
                                     reasoning_content.push_str(rc);
+                                    emitter.emit_reasoning(rc);
                                 }
                             }
                             // 处理文本增量
@@ -675,6 +678,7 @@ pub struct NoOpEmitter;
 
 impl EventEmitter for NoOpEmitter {
     fn emit_thinking(&self, _request_id: &str, _message_count: usize, _tool_count: usize) {}
+    fn emit_reasoning(&self, _delta: &str) {}
     fn emit_token(&self, _delta: &str) {}
     fn emit_tool_call(&self, _id: &str, _name: &str, _arguments: &Value) {}
     fn emit_tool_result(&self, _name: &str, _content: &str, _is_error: bool, _duration_ms: u64) {}

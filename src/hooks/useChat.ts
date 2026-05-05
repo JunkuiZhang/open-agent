@@ -20,6 +20,8 @@ export function useChat() {
     messages,
     isGenerating,
     agentState,
+    reasoningBuffer,
+    reasoningStartTime,
     setIsGenerating,
     setAgentState,
     setStreamBuffer,
@@ -27,6 +29,9 @@ export function useChat() {
     appendMessage,
     updateMessage,
     setActiveId,
+    appendReasoning,
+    setReasoningStartTime,
+    clearReasoning,
   } = useChatStore();
 
   // 监听工具调用
@@ -57,6 +62,14 @@ export function useChat() {
         isError: event.isError,
       });
     }
+  });
+
+  // 监听推理/思考内容（DeepSeek thinking mode）
+  useTauriEvent<{ delta: string }>("agent:reasoning", (event) => {
+    if (reasoningStartTime === null) {
+      setReasoningStartTime(Date.now());
+    }
+    appendReasoning(event.delta);
   });
 
   // 监听流式 Token
@@ -94,6 +107,8 @@ export function useChat() {
       const { activeId } = useChatStore.getState();
       setIsGenerating(true);
       setAgentState("thinking");
+      clearReasoning();
+      setReasoningStartTime(null);
 
       try {
         const { conversationId } = await apiSendMessage(
@@ -138,6 +153,8 @@ export function useChat() {
     cancel,
     isGenerating,
     agentState,
+    reasoningBuffer,
+    reasoningStartTime,
   };
 }
 
