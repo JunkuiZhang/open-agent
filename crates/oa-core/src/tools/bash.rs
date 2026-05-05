@@ -81,18 +81,11 @@ impl Tool for BashTool {
             .output();
 
         // 带超时的执行
-        let output = match tokio::time::timeout(
-            Duration::from_millis(timeout_ms),
-            result,
-        )
-        .await
-        {
+        let output = match tokio::time::timeout(Duration::from_millis(timeout_ms), result).await {
             Ok(Ok(out)) => out,
             Ok(Err(e)) => return ToolOutput::error(format!("命令执行失败：{e}")),
             Err(_) => {
-                return ToolOutput::error(format!(
-                    "命令执行超时（{timeout_ms}ms）：{command_str}"
-                ))
+                return ToolOutput::error(format!("命令执行超时（{timeout_ms}ms）：{command_str}"));
             }
         };
 

@@ -62,10 +62,7 @@ impl Tool for ListDirTool {
             Some(p) => p,
             None => return ToolOutput::error("缺少必填参数：path"),
         };
-        let depth = args
-            .get("depth")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(1) as usize;
+        let depth = args.get("depth").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
 
         let path = match validate_path(path_str, &self.workspace_root) {
             Ok(p) => p,
@@ -145,7 +142,14 @@ fn list_entries(
             output.push_str(&format!("{indent}📁 {name}/\n"));
             *count += 1;
             // 递归进入子目录
-            list_entries(&entry.path(), current_depth + 1, max_depth, max_entries, output, count)?;
+            list_entries(
+                &entry.path(),
+                current_depth + 1,
+                max_depth,
+                max_entries,
+                output,
+                count,
+            )?;
         } else {
             let size_str = metadata
                 .as_ref()

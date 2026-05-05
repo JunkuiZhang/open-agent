@@ -3,8 +3,8 @@
 //! 管理所有注册的工具，支持按名称查找、列出所有定义、
 //! 以及通过工具名称和参数执行工具。
 
-use std::collections::HashMap;
 use serde_json::Value;
+use std::collections::HashMap;
 
 use super::trait_def::{Tool, ToolDefinition, ToolOutput};
 

@@ -63,9 +63,7 @@ impl AgentState {
     pub fn is_active(&self) -> bool {
         matches!(
             self,
-            AgentState::Thinking { .. }
-                | AgentState::ExecutingTool { .. }
-                | AgentState::Responding
+            AgentState::Thinking { .. } | AgentState::ExecutingTool { .. } | AgentState::Responding
         )
     }
 

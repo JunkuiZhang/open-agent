@@ -127,15 +127,14 @@ impl LlmClient {
     }
 
     /// 发送单次请求
-    async fn send_request(
-        &self,
-        url: &str,
-        request: &LlmRequest,
-    ) -> Result<LlmResponse, LlmError> {
+    async fn send_request(&self, url: &str, request: &LlmRequest) -> Result<LlmResponse, LlmError> {
         let response = self
             .http_client
             .post(url)
-            .header("Authorization", format!("Bearer {}", self.api_key.expose_secret()))
+            .header(
+                "Authorization",
+                format!("Bearer {}", self.api_key.expose_secret()),
+            )
             .header("Content-Type", "application/json")
             .json(request)
             .send()
@@ -173,9 +172,10 @@ impl LlmClient {
         }
 
         // 解析成功响应
-        let llm_response: LlmResponse = response.json().await.map_err(|e| {
-            LlmError::Stream(format!("响应解析失败：{e}"))
-        })?;
+        let llm_response: LlmResponse = response
+            .json()
+            .await
+            .map_err(|e| LlmError::Stream(format!("响应解析失败：{e}")))?;
 
         Ok(llm_response)
     }
@@ -196,10 +196,8 @@ impl LlmClient {
         tools: Option<Vec<ToolDef>>,
         max_tokens: Option<u32>,
         temperature: Option<f64>,
-    ) -> Result<
-        impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>,
-        LlmError,
-    > {
+    ) -> Result<impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>, LlmError>
+    {
         let request = LlmRequest {
             model: self.model.clone(),
             messages,
@@ -215,7 +213,10 @@ impl LlmClient {
         let response = self
             .http_client
             .post(&url)
-            .header("Authorization", format!("Bearer {}", self.api_key.expose_secret()))
+            .header(
+                "Authorization",
+                format!("Bearer {}", self.api_key.expose_secret()),
+            )
             .header("Content-Type", "application/json")
             .header("Accept", "text/event-stream")
             .json(&request)
@@ -254,10 +255,7 @@ impl LlmClient {
         // 将 SSE 字节流转换为解析后的 StreamChunk 流
         let stream = response
             .bytes_stream()
-            .map(|result| {
-                result
-                    .map_err(|e| LlmError::Stream(format!("流读取错误：{e}")))
-            })
+            .map(|result| result.map_err(|e| LlmError::Stream(format!("流读取错误：{e}"))))
             .flat_map(|result| {
                 let buffer: Result<Vec<StreamChunk>, LlmError> = match result {
                     Ok(bytes) => {
@@ -266,9 +264,11 @@ impl LlmClient {
                     }
                     Err(e) => Err(e),
                 };
-                futures_util::stream::iter(buffer.map(|chunks| {
-                    chunks.into_iter().map(Ok).collect::<Vec<_>>()
-                }).unwrap_or_else(|e| vec![Err(e)]))
+                futures_util::stream::iter(
+                    buffer
+                        .map(|chunks| chunks.into_iter().map(Ok).collect::<Vec<_>>())
+                        .unwrap_or_else(|e| vec![Err(e)]),
+                )
             });
 
         Ok(stream)

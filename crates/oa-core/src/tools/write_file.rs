@@ -79,7 +79,9 @@ impl Tool for WriteFileTool {
                 let action = if is_new { "创建" } else { "覆盖" };
                 let lines = content.lines().count();
                 let bytes = content.len();
-                ToolOutput::success(format!("成功{action}文件：{path_str}\n{lines} 行，{bytes} 字节"))
+                ToolOutput::success(format!(
+                    "成功{action}文件：{path_str}\n{lines} 行，{bytes} 字节"
+                ))
             }
             Err(e) => ToolOutput::error(format!("写入文件失败：{e}")),
         }

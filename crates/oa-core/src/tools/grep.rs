@@ -162,10 +162,20 @@ fn search_files(
                 continue;
             }
             search_files(
-                &path, regex, glob_pattern, search_root, workspace_root,
-                matches_found, max_matches, output,
+                &path,
+                regex,
+                glob_pattern,
+                search_root,
+                workspace_root,
+                matches_found,
+                max_matches,
+                output,
             )?;
-        } else if file_type.as_ref().map(|t| t.is_file() || t.is_symlink()).unwrap_or(true) {
+        } else if file_type
+            .as_ref()
+            .map(|t| t.is_file() || t.is_symlink())
+            .unwrap_or(true)
+        {
             // glob 过滤
             if let Some(pattern) = glob_pattern {
                 if !pattern.matches_path(&path) {
@@ -185,13 +195,13 @@ fn search_files(
                             break;
                         }
                         if regex.is_match(line) {
-                            let relative = path
-                                .strip_prefix(workspace_root)
-                                .unwrap_or(&path)
-                                .display();
+                            let relative =
+                                path.strip_prefix(workspace_root).unwrap_or(&path).display();
                             output.push_str(&format!(
                                 "{}:{}  {}\n",
-                                relative, line_num + 1, line.trim()
+                                relative,
+                                line_num + 1,
+                                line.trim()
                             ));
                             *matches_found += 1;
                         }

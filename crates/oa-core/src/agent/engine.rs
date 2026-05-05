@@ -154,9 +154,12 @@ impl AgentEngine {
         let mut tool_calls_count = 0u32;
 
         // 添加系统提示词（如果尚未添加）
-        if self.history.is_empty() || !matches!(self.history.first(), Some(msg) if msg.role == crate::llm::types::Role::System) {
+        if self.history.is_empty()
+            || !matches!(self.history.first(), Some(msg) if msg.role == crate::llm::types::Role::System)
+        {
             if !self.agent_config.system_prompt.is_empty() {
-                self.history.insert(0, ChatMessage::system(&self.agent_config.system_prompt));
+                self.history
+                    .insert(0, ChatMessage::system(&self.agent_config.system_prompt));
             }
         }
 
@@ -198,7 +201,10 @@ impl AgentEngine {
             if current_round >= self.agent_config.max_tool_rounds {
                 warn!("达到最大工具轮次限制 {}", self.agent_config.max_tool_rounds);
                 emitter.emit_error(
-                    &format!("达到最大工具调用轮次（{}）", self.agent_config.max_tool_rounds),
+                    &format!(
+                        "达到最大工具调用轮次（{}）",
+                        self.agent_config.max_tool_rounds
+                    ),
                     "max_rounds_exceeded",
                     false,
                 );
@@ -257,7 +263,10 @@ impl AgentEngine {
                 total_usage.total_tokens += usage.total_tokens;
             }
 
-            let has_tool_calls = choice.message.tool_calls.as_ref()
+            let has_tool_calls = choice
+                .message
+                .tool_calls
+                .as_ref()
                 .map(|tc| !tc.is_empty())
                 .unwrap_or(false);
 
@@ -413,7 +422,10 @@ impl AgentEngine {
             CompactionStrategy::Summary => {
                 // 简化版：对最旧的非系统消息进行截断
                 // 完整摘要实现需要额外的 LLM 调用
-                let keep = self.context_config.keep_recent_messages.min(self.history.len().saturating_sub(2));
+                let keep = self
+                    .context_config
+                    .keep_recent_messages
+                    .min(self.history.len().saturating_sub(2));
                 let remove_count = self.history.len().saturating_sub(keep + 1); // +1 for system prompt
 
                 if remove_count > 0 {
@@ -445,7 +457,10 @@ impl AgentEngine {
                 }
             }
             CompactionStrategy::DropOldest => {
-                let keep = self.context_config.keep_recent_messages.min(self.history.len().saturating_sub(2));
+                let keep = self
+                    .context_config
+                    .keep_recent_messages
+                    .min(self.history.len().saturating_sub(2));
                 let remove_count = self.history.len().saturating_sub(keep + 1);
 
                 if remove_count > 0 {

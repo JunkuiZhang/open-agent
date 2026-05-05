@@ -45,11 +45,10 @@ pub fn load_config() -> Result<AppConfig, ConfigFileError> {
         source: e,
     })?;
 
-    let mut config: AppConfig =
-        toml::from_str(&content).map_err(|e| ConfigFileError::Parse {
-            path: path.clone(),
-            source: e,
-        })?;
+    let mut config: AppConfig = toml::from_str(&content).map_err(|e| ConfigFileError::Parse {
+        path: path.clone(),
+        source: e,
+    })?;
 
     // 环境变量覆盖
     config.apply_env_overrides();
@@ -71,9 +70,8 @@ pub fn save_config(config: &AppConfig) -> Result<(), ConfigFileError> {
         })?;
     }
 
-    let toml_str = toml::to_string_pretty(config).map_err(|e| ConfigFileError::Serialize {
-        source: e,
-    })?;
+    let toml_str =
+        toml::to_string_pretty(config).map_err(|e| ConfigFileError::Serialize { source: e })?;
 
     debug!("保存配置到 {}", path.display());
     fs::write(&path, &toml_str).map_err(|e| ConfigFileError::Write {

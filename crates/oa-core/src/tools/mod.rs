@@ -33,12 +33,12 @@ pub fn validate_path(path_str: &str, workspace_root: &Path) -> Result<PathBuf, S
     };
 
     // 规范化路径
-    let canonical = std::fs::canonicalize(&resolved)
-        .map_err(|e| format!("无法解析路径 {path_str}：{e}"))?;
+    let canonical =
+        std::fs::canonicalize(&resolved).map_err(|e| format!("无法解析路径 {path_str}：{e}"))?;
 
     // 校验在工作目录内
-    let canonical_root = std::fs::canonicalize(workspace_root)
-        .unwrap_or_else(|_| workspace_root.to_path_buf());
+    let canonical_root =
+        std::fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
 
     if !canonical.starts_with(&canonical_root) {
         return Err(format!(

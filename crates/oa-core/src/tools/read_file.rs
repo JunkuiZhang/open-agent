@@ -3,10 +3,10 @@
 //! 读取指定路径的文件内容，支持 offset + limit 分页读取大文件。
 //! 包含路径校验（防目录穿越）。
 
-use async_trait::async_trait;
-use serde_json::Value;
 use super::trait_def::{Tool, ToolOutput};
 use crate::tools::validate_path;
+use async_trait::async_trait;
+use serde_json::Value;
 
 /// 读取文件工具
 pub struct ReadFileTool {
@@ -66,14 +66,8 @@ impl Tool for ReadFileTool {
             None => return ToolOutput::error("缺少必填参数：path"),
         };
 
-        let offset = args
-            .get("offset")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
-        let limit = args
-            .get("limit")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(100) as usize;
+        let offset = args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(100) as usize;
 
         // 路径校验
         let path = match validate_path(path_str, &self.workspace_root) {
@@ -130,4 +124,3 @@ impl Tool for ReadFileTool {
         ToolOutput::success(output)
     }
 }
-
