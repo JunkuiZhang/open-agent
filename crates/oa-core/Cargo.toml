@@ -23,10 +23,10 @@ anyhow = "1"
 async-trait = "0.1"
 
 # Token 计数
-tiktoken-rs = "0.6"
+tiktoken-rs = "0.11"
 
 # Git 集成
-gix = "0.70"
+gix = "0.83"
 
 # 文件忽略规则
 ignore = "0.4"
@@ -44,7 +44,7 @@ secrecy = { version = "0.10", features = ["serde"] }
 dirs = "6"
 
 # TOML 序列化（配置文件）
-toml = "0.8"
+toml = "1.1"
 
 # 取消令牌
 tokio-util = { version = "0.7", features = ["rt"] }
