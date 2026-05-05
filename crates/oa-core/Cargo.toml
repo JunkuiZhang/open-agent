@@ -1,0 +1,53 @@
+[package]
+name = "oa-core"
+version = "0.1.0"
+edition = "2024"
+description = "Open-Agent 核心逻辑：Agent 引擎、LLM 客户端、工具系统、项目上下文"
+
+[dependencies]
+# 异步运行时
+tokio = { version = "1", features = ["full"] }
+
+# 序列化
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# HTTP 客户端
+reqwest = { version = "0.13", features = ["json", "stream"] }
+
+# 错误处理
+thiserror = "2"
+anyhow = "1"
+
+# 异步 trait 支持
+async-trait = "0.1"
+
+# Token 计数
+tiktoken-rs = "0.6"
+
+# Git 集成
+gix = "0.70"
+
+# 文件忽略规则
+ignore = "0.4"
+
+# 日期时间
+chrono = { version = "0.4", features = ["serde"] }
+
+# UUID
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# 密钥安全
+secrecy = { version = "0.10", features = ["serde"] }
+
+# 配置目录路径
+dirs = "6"
+
+# TOML 序列化（配置文件）
+toml = "0.8"
+
+# 取消令牌
+tokio-util = { version = "0.7", features = ["rt"] }
+
+# 日志
+tracing = "0.1"

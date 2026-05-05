@@ -1,0 +1,102 @@
+/**
+ * Tauri IPC 调用封装。
+ * 提供类型安全的 invoke() 包装函数。
+ */
+
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  Message,
+  ConversationSummary,
+} from "../types/chat";
+import type { AppConfig } from "../types/config";
+import type { ToolDefinition, ToolOutput } from "../types/tool";
+import type { ProjectContext, GitStatus } from "../stores/projectStore";
+
+// ── 对话命令 ────────────────────────────────────────────────
+
+/** 发送消息，返回对话 ID */
+export async function sendMessage(
+  conversationId: string | undefined,
+  message: string,
+): Promise<{ conversationId: string }> {
+  return invoke("send_message", { conversationId, message });
+}
+
+/** 取消当前生成 */
+export async function cancelGeneration(): Promise<void> {
+  return invoke("cancel_generation");
+}
+
+/** 获取对话历史 */
+export async function getConversationHistory(
+  conversationId: string,
+): Promise<Message[]> {
+  return invoke("get_conversation_history", { conversationId });
+}
+
+/** 列出所有对话 */
+export async function listConversations(): Promise<ConversationSummary[]> {
+  return invoke("list_conversations");
+}
+
+/** 删除对话 */
+export async function deleteConversation(
+  conversationId: string,
+): Promise<void> {
+  return invoke("delete_conversation", { conversationId });
+}
+
+/** 创建新对话 */
+export async function newConversation(): Promise<{ conversationId: string }> {
+  return invoke("new_conversation");
+}
+
+// ── 配置命令 ────────────────────────────────────────────────
+
+/** 获取配置 */
+export async function getConfig(): Promise<AppConfig> {
+  return invoke("get_config");
+}
+
+/** 更新配置 */
+export async function updateConfig(config: AppConfig): Promise<void> {
+  return invoke("update_config", { config });
+}
+
+// ── 项目命令 ────────────────────────────────────────────────
+
+/** 获取项目上下文 */
+export async function getProjectContext(path: string): Promise<ProjectContext> {
+  return invoke("get_project_context", { path });
+}
+
+/** 获取 Git 状态 */
+export async function getGitStatus(path: string): Promise<GitStatus> {
+  return invoke("get_git_status", { path });
+}
+
+// ── 工具命令 ────────────────────────────────────────────────
+
+/** 列出可用工具 */
+export async function listAvailableTools(): Promise<ToolDefinition[]> {
+  return invoke("list_available_tools");
+}
+
+/** 直接执行工具（调试用） */
+export async function executeTool(
+  name: string,
+  args: Record<string, unknown>,
+): Promise<ToolOutput> {
+  return invoke("execute_tool", { name, args });
+}
+
+// ── 系统命令 ────────────────────────────────────────────────
+
+/** 获取系统信息 */
+export async function getSystemInfo(): Promise<{
+  os: string;
+  arch: string;
+  version: string;
+}> {
+  return invoke("get_system_info");
+}

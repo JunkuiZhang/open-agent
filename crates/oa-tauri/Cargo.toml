@@ -1,0 +1,23 @@
+[package]
+name = "oa-tauri"
+version = "0.1.0"
+edition = "2024"
+description = "Open-Agent Tauri 桌面应用：IPC 桥接、命令处理、事件发射"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+oa-core = { path = "../oa-core" }
+
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = "0.3"

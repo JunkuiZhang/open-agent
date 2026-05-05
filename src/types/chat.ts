@@ -1,0 +1,60 @@
+/**
+ * 对话相关类型定义。
+ */
+
+/** 消息角色 */
+export type Role = "system" | "user" | "assistant" | "tool";
+
+/** Agent 运行状态 */
+export type AgentState =
+  | "idle"
+  | "thinking"
+  | "executing_tool"
+  | "responding"
+  | "done"
+  | "error";
+
+/** 工具调用信息（前端展示用） */
+export interface ToolCallInfo {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  status: "pending" | "running" | "success" | "error";
+  result?: string;
+}
+
+/** 消息（前端展示用） */
+export interface Message {
+  id: string;
+  role: Role;
+  content: string;
+  toolCalls?: ToolCallInfo[];
+  toolCallId?: string;
+  isError?: boolean;
+  timestamp: number;
+}
+
+/** 对话摘要 */
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+}
+
+/** 对话 */
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: Message[];
+}
+
+/** Token 用量 */
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
