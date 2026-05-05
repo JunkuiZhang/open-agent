@@ -32,27 +32,28 @@ export function useChat() {
   // 监听工具调用
   useTauriEvent<AgentToolCallEvent>("agent:tool_call", (event) => {
     setAgentState("executing_tool");
-    const id = `tool-${event.id}`;
+    const detail = toolDetail(event.name, event.arguments);
     appendMessage({
-      id,
+      id: `tool-${event.id}`,
       role: "tool",
-      content: `${toolLabel(event.name)}`,
+      content: detail,
+      toolCallId: event.id,
       timestamp: Date.now(),
     });
   });
 
   // 监听工具结果
   useTauriEvent<AgentToolResultEvent>("agent:tool_result", (event) => {
-    // 更新之前添加的工具消息
     const state = useChatStore.getState();
     const lastTool = [...state.messages].reverse().find(
-      (m) => m.role === "tool" && m.content === toolLabel(event.name),
+      (m) => m.role === "tool" && m.toolCallId && m.content.startsWith(toolLabel(event.name)),
     );
     if (lastTool) {
+      const base = lastTool.content;
       updateMessage(lastTool.id, {
         content: event.isError
-          ? `${toolLabel(event.name)} — 失败 (${event.durationMs}ms)`
-          : `${toolLabel(event.name)} — 完成 (${event.durationMs}ms)`,
+          ? `${base} — 失败 (${event.durationMs}ms)`
+          : `${base} — 完成 (${event.durationMs}ms)`,
         isError: event.isError,
       });
     }
@@ -153,4 +154,40 @@ function toolLabel(name: string): string {
     get_project_context: "获取项目信息",
   };
   return labels[name] || `执行工具：${name}`;
+}
+
+/** 工具名称 + 关键参数 → 可读描述 */
+function toolDetail(name: string, args: Record<string, unknown>): string {
+  const label = toolLabel(name);
+  const detail = formatArgs(name, args);
+  return detail ? `${label} — ${detail}` : label;
+}
+
+/** 提取工具的关键参数 */
+function formatArgs(name: string, args: Record<string, unknown>): string {
+  const path = args.path as string | undefined;
+  const cmd = args.command as string | undefined;
+  const pattern = args.pattern as string | undefined;
+  switch (name) {
+    case "read_file":
+    case "write_file":
+    case "edit_file":
+    case "list_dir":
+      if (path) {
+        const fileName = path.split("/").pop() || path;
+        return fileName;
+      }
+      return "";
+    case "bash":
+      if (cmd) {
+        const short = cmd.length > 60 ? cmd.slice(0, 60) + "..." : cmd;
+        return short;
+      }
+      return "";
+    case "grep":
+    case "glob":
+      return pattern || "";
+    default:
+      return "";
+  }
 }
