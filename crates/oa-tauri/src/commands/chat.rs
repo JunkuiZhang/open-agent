@@ -106,12 +106,19 @@ pub async fn send_message(
         (ac, cc)
     };
 
+    // 等待旧任务退出后再启动新任务（避免两个 Agent 同时运行）
+    let old_task = state.active_task.write().take();
+    if let Some(handle) = old_task {
+        handle.await.ok();
+    }
+
     // 后台运行 Agent 循环（使用共享取消令牌）
     let app_handle = app.clone();
     let msg = message.clone();
     let engine_cancel = cancel_token.clone();
+    let active_task = state.active_task.clone();
 
-    tokio::spawn(async move {
+    let task_handle = tokio::spawn(async move {
         let mut engine = oa_core::agent::engine::AgentEngine::new(
             llm_client,
             tool_registry,
@@ -157,9 +164,13 @@ pub async fn send_message(
             }
         }
 
-        // 清除取消令牌
+        // 清除取消令牌和任务句柄
         *cancellation.write() = None;
+        *active_task.write() = None;
     });
+
+    // 存储任务句柄供后续取消/取消时等待
+    *state.active_task.write() = Some(task_handle);
 
     Ok(conv_id.to_string())
 }
@@ -168,6 +179,10 @@ pub async fn send_message(
 #[tauri::command]
 pub async fn cancel_generation(state: State<'_, AppState>) -> Result<(), String> {
     cancel_current(state.inner());
+    // 等待旧任务退出
+    if let Some(handle) = state.active_task.write().take() {
+        handle.await.ok();
+    }
     Ok(())
 }
 

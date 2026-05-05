@@ -32,6 +32,8 @@ pub struct AppState {
     pub emitter: Arc<TauriEventEmitter>,
     /// 当前工作空间路径
     pub workspace_path: Arc<RwLock<Option<PathBuf>>>,
+    /// 当前活跃的 Agent 任务句柄（用于等待旧任务退出）
+    pub active_task: Arc<RwLock<Option<tokio::task::JoinHandle<()>>>>,
 }
 
 impl AppState {
@@ -85,6 +87,7 @@ impl AppState {
             cancellation_token: Arc::new(RwLock::new(None)),
             emitter: Arc::new(TauriEventEmitter::new()),
             workspace_path: Arc::new(RwLock::new(None)),
+            active_task: Arc::new(RwLock::new(None)),
         })
     }
 
