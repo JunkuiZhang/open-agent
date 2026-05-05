@@ -22,25 +22,45 @@ pub use trait_def::{Tool, ToolDefinition, ToolFunctionDef, ToolOutput};
 
 /// 校验并解析文件路径，防止目录穿越攻击。
 ///
-/// 确保路径在 workspace_root 内且不包含 `..` 穿越。
+/// 支持尚不存在的文件路径（通过校验父目录），使 write_file 等工具可创建新文件。
 pub fn validate_path(path_str: &str, workspace_root: &Path) -> Result<PathBuf, String> {
     let path = Path::new(path_str);
 
-    // 必须是绝对路径或可解析的相对路径
+    // 解析为绝对路径
     let resolved = if path.is_absolute() {
         path.to_path_buf()
     } else {
         workspace_root.join(path)
     };
 
-    // 规范化路径
-    let canonical =
-        std::fs::canonicalize(&resolved).map_err(|e| format!("无法解析路径 {path_str}：{e}"))?;
+    // 词法规范化：消除 . 和 .. 而不依赖文件系统存在
+    let normalized = normalize_path(&resolved);
 
-    // 校验在工作目录内
+    // 规范化工作空间根目录
     let canonical_root =
         std::fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
 
+    // 尝试规范化目标路径；若不存在则规范化最近存在的父目录
+    let canonical = match std::fs::canonicalize(&normalized) {
+        Ok(c) => c,
+        Err(_) => {
+            // 文件不存在 → 向上查找存在的祖先目录并规范化
+            let parent = normalized
+                .parent()
+                .filter(|p| p.exists())
+                .ok_or_else(|| format!("无法解析路径 {path_str}：父目录不存在"))?;
+            let canonical_parent = std::fs::canonicalize(parent)
+                .map_err(|e| format!("无法解析路径 {path_str}：{e}"))?;
+            // 将规范化后的父目录与文件名拼接
+            canonical_parent.join(
+                normalized
+                    .file_name()
+                    .ok_or_else(|| format!("路径无文件名：{path_str}"))?,
+            )
+        }
+    };
+
+    // 校验在工作目录内
     if !canonical.starts_with(&canonical_root) {
         return Err(format!(
             "路径超出工作目录范围：{path_str}。所有文件操作必须在项目目录内进行。"
@@ -48,4 +68,25 @@ pub fn validate_path(path_str: &str, workspace_root: &Path) -> Result<PathBuf, S
     }
 
     Ok(canonical)
+}
+
+/// 词法路径规范化：消除 `..` 和 `.` 段，不访问文件系统
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut components = Vec::new();
+
+    for component in path.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                components.pop();
+            }
+            std::path::Component::CurDir => {}
+            c => components.push(c),
+        }
+    }
+
+    if components.is_empty() {
+        PathBuf::from("/")
+    } else {
+        components.iter().collect()
+    }
 }
