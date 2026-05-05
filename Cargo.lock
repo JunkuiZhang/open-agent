@@ -3269,6 +3269,7 @@ dependencies = [
  "gix",
  "glob",
  "ignore",
+ "libc",
  "regex",
  "reqwest",
  "secrecy",
