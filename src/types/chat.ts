@@ -3,7 +3,7 @@
  */
 
 /** 消息角色 */
-export type Role = "system" | "user" | "assistant" | "tool";
+export type Role = "system" | "user" | "assistant" | "tool" | "thinking";
 
 /** Agent 运行状态 */
 export type AgentState =
