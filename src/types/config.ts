@@ -1,36 +1,38 @@
 /**
  * 配置相关类型定义。
+ * 字段名使用 snake_case 以匹配 Rust 后端的 serde 序列化。
  */
 
 /** LLM 配置 */
 export interface LlmConfig {
+  api_key: string;
   model: string;
-  baseUrl: string;
-  maxTokens: number;
+  base_url: string;
+  max_tokens: number;
   temperature: number;
 }
 
 /** 上下文配置 */
 export interface ContextConfig {
-  windowSize: number;
-  compactionStrategy: "summary" | "drop_oldest";
-  keepRecentMessages: number;
+  window_size: number;
+  compaction_strategy: "summary" | "drop_oldest";
+  keep_recent_messages: number;
 }
 
 /** Agent 配置 */
 export interface AgentConfig {
-  systemPrompt: string;
-  maxToolRounds: number;
-  toolTimeoutMs: number;
+  system_prompt: string;
+  max_tool_rounds: number;
+  tool_timeout_ms: number;
 }
 
 /** 功能开关 */
 export interface FeatureFlags {
-  mcpSupport: boolean;
-  multiModel: boolean;
+  mcp_support: boolean;
+  multi_model: boolean;
   streaming: boolean;
-  toolVisualization: boolean;
-  workspaceAware: boolean;
+  tool_visualization: boolean;
+  workspace_aware: boolean;
 }
 
 /** 应用完整配置 */

@@ -19,15 +19,15 @@
 
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
-| 7 | 对话界面 | 🔵 已计划 | P0 | 流式输出 | ChatView、MessageList、MessageBubble、ChatInput |
-| 8 | 工具调用可视化 | 🔵 已计划 | P1 | 工具系统 | ToolCallCard（可展开）展示工具调用详情 |
-| 9 | 代码块语法高亮 | 🔵 已计划 | P1 | 对话界面 | 使用 react-syntax-highlighter |
-| 10 | Markdown 渲染 | 🔵 已计划 | P1 | 对话界面 | 使用 react-markdown + remark-gfm |
-| 11 | 对话侧边栏 | 🔵 已计划 | P1 | 对话管理 | ConversationList、ConversationItem |
-| 12 | 设置面板 | 🔵 已计划 | P1 | 配置管理 | ApiKeyInput、ModelSelector、TemperatureSlider 等 |
-| 13 | 生成取消 | 🔵 已计划 | P1 | Agent 引擎 | CancellationToken 机制 |
-| 14 | 状态栏 | 🔵 已计划 | P2 | Agent 引擎 | Agent 状态指示、Token 计数、模型名 |
-| 15 | 欢迎页 | 🔵 已计划 | P2 | 无 | 无活跃对话时显示 |
+| 7 | 对话界面 | 🟢 已实现 | P0 | 流式输出 | ChatView + MessageList + ChatInput |
+| 8 | 工具调用可视化 | 🟡 开发中 | P1 | 工具系统 | 工具结果使用 details 折叠显示 |
+| 9 | 代码块语法高亮 | ⚪ 待规划 | P1 | 对话界面 | 后续迭代 |
+| 10 | Markdown 渲染 | ⚪ 待规划 | P1 | 对话界面 | 后续迭代 |
+| 11 | 对话侧边栏 | 🟢 已实现 | P1 | 对话管理 | 对话列表 + 新建/删除/切换 |
+| 12 | 设置面板 | 🟢 已实现 | P1 | 配置管理 | 模态窗，API Key/模型/温度/系统提示词/工具轮次 |
+| 13 | 生成取消 | 🟢 已实现 | P1 | Agent 引擎 | ChatInput 取消按钮 + cancel_generation 命令 |
+| 14 | 状态栏 | 🟢 已实现 | P2 | Agent 引擎 | 状态指示 + 模型名 |
+| 15 | 欢迎页 | 🟢 已实现 | P2 | 无 | EmptyState + 开始新对话按钮 |
 
 ## 项目上下文
 
@@ -86,6 +86,7 @@
 | 2026-05-04 | 对话管理实现：`conversation/message.rs`（Message 枚举 + Conversation 结构体 + ChatMessage 转换）、`conversation/store.rs`（ConversationStore + JSON 持久化 + index.json 索引）、`conversation/summary.rs`（标题生成 + 消息摘要） |
 | 2026-05-04 | Tauri 桥接层实现：`state.rs`（AppState + TauriEventEmitter）、`events.rs`（事件常量）、`commands/`（chat/config/project/tools/system 共 12 个 IPC 命令）、`lib.rs`（应用构建 + 插件注册）、`main.rs`（入口）。oa-core 全部模块已串联 |
 | 2026-05-04 | 项目上下文实现：`project/scanner.rs`（文件树/项目类型/构建配置检测）、`project/git.rs`（gix + git CLI 双通道，分支/变更/提交）、`project/context.rs`（上下文注入文本）、`tools/project_context.rs`（新增工具）。Tauri get_project_context 命令已接入 |
+| 2026-05-04 | React 前端实现：AppShell 布局 + Sidebar（对话列表/新建/删除）+ ChatView/MessageList/ChatInput + StatusBar + EmptyState + SettingsPanel（模态窗配置面板）。Tailwind v4、Zustand 状态管理、Tauri 事件监听、Vite 构建通过 |
 
 ---
 
