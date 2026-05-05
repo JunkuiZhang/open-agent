@@ -22,6 +22,9 @@ pub struct ChatMessage {
     pub role: Role,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// DeepSeek 思考内容（thinking/reasoning 模式下必须回传）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_content: Option<String>,
     /// 工具调用列表（仅 assistant 消息可能有）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Vec<ToolCall>>,
@@ -108,6 +111,9 @@ pub struct ChoiceMessage {
     pub role: Option<String>,
     #[serde(default)]
     pub content: Option<String>,
+    /// DeepSeek 思考内容
+    #[serde(default)]
+    pub reasoning_content: Option<String>,
     #[serde(default)]
     pub tool_calls: Option<Vec<ToolCall>>,
 }
@@ -139,6 +145,9 @@ pub struct StreamDelta {
     pub role: Option<String>,
     #[serde(default)]
     pub content: Option<String>,
+    /// DeepSeek 思考内容
+    #[serde(default)]
+    pub reasoning_content: Option<String>,
     #[serde(default)]
     pub tool_calls: Option<Vec<StreamToolCallDelta>>,
 }
@@ -182,6 +191,7 @@ impl ChatMessage {
         Self {
             role: Role::System,
             content: Some(content.into()),
+            reasoning_content: None,
             tool_calls: None,
             tool_call_id: None,
             name: None,
@@ -193,6 +203,7 @@ impl ChatMessage {
         Self {
             role: Role::User,
             content: Some(content.into()),
+            reasoning_content: None,
             tool_calls: None,
             tool_call_id: None,
             name: None,
@@ -204,6 +215,22 @@ impl ChatMessage {
         Self {
             role: Role::Assistant,
             content: Some(content.into()),
+            reasoning_content: None,
+            tool_calls: None,
+            tool_call_id: None,
+            name: None,
+        }
+    }
+
+    /// 创建 assistant 消息（带 reasoning_content）
+    pub fn assistant_with_reasoning(
+        content: impl Into<String>,
+        reasoning_content: impl Into<String>,
+    ) -> Self {
+        Self {
+            role: Role::Assistant,
+            content: Some(content.into()),
+            reasoning_content: Some(reasoning_content.into()),
             tool_calls: None,
             tool_call_id: None,
             name: None,
@@ -215,6 +242,7 @@ impl ChatMessage {
         Self {
             role: Role::Assistant,
             content,
+            reasoning_content: None,
             tool_calls: Some(tool_calls),
             tool_call_id: None,
             name: None,
@@ -231,6 +259,7 @@ impl ChatMessage {
         Self {
             role: Role::Tool,
             content: Some(content),
+            reasoning_content: None,
             tool_calls: None,
             tool_call_id: Some(tool_call_id),
             name: None,

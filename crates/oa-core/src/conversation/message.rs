@@ -24,7 +24,11 @@ pub enum Message {
     Assistant {
         /// 纯文本内容（若仅有工具调用则为 None）
         content: Option<String>,
+        /// DeepSeek 思考内容
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reasoning_content: Option<String>,
         /// 工具调用列表
+        #[serde(default)]
         tool_calls: Vec<ToolCall>,
         /// 时间戳
         timestamp: DateTime<Utc>,
@@ -100,6 +104,7 @@ impl Message {
     pub fn assistant_text(content: impl Into<String>) -> Self {
         Message::Assistant {
             content: Some(content.into()),
+            reasoning_content: None,
             tool_calls: Vec::new(),
             timestamp: Utc::now(),
         }
@@ -109,6 +114,7 @@ impl Message {
     pub fn assistant_with_tools(content: Option<String>, tool_calls: Vec<ToolCall>) -> Self {
         Message::Assistant {
             content,
+            reasoning_content: None,
             tool_calls,
             timestamp: Utc::now(),
         }
@@ -131,13 +137,16 @@ impl Message {
             Message::Assistant {
                 content,
                 tool_calls,
+                reasoning_content,
                 ..
             } => {
-                if tool_calls.is_empty() {
+                let mut msg = if tool_calls.is_empty() {
                     ChatMessage::assistant(content.clone().unwrap_or_default())
                 } else {
                     ChatMessage::assistant_with_tools(content.clone(), tool_calls.clone())
-                }
+                };
+                msg.reasoning_content = reasoning_content.clone();
+                msg
             }
             Message::Tool {
                 tool_call_id,

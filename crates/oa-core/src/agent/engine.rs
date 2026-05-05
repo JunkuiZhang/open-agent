@@ -186,6 +186,10 @@ impl AgentEngine {
         };
 
         // ── 思考-行动-观察循环 ──
+        let mut full_text = String::new();
+        let mut reasoning_content = String::new();
+        let mut tool_call_deltas: Vec<crate::llm::types::StreamToolCallDelta> = Vec::new();
+
         loop {
             // 检查取消
             if self.cancellation_token.is_cancelled() {
@@ -247,9 +251,10 @@ impl AgentEngine {
                     AgentError::Llm(e)
                 })?;
 
-            // 收集流式响应的文本和工具调用
-            let mut full_text = String::new();
-            let mut tool_call_deltas: Vec<crate::llm::types::StreamToolCallDelta> = Vec::new();
+            // 收集流式响应的文本和工具调用（每轮重置）
+            full_text.clear();
+            reasoning_content.clear();
+            tool_call_deltas.clear();
             let mut final_usage: Option<TokenUsage> = None;
             let mut token_count = 0u32;
 
@@ -268,6 +273,12 @@ impl AgentEngine {
                             }
                         }
                         for choice in &chunk.choices {
+                            // 处理思考内容增量（DeepSeek thinking mode）
+                            if let Some(ref rc) = choice.delta.reasoning_content {
+                                if !rc.is_empty() {
+                                    reasoning_content.push_str(rc);
+                                }
+                            }
                             // 处理文本增量
                             if let Some(ref content) = choice.delta.content {
                                 if !content.is_empty() {
@@ -366,11 +377,15 @@ impl AgentEngine {
                     Some(full_text.clone())
                 };
 
-                // 记录 Assistant 消息（含工具调用）
-                self.history.push(ChatMessage::assistant_with_tools(
-                    assistant_content,
-                    tool_calls.clone(),
-                ));
+                // 记录 Assistant 消息（含工具调用 + reasoning_content）
+                self.history.push({
+                    let mut msg =
+                        ChatMessage::assistant_with_tools(assistant_content, tool_calls.clone());
+                    if !reasoning_content.is_empty() {
+                        msg.reasoning_content = Some(reasoning_content.clone());
+                    }
+                    msg
+                });
 
                 for call in &tool_calls {
                     if self.cancellation_token.is_cancelled() {
@@ -439,7 +454,13 @@ impl AgentEngine {
                 full_text = "（模型未返回文本内容）".into();
             }
 
-            self.history.push(ChatMessage::assistant(&full_text));
+            self.history.push({
+                if reasoning_content.is_empty() {
+                    ChatMessage::assistant(&full_text)
+                } else {
+                    ChatMessage::assistant_with_reasoning(&full_text, &reasoning_content)
+                }
+            });
 
             emitter.emit_message(&full_text, final_usage.as_ref());
             emitter.emit_done(&total_usage);
@@ -473,7 +494,13 @@ impl AgentEngine {
             .and_then(|m| m.content.clone())
             .unwrap_or_else(|| "已达到最大工具调用轮次，但未能获得最终回复。".into());
 
-        self.history.push(ChatMessage::assistant(&last_text));
+        self.history.push({
+            if reasoning_content.is_empty() {
+                ChatMessage::assistant(&last_text)
+            } else {
+                ChatMessage::assistant_with_reasoning(&last_text, &reasoning_content)
+            }
+        });
         emitter.emit_message(&last_text, Some(&total_usage));
         emitter.emit_done(&total_usage);
 
