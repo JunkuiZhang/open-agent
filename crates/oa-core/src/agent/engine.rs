@@ -392,69 +392,73 @@ impl AgentEngine {
                     msg
                 });
 
-                for call in &tool_calls {
-                    if self.cancellation_token.is_cancelled() {
-                        return Err(AgentError::Cancelled);
-                    }
+                // 并发执行所有工具调用（不相互依赖的批量操作）
+                let cancel = self.cancellation_token.clone();
+                let workspace = self.workspace_root.clone();
+                let timeout = self.agent_config.tool_timeout_ms;
+                let registry = self.tool_registry.clone();
 
-                    // 解析工具参数
-                    let args: Value = match serde_json::from_str(&call.function.arguments) {
-                        Ok(a) => a,
-                        Err(e) => {
-                            let err_msg = format!("工具参数解析失败：{e}");
-                            self.history.push(ChatMessage::tool(
-                                call.id.clone(),
-                                err_msg.clone(),
-                                true,
-                            ));
-                            emitter.emit_tool_result(&call.function.name, &err_msg, true, 0);
-                            continue;
+                let futures: Vec<_> = tool_calls
+                    .iter()
+                    .map(|call| {
+                        let call = call.clone();
+                        let cancel = cancel.clone();
+                        let workspace = workspace.clone();
+                        let registry = registry.clone();
+
+                        async move {
+                            if cancel.is_cancelled() {
+                                return (call, Err("已取消".into()));
+                            }
+
+                            emitter.emit_tool_call(
+                                &call.id,
+                                &call.function.name,
+                                &serde_json::Value::Null,
+                            );
+
+                            let args: Value = match serde_json::from_str(&call.function.arguments) {
+                                Ok(a) => a,
+                                Err(e) => {
+                                    return (call, Err(format!("参数解析失败：{e}")));
+                                }
+                            };
+
+                            let ctx = ToolContext {
+                                workspace_root: workspace,
+                                timeout_ms: timeout,
+                            };
+                            let start = Instant::now();
+                            let result = registry.execute(&call.function.name, ctx, args).await;
+                            let dur = start.elapsed().as_millis() as u64;
+
+                            emitter.emit_tool_result(
+                                &call.function.name,
+                                &result.content,
+                                result.is_error,
+                                dur,
+                            );
+                            (call, Ok(result))
                         }
-                    };
+                    })
+                    .collect();
 
-                    // 状态切换
-                    let tool_start = Instant::now();
-                    self.state = AgentState::ExecutingTool {
-                        tool_call_id: call.id.clone(),
-                        tool_name: call.function.name.clone(),
-                        tool_round: current_round + 1,
-                        start_time: tool_start,
-                    };
+                let results = futures_util::future::join_all(futures).await;
 
-                    debug!("执行工具：{}", call.function.name);
-                    emitter.emit_tool_call(&call.id, &call.function.name, &args);
-
-                    // 执行工具（传入运行时上下文）
-                    let tool_ctx = ToolContext {
-                        workspace_root: self.workspace_root.clone(),
-                        timeout_ms: self.agent_config.tool_timeout_ms,
-                    };
-                    let result = self
-                        .tool_registry
-                        .execute(&call.function.name, tool_ctx, args)
-                        .await;
-                    let duration_ms = tool_start.elapsed().as_millis() as u64;
-
-                    emitter.emit_tool_result(
-                        &call.function.name,
-                        &result.content,
-                        result.is_error,
-                        duration_ms,
-                    );
-
-                    debug!(
-                        "工具 {} 执行完成，耗时 {}ms，is_error={}",
-                        call.function.name, duration_ms, result.is_error
-                    );
-
-                    // 追加工具结果到历史
-                    self.history.push(ChatMessage::tool(
-                        call.id.clone(),
-                        result.content.clone(),
-                        result.is_error,
-                    ));
-
-                    tool_calls_count += 1;
+                for (call, outcome) in results {
+                    match outcome {
+                        Ok(result) => {
+                            self.history.push(ChatMessage::tool(
+                                call.id,
+                                result.content,
+                                result.is_error,
+                            ));
+                            tool_calls_count += 1;
+                        }
+                        Err(err) => {
+                            self.history.push(ChatMessage::tool(call.id, err, true));
+                        }
+                    }
                 }
 
                 // 继续循环（观察 → 思考）
