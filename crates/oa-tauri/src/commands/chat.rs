@@ -255,6 +255,11 @@ pub async fn delete_conversation(
 /// 创建新对话
 #[tauri::command]
 pub async fn new_conversation(state: State<'_, AppState>) -> Result<String, String> {
+    // 新对话不使用旧的工作空间
+    *state.workspace_path.write() = None;
+    state
+        .emitter
+        .emit_event("workspace:changed", serde_json::json!({ "path": null }));
     let mut store = state.conversation_store.write();
     let conv = store.create("新对话").map_err(|e| e.to_string())?;
     Ok(conv.id.to_string())
