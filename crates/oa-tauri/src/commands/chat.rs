@@ -3,6 +3,8 @@
 //! 核心命令：send_message（启动 Agent 循环）、cancel_generation、
 //! get_conversation_history、list_conversations、delete_conversation、new_conversation。
 
+use std::sync::Arc;
+
 use uuid::Uuid;
 
 use oa_core::config::settings::{AgentConfig, ContextConfig};
@@ -64,12 +66,27 @@ pub async fn send_message(
 
     // 获取工作空间路径
     let workspace = state.workspace_path.read().clone();
+    let has_workspace = workspace.is_some();
     let cwd = workspace.clone().unwrap_or_else(|| {
         std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
     });
 
-    // 使用全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
-    let tool_registry = state.tool_registry.clone();
+    // 全局工具注册表（无 workspace 时排除项目上下文感知工具）
+    let tool_registry = if has_workspace {
+        state.tool_registry.clone()
+    } else {
+        // 未打开项目：仅提供基础文件/命令工具，不含 get_project_context
+        use oa_core::tools::ToolRegistry;
+        let mut reg = ToolRegistry::new();
+        reg.register(oa_core::tools::read_file::ReadFileTool::new());
+        reg.register(oa_core::tools::write_file::WriteFileTool::new());
+        reg.register(oa_core::tools::edit_file::EditFileTool::new());
+        reg.register(oa_core::tools::list_dir::ListDirTool::new());
+        reg.register(oa_core::tools::bash::BashTool::new());
+        reg.register(oa_core::tools::grep::GrepTool::new());
+        reg.register(oa_core::tools::glob::GlobTool::new());
+        Arc::new(reg)
+    };
     let conversation_store = state.conversation_store.clone();
     let cancellation = state.cancellation_token.clone();
 
@@ -81,7 +98,7 @@ pub async fn send_message(
         let config = state.config.read();
         let mut system_prompt = config.agent.system_prompt.clone();
 
-        // 注入工作空间上下文
+        // 注入工作空间上下文（有 workspace）或提示（无 workspace）
         if let Some(ref ws_path) = workspace {
             if ws_path.exists() {
                 let ctx = oa_core::project::context::build_context(ws_path);
@@ -91,6 +108,12 @@ pub async fn send_message(
                 system_prompt.push_str(&ctx.context_text);
                 info!("已注入项目上下文：{}", ws_path.display());
             }
+        } else {
+            let hint = "当前未打开任何项目。如果用户需要代码相关的帮助，请建议用户使用 /open-project 命令选择项目文件夹。";
+            if !system_prompt.is_empty() {
+                system_prompt.push_str("\n\n");
+            }
+            system_prompt.push_str(hint);
         }
 
         let ac = AgentConfig {
