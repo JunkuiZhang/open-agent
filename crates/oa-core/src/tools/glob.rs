@@ -85,7 +85,14 @@ impl Tool for GlobTool {
         let mut entries = Vec::new();
 
         // 遍历文件系统收集匹配项
-        walk_for_glob(&root, &pattern, &self.workspace_root, &mut entries, &mut count, self.max_entries);
+        walk_for_glob(
+            &root,
+            &pattern,
+            &self.workspace_root,
+            &mut entries,
+            &mut count,
+            self.max_entries,
+        );
 
         // 排序
         entries.sort();

@@ -13,7 +13,7 @@
 | 3 | 工具系统（Tool Use） | 🟡 开发中 | P0 | Agent 引擎 | 7 个工具已实现，含路径校验和测试 |
 | 4 | 流式 Token 输出 | 🟡 开发中 | P0 | LLM 客户端 SSE | `client.rs:chat_stream()` 已实现 SSE 流解析 |
 | 5 | 配置管理 | 🟢 已实现 | P0 | 无 | `config/settings.rs`（AppConfig + TOML 序列化）、`config/file.rs`（读写 + 平台路径）、环境变量覆盖 |
-| 6 | 对话管理（CRUD） | 🔵 已计划 | P0 | 无 | 创建、切换、删除对话；JSON 持久化 |
+| 6 | 对话管理（CRUD） | 🟢 已实现 | P0 | 无 | `conversation/message.rs`（Message/Conversation 类型）、`conversation/store.rs`（JSON 持久化 + 索引）、`conversation/summary.rs`（标题/摘要生成） |
 
 ## 用户体验
 
@@ -83,6 +83,7 @@
 | 2026-05-04 | 工具系统实现：`read_file`、`write_file`、`edit_file`、`list_dir`、`bash`、`grep`、`glob` 共 7 个工具，含路径安全校验（validate_path） |
 | 2026-05-04 | Agent 引擎实现：`agent/state.rs`（状态机）、`agent/engine.rs`（思考-行动-观察循环 + EventEmitter trait + NoOpEmitter）、`agent/compaction.rs`（上下文压缩），含 CancelToken 支持 |
 | 2026-05-04 | 配置管理实现：`config/settings.rs`（AppConfig/LlmConfig/AgentConfig/ContextConfig/FeatureFlags + TOML 序列化）、`config/file.rs`（平台路径读写 + 600 权限）、`config/feature_flags.rs`（运行时检查）。engine.rs 已统一使用此配置模块 |
+| 2026-05-04 | 对话管理实现：`conversation/message.rs`（Message 枚举 + Conversation 结构体 + ChatMessage 转换）、`conversation/store.rs`（ConversationStore + JSON 持久化 + index.json 索引）、`conversation/summary.rs`（标题生成 + 消息摘要） |
 
 ---
 
