@@ -27,16 +27,6 @@
   "plugins": {
     "shell": {
       "open": true
-    },
-    "dialog": {
-      "open": true,
-      "save": true
-    },
-    "fs": {
-      "readFile": true,
-      "writeFile": true,
-      "readDir": true,
-      "scope": ["**"]
     }
   }
 }
