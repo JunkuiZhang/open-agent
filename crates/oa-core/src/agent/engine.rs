@@ -234,10 +234,10 @@ impl AgentEngine {
                 tools.as_ref().map(|t: &Vec<ToolDef>| t.len()).unwrap_or(0),
             );
 
-            // 发送 LLM 请求
-            let response = self
+            // 发送流式 LLM 请求
+            let stream = self
                 .llm_client
-                .chat(self.history.clone(), tools.clone(), None, None)
+                .chat_stream(self.history.clone(), tools.clone(), None, None)
                 .await
                 .map_err(|e| {
                     self.state = AgentState::Error {
@@ -247,44 +247,128 @@ impl AgentEngine {
                     AgentError::Llm(e)
                 })?;
 
-            // 获取第一个 choice
-            let choice = response.choices.into_iter().next().ok_or_else(|| {
-                self.state = AgentState::Error {
-                    message: "LLM 返回空响应".into(),
-                    recoverable: true,
-                };
-                AgentError::Tool("LLM 返回空 choices 列表".into())
-            })?;
+            // 收集流式响应的文本和工具调用
+            let mut full_text = String::new();
+            let mut tool_call_deltas: Vec<crate::llm::types::StreamToolCallDelta> = Vec::new();
+            let mut final_usage: Option<TokenUsage> = None;
+            let mut token_count = 0u32;
+
+            use futures_util::StreamExt;
+            tokio::pin!(stream);
+            while let Some(chunk_result) = stream.next().await {
+                if self.cancellation_token.is_cancelled() {
+                    return Err(AgentError::Cancelled);
+                }
+                match chunk_result {
+                    Ok(chunk) => {
+                        // 收集 usage（通常在最后一个 chunk 中）
+                        if let Some(ref usage) = chunk.usage {
+                            if final_usage.is_none() {
+                                final_usage = Some(usage.clone());
+                            }
+                        }
+                        for choice in &chunk.choices {
+                            // 处理文本增量
+                            if let Some(ref content) = choice.delta.content {
+                                if !content.is_empty() {
+                                    full_text.push_str(content);
+                                    emitter.emit_token(content);
+                                    token_count += 1;
+                                }
+                            }
+                            // 处理工具调用增量
+                            if let Some(ref tc_deltas) = choice.delta.tool_calls {
+                                for delta in tc_deltas {
+                                    // 根据 index 合并到 tool_call_deltas
+                                    let idx = delta.index.unwrap_or(0) as usize;
+                                    if idx >= tool_call_deltas.len() {
+                                        tool_call_deltas.resize(
+                                            idx + 1,
+                                            crate::llm::types::StreamToolCallDelta {
+                                                index: Some(idx as u32),
+                                                id: None,
+                                                type_: None,
+                                                function: None,
+                                            },
+                                        );
+                                    }
+                                    let target = &mut tool_call_deltas[idx];
+                                    if let Some(ref id) = delta.id {
+                                        target.id = Some(id.clone());
+                                    }
+                                    if let Some(ref type_) = delta.type_ {
+                                        target.type_ = Some(type_.clone());
+                                    }
+                                    if let Some(ref func_delta) = delta.function {
+                                        let f = target.function.get_or_insert_with(|| {
+                                            crate::llm::types::StreamFunctionDelta {
+                                                name: None,
+                                                arguments: None,
+                                            }
+                                        });
+                                        if let Some(ref name) = func_delta.name {
+                                            f.name = Some(name.clone());
+                                        }
+                                        if let Some(ref args) = func_delta.arguments {
+                                            f.arguments = Some(
+                                                f.arguments
+                                                    .as_ref()
+                                                    .map(|a| format!("{a}{args}"))
+                                                    .unwrap_or_else(|| args.clone()),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        warn!("流式接收错误：{e}");
+                        break;
+                    }
+                }
+            }
 
             // 累计 token 用量
-            if let Some(ref usage) = response.usage {
+            if let Some(ref usage) = final_usage {
                 total_usage.prompt_tokens += usage.prompt_tokens;
                 total_usage.completion_tokens += usage.completion_tokens;
                 total_usage.total_tokens += usage.total_tokens;
+            } else {
+                // 估算用量
+                total_usage.completion_tokens += token_count;
+                total_usage.total_tokens += token_count;
             }
 
-            let has_tool_calls = choice
-                .message
-                .tool_calls
-                .as_ref()
-                .map(|tc| !tc.is_empty())
-                .unwrap_or(false);
+            let has_tool_calls = !tool_call_deltas.is_empty();
 
             if has_tool_calls {
                 // ── 行动阶段（有工具调用）──
-                let tool_calls = choice.message.tool_calls.unwrap();
-                let mut assistant_content = choice.message.content.clone();
+                // 从流式增量中重建完整 ToolCall
+                let tool_calls: Vec<crate::llm::types::ToolCall> = tool_call_deltas
+                    .iter()
+                    .filter_map(|d| {
+                        let func = d.function.as_ref()?;
+                        Some(crate::llm::types::ToolCall {
+                            id: d.id.clone().unwrap_or_default(),
+                            type_: d.type_.clone().unwrap_or_else(|| "function".into()),
+                            function: crate::llm::types::ToolFunctionCall {
+                                name: func.name.clone().unwrap_or_default(),
+                                arguments: func.arguments.clone().unwrap_or_default(),
+                            },
+                        })
+                    })
+                    .collect();
 
-                // 如果有思考文本，先记录
-                if let Some(ref text) = assistant_content {
-                    if !text.is_empty() {
-                        emitter.emit_token(text);
-                    }
-                }
+                let assistant_content = if full_text.is_empty() {
+                    None
+                } else {
+                    Some(full_text.clone())
+                };
 
                 // 记录 Assistant 消息（含工具调用）
                 self.history.push(ChatMessage::assistant_with_tools(
-                    assistant_content.take(),
+                    assistant_content,
                     tool_calls.clone(),
                 ));
 
@@ -351,11 +435,13 @@ impl AgentEngine {
             }
 
             // ── 无工具调用：最终回复 ──
-            let final_text = choice.message.content.unwrap_or_default();
+            if full_text.is_empty() {
+                full_text = "（模型未返回文本内容）".into();
+            }
 
-            self.history.push(ChatMessage::assistant(&final_text));
+            self.history.push(ChatMessage::assistant(&full_text));
 
-            emitter.emit_message(&final_text, response.usage.as_ref());
+            emitter.emit_message(&full_text, final_usage.as_ref());
             emitter.emit_done(&total_usage);
 
             self.state = AgentState::Done {
@@ -364,7 +450,7 @@ impl AgentEngine {
 
             let summary = RunSummary {
                 conversation_id: self.conversation_id,
-                final_message: final_text,
+                final_message: full_text.clone(),
                 total_usage: total_usage.clone(),
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 tool_calls_count,

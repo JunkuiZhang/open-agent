@@ -3,6 +3,8 @@
 //! 核心命令：send_message（启动 Agent 循环）、cancel_generation、
 //! get_conversation_history、list_conversations、delete_conversation、new_conversation。
 
+use std::sync::Arc;
+
 use uuid::Uuid;
 
 use oa_core::config::settings::{AgentConfig, ContextConfig};
@@ -60,15 +62,48 @@ pub async fn send_message(
             .clone()
             .ok_or_else(|| "LLM 客户端未配置，请先在设置中填写 API Key".to_string())?
     };
-    let tool_registry = state.tool_registry.clone();
     let emitter = state.emitter.clone();
+
+    // 获取工作空间路径
+    let workspace = state.workspace_path.read().clone();
+
+    // 根据工作空间创建工具注册表
+    let cwd = workspace.clone().unwrap_or_else(|| {
+        std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+    });
+    let mut tool_registry = oa_core::tools::ToolRegistry::new();
+    tool_registry.register(oa_core::tools::read_file::ReadFileTool::new(cwd.clone()));
+    tool_registry.register(oa_core::tools::write_file::WriteFileTool::new(cwd.clone()));
+    tool_registry.register(oa_core::tools::edit_file::EditFileTool::new(cwd.clone()));
+    tool_registry.register(oa_core::tools::list_dir::ListDirTool::new(cwd.clone()));
+    tool_registry.register(oa_core::tools::bash::BashTool::new(cwd.clone()));
+    tool_registry.register(oa_core::tools::grep::GrepTool::new(cwd.clone()));
+    tool_registry.register(oa_core::tools::glob::GlobTool::new(cwd.clone()));
+    tool_registry.register(oa_core::tools::project_context::ProjectContextTool::new(
+        cwd,
+    ));
+    let tool_registry = Arc::new(tool_registry);
     let conversation_store = state.conversation_store.clone();
     let cancellation = state.cancellation_token.clone();
 
     let (agent_config, context_config) = {
         let config = state.config.read();
+        let mut system_prompt = config.agent.system_prompt.clone();
+
+        // 注入工作空间上下文
+        if let Some(ref ws_path) = workspace {
+            if ws_path.exists() {
+                let ctx = oa_core::project::context::build_context(ws_path);
+                if !system_prompt.is_empty() {
+                    system_prompt.push_str("\n\n");
+                }
+                system_prompt.push_str(&ctx.context_text);
+                info!("已注入项目上下文：{}", ws_path.display());
+            }
+        }
+
         let ac = AgentConfig {
-            system_prompt: config.agent.system_prompt.clone(),
+            system_prompt,
             max_tool_rounds: config.agent.max_tool_rounds,
             tool_timeout_ms: config.agent.tool_timeout_ms,
         };

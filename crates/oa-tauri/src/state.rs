@@ -44,8 +44,20 @@ impl AppState {
         let data_dir = oa_core::config::file::data_dir();
         let conversation_store = ConversationStore::new(data_dir);
 
-        // 初始化工具注册表
-        let tool_registry = Arc::new(ToolRegistry::new());
+        // 初始化工具注册表（使用当前目录作为默认工作空间）
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let mut tool_registry = ToolRegistry::new();
+        tool_registry.register(oa_core::tools::read_file::ReadFileTool::new(cwd.clone()));
+        tool_registry.register(oa_core::tools::write_file::WriteFileTool::new(cwd.clone()));
+        tool_registry.register(oa_core::tools::edit_file::EditFileTool::new(cwd.clone()));
+        tool_registry.register(oa_core::tools::list_dir::ListDirTool::new(cwd.clone()));
+        tool_registry.register(oa_core::tools::bash::BashTool::new(cwd.clone()));
+        tool_registry.register(oa_core::tools::grep::GrepTool::new(cwd.clone()));
+        tool_registry.register(oa_core::tools::glob::GlobTool::new(cwd.clone()));
+        tool_registry.register(oa_core::tools::project_context::ProjectContextTool::new(
+            cwd,
+        ));
+        let tool_registry = Arc::new(tool_registry);
 
         // 构建 LLM 客户端（如果 API Key 已配置）
         let llm_client = if config.llm.has_api_key() {
