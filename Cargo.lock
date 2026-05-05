@@ -3256,6 +3256,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "dirs",
+ "futures-util",
  "gix",
  "ignore",
  "reqwest",

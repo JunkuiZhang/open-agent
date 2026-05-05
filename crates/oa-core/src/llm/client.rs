@@ -1,6 +1,305 @@
 //! LLM HTTP 客户端。
 //!
-//! 封装 reqwest，支持：
-//! - `chat()` — 非流式聊天补全
-//! - `chat_stream()` — SSE 流式聊天补全
-//! - 认证（Bearer Token）、超时、重试和错误转换
+//! 封装 reqwest，与 DeepSeek API（OpenAI 兼容格式）通信。
+//! 支持非流式 chat completion 和 SSE 流式 chat completion。
+
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use reqwest::Client as HttpClient;
+use secrecy::{ExposeSecret, SecretString};
+use tracing::{debug, warn};
+
+use super::types::{ChatMessage, LlmRequest, LlmResponse, StreamChunk, ToolDef};
+use crate::error::LlmError;
+
+/// 聊天补全 API 路径
+const CHAT_COMPLETIONS_PATH: &str = "/chat/completions";
+
+/// 默认请求超时（秒）
+const DEFAULT_TIMEOUT_SECS: u64 = 120;
+
+/// 默认最大重试次数
+const DEFAULT_MAX_RETRIES: u32 = 3;
+
+/// LLM 客户端，封装与 DeepSeek API 的 HTTP 通信
+#[derive(Debug, Clone)]
+pub struct LlmClient {
+    /// API 基础 URL（如 https://api.deepseek.com/v1）
+    base_url: String,
+    /// API 密钥
+    api_key: SecretString,
+    /// 默认模型
+    model: String,
+    /// HTTP 客户端
+    http_client: HttpClient,
+    /// 最大重试次数
+    max_retries: u32,
+}
+
+impl LlmClient {
+    /// 创建新的 LLM 客户端
+    pub fn new(
+        api_key: SecretString,
+        base_url: impl Into<String>,
+        model: impl Into<String>,
+    ) -> Self {
+        let http_client = HttpClient::builder()
+            .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
+            .build()
+            .expect("创建 HTTP 客户端失败");
+
+        Self {
+            base_url: base_url.into(),
+            api_key,
+            model: model.into(),
+            http_client,
+            max_retries: DEFAULT_MAX_RETRIES,
+        }
+    }
+
+    /// 设置最大重试次数
+    pub fn with_max_retries(mut self, max_retries: u32) -> Self {
+        self.max_retries = max_retries;
+        self
+    }
+
+    /// 获取当前模型名
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// 获取 API 基础 URL
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// 发送非流式聊天补全请求
+    ///
+    /// # 参数
+    /// - `messages`: 对话消息列表
+    /// - `tools`: 可选的工具定义列表
+    /// - `max_tokens`: 最大生成 token 数
+    /// - `temperature`: 温度参数（0-2）
+    pub async fn chat(
+        &self,
+        messages: Vec<ChatMessage>,
+        tools: Option<Vec<ToolDef>>,
+        max_tokens: Option<u32>,
+        temperature: Option<f64>,
+    ) -> Result<LlmResponse, LlmError> {
+        let request = LlmRequest {
+            model: self.model.clone(),
+            messages,
+            tools,
+            max_tokens,
+            temperature,
+            stream: Some(false),
+        };
+
+        let url = format!("{}{CHAT_COMPLETIONS_PATH}", self.base_url);
+        debug!("发送非流式请求到 {url}，{} 条消息", request.messages.len());
+
+        let mut last_error = None;
+
+        for attempt in 0..=self.max_retries {
+            if attempt > 0 {
+                let delay = 2u64.pow(attempt) as f64;
+                debug!("第 {attempt} 次重试，等待 {delay}s");
+                tokio::time::sleep(Duration::from_secs_f64(delay)).await;
+            }
+
+            match self.send_request(&url, &request).await {
+                Ok(response) => return Ok(response),
+                Err(LlmError::RateLimited { retry_after }) => {
+                    warn!("被限流，等待 {retry_after}s 后重试");
+                    tokio::time::sleep(Duration::from_secs(retry_after)).await;
+                    last_error = Some(LlmError::RateLimited { retry_after });
+                }
+                Err(e) => {
+                    warn!("请求失败（尝试 {attempt}/{}）：{e}", self.max_retries);
+                    last_error = Some(e);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or(LlmError::Stream("超过最大重试次数".into())))
+    }
+
+    /// 发送单次请求
+    async fn send_request(
+        &self,
+        url: &str,
+        request: &LlmRequest,
+    ) -> Result<LlmResponse, LlmError> {
+        let response = self
+            .http_client
+            .post(url)
+            .header("Authorization", format!("Bearer {}", self.api_key.expose_secret()))
+            .header("Content-Type", "application/json")
+            .json(request)
+            .send()
+            .await
+            .map_err(|e| {
+                if e.is_timeout() {
+                    LlmError::Http("请求超时".into())
+                } else if e.is_connect() {
+                    LlmError::Http(format!("连接失败：{e}"))
+                } else {
+                    LlmError::Http(e.to_string())
+                }
+            })?;
+
+        let status = response.status();
+
+        // 处理限流
+        if status.as_u16() == 429 {
+            let retry_after = response
+                .headers()
+                .get("Retry-After")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(5);
+            return Err(LlmError::RateLimited { retry_after });
+        }
+
+        // 处理其他 HTTP 错误
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            return Err(LlmError::Api {
+                status: status.as_u16(),
+                body,
+            });
+        }
+
+        // 解析成功响应
+        let llm_response: LlmResponse = response.json().await.map_err(|e| {
+            LlmError::Stream(format!("响应解析失败：{e}"))
+        })?;
+
+        Ok(llm_response)
+    }
+
+    /// 发送流式聊天补全请求
+    ///
+    /// 返回 SSE 流，每个元素为一个增量块。
+    /// 调用者需要自行拼接 token 和工具调用。
+    ///
+    /// # 参数
+    /// - `messages`: 对话消息列表
+    /// - `tools`: 可选的工具定义列表
+    /// - `max_tokens`: 最大生成 token 数
+    /// - `temperature`: 温度参数（0-2）
+    pub async fn chat_stream(
+        &self,
+        messages: Vec<ChatMessage>,
+        tools: Option<Vec<ToolDef>>,
+        max_tokens: Option<u32>,
+        temperature: Option<f64>,
+    ) -> Result<
+        impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>,
+        LlmError,
+    > {
+        let request = LlmRequest {
+            model: self.model.clone(),
+            messages,
+            tools,
+            max_tokens,
+            temperature,
+            stream: Some(true),
+        };
+
+        let url = format!("{}{CHAT_COMPLETIONS_PATH}", self.base_url);
+        debug!("发送流式请求到 {url}");
+
+        let response = self
+            .http_client
+            .post(&url)
+            .header("Authorization", format!("Bearer {}", self.api_key.expose_secret()))
+            .header("Content-Type", "application/json")
+            .header("Accept", "text/event-stream")
+            .json(&request)
+            .send()
+            .await
+            .map_err(|e| {
+                if e.is_timeout() {
+                    LlmError::Http("流式请求超时".into())
+                } else if e.is_connect() {
+                    LlmError::Http(format!("流式连接失败：{e}"))
+                } else {
+                    LlmError::Http(e.to_string())
+                }
+            })?;
+
+        let status = response.status();
+
+        if status.as_u16() == 429 {
+            let retry_after = response
+                .headers()
+                .get("Retry-After")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(5);
+            return Err(LlmError::RateLimited { retry_after });
+        }
+
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            return Err(LlmError::Api {
+                status: status.as_u16(),
+                body,
+            });
+        }
+
+        // 将 SSE 字节流转换为解析后的 StreamChunk 流
+        let stream = response
+            .bytes_stream()
+            .map(|result| {
+                result
+                    .map_err(|e| LlmError::Stream(format!("流读取错误：{e}")))
+            })
+            .flat_map(|result| {
+                let buffer: Result<Vec<StreamChunk>, LlmError> = match result {
+                    Ok(bytes) => {
+                        let text = String::from_utf8_lossy(&bytes);
+                        parse_sse_chunks(&text)
+                    }
+                    Err(e) => Err(e),
+                };
+                futures_util::stream::iter(buffer.map(|chunks| {
+                    chunks.into_iter().map(Ok).collect::<Vec<_>>()
+                }).unwrap_or_else(|e| vec![Err(e)]))
+            });
+
+        Ok(stream)
+    }
+}
+
+/// 解析 SSE 文本为 StreamChunk 列表
+///
+/// SSE 格式：`data: {...}\n\n`
+/// 忽略 `[DONE]` 标记和空行
+fn parse_sse_chunks(text: &str) -> Result<Vec<StreamChunk>, LlmError> {
+    let mut chunks = Vec::new();
+
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(data) = line.strip_prefix("data: ") {
+            if data == "[DONE]" {
+                continue;
+            }
+            match serde_json::from_str::<StreamChunk>(data) {
+                Ok(chunk) => chunks.push(chunk),
+                Err(e) => {
+                    warn!("SSE 数据解析失败：{e}，原始数据：{data}");
+                    return Err(LlmError::Stream(format!("SSE 解析失败：{e}")));
+                }
+            }
+        }
+    }
+
+    Ok(chunks)
+}
