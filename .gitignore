@@ -1,0 +1,22 @@
+# Rust
+/target
+/crates/*/target
+
+# Node
+node_modules/
+dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 环境变量（敏感信息）
+.env
+.env.local
