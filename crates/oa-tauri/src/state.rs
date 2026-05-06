@@ -39,9 +39,8 @@ pub struct AppState {
 impl AppState {
     /// 初始化应用状态
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        // 加载配置
-        let mut config = oa_core::config::file::load_config().unwrap_or_default();
-        config.normalize(); // 兼容旧格式（无 models/agents 字段）
+        // 加载配置（反序列化时自动迁移旧格式）
+        let config = oa_core::config::file::load_config().unwrap_or_default();
 
         // 初始化对话存储
         let data_dir = oa_core::config::file::data_dir();

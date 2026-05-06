@@ -50,9 +50,8 @@ pub fn load_config() -> Result<AppConfig, ConfigFileError> {
         source: e,
     })?;
 
-    // 环境变量覆盖 + 旧格式迁移
+    // 环境变量覆盖
     config.apply_env_overrides();
-    config.normalize();
 
     Ok(config)
 }

@@ -1,28 +1,82 @@
 //! 应用配置结构体。
 //!
 //! 定义 AppConfig 及其子结构体，全部支持 TOML/JSON 序列化和默认值。
+//!
+//! AppConfig 使用 #[serde(try_from = "AppConfigRaw")] 反序列化，
+//! 旧格式（无 models/agents 字段）在反序列化时自动迁移，无需调用者处理。
 
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 
 /// 应用完整配置
+///
+/// 序列化直接使用 derive(Serialize)，反序列化走 AppConfigRaw → TryFrom，
+/// 确保 models/agents 在构造后始终非空。
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(try_from = "AppConfigRaw")]
 pub struct AppConfig {
-    /// LLM 配置（向后兼容：无 models 列表时作为默认模型）
     pub llm: LlmConfig,
-    /// 上下文窗口配置
     pub context: ContextConfig,
-    /// Agent 运行配置（向后兼容）
     pub agent: AgentConfig,
-    /// 功能开关
     pub features: FeatureFlags,
-    /// 已配置的模型列表（多模型支持）
-    #[serde(default)]
     pub models: Vec<ModelProfile>,
-    /// Agent 列表（多 Agent 支持）
-    #[serde(default)]
     pub agents: Vec<AgentProfile>,
+}
+
+/// 反序列化中间结构体（字段可选，用于兼容旧格式）
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+struct AppConfigRaw {
+    llm: LlmConfig,
+    context: ContextConfig,
+    agent: AgentConfig,
+    features: FeatureFlags,
+    #[serde(default)]
+    models: Vec<ModelProfile>,
+    #[serde(default)]
+    agents: Vec<AgentProfile>,
+}
+
+impl TryFrom<AppConfigRaw> for AppConfig {
+    type Error = String;
+
+    fn try_from(raw: AppConfigRaw) -> Result<Self, Self::Error> {
+        let models = if raw.models.is_empty() {
+            vec![ModelProfile {
+                id: "default".into(),
+                name: raw.llm.model.clone(),
+                api_key: raw.llm.api_key.clone(),
+                base_url: raw.llm.base_url.clone(),
+                model: raw.llm.model.clone(),
+                max_tokens: raw.llm.max_tokens,
+                temperature: raw.llm.temperature,
+            }]
+        } else {
+            raw.models
+        };
+
+        let agents = if raw.agents.is_empty() {
+            vec![AgentProfile {
+                id: "coder".into(),
+                name: "编程助手".into(),
+                model_id: "default".into(),
+                system_prompt: raw.agent.system_prompt.clone(),
+                max_tool_rounds: raw.agent.max_tool_rounds,
+                tool_timeout_ms: raw.agent.tool_timeout_ms,
+            }]
+        } else {
+            raw.agents
+        };
+
+        Ok(Self {
+            llm: raw.llm,
+            context: raw.context,
+            agent: raw.agent,
+            features: raw.features,
+            models,
+            agents,
+        })
+    }
 }
 
 /// 模型配置（一个模型一个实例）
@@ -213,31 +267,6 @@ impl AppConfig {
                     }
                 }
             }
-        }
-    }
-
-    /// 从旧格式迁移：如果 models/agents 为空，从 llm/agent 构建默认项
-    pub fn normalize(&mut self) {
-        if self.models.is_empty() {
-            self.models.push(ModelProfile {
-                id: "default".into(),
-                name: self.llm.model.clone(),
-                api_key: self.llm.api_key.clone(),
-                base_url: self.llm.base_url.clone(),
-                model: self.llm.model.clone(),
-                max_tokens: self.llm.max_tokens,
-                temperature: self.llm.temperature,
-            });
-        }
-        if self.agents.is_empty() {
-            self.agents.push(AgentProfile {
-                id: "coder".into(),
-                name: "编程助手".into(),
-                model_id: "default".into(),
-                system_prompt: self.agent.system_prompt.clone(),
-                max_tool_rounds: self.agent.max_tool_rounds,
-                tool_timeout_ms: self.agent.tool_timeout_ms,
-            });
         }
     }
 
