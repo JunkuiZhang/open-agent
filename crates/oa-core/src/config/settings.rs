@@ -241,7 +241,7 @@ impl AgentProfile {
             id: "coder".into(),
             name: "编程助手".into(),
             model_id: "default".into(),
-            system_prompt: String::new(),
+            system_prompt: include_str!("../../../../src/prompts/system.md").to_string(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
         }
