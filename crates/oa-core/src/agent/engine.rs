@@ -164,42 +164,37 @@ impl AgentEngine {
         &self.history
     }
 
-    /// 计算上下文 token 分解
-    fn compute_breakdown(&self) -> TokenBreakdown {
-        let system_tokens: usize = self
-            .history
-            .iter()
-            .filter(|m| m.role == crate::llm::types::Role::System)
-            .map(|m| self.token_counter.count_message(m))
-            .sum();
+    /// 计算上下文 token 分解，返回 (total, breakdown)
+    fn compute_context_stats(&self) -> (usize, TokenBreakdown) {
+        let mut system_tokens = 0usize;
+        let mut msg_tokens = 0usize;
 
-        let msg_tokens: usize = self
-            .history
-            .iter()
-            .filter(|m| m.role != crate::llm::types::Role::System)
-            .map(|m| self.token_counter.count_message(m))
-            .sum();
+        for m in &self.history {
+            let t = self.token_counter.count_message(m);
+            if m.role == crate::llm::types::Role::System {
+                system_tokens += t;
+            } else {
+                msg_tokens += t;
+            }
+        }
 
         let tool_defs = self.tool_registry.all_definitions();
-        let tool_tokens: usize = tool_defs
-            .iter()
-            .map(|td| {
-                let json = serde_json::to_string(td).unwrap_or_default();
-                self.token_counter.count(&json)
-            })
-            .sum();
-
-        TokenBreakdown {
-            system_prompt: system_tokens,
-            tools: tool_tokens,
-            messages: msg_tokens,
+        let mut tool_tokens = 0usize;
+        for td in &tool_defs {
+            if let Ok(json) = serde_json::to_string(td) {
+                tool_tokens += self.token_counter.count(&json);
+            }
         }
-    }
 
-    /// 计算上下文总 token 数（消息 + 工具定义）
-    fn context_tokens_total(&self) -> usize {
-        let b = self.compute_breakdown();
-        b.system_prompt + b.tools + b.messages
+        let total = system_tokens + tool_tokens + msg_tokens;
+        (
+            total,
+            TokenBreakdown {
+                system_prompt: system_tokens,
+                tools: tool_tokens,
+                messages: msg_tokens,
+            },
+        )
     }
 
     /// 运行一条用户消息的完整处理流程
@@ -540,12 +535,13 @@ impl AgentEngine {
                 }
             });
 
+            let (ctx_total, breakdown) = self.compute_context_stats();
             let summary = RunSummary {
                 conversation_id: self.conversation_id,
                 final_message: full_text.clone(),
                 round_usage: total_usage.clone(),
-                context_tokens: self.context_tokens_total(),
-                token_breakdown: self.compute_breakdown(),
+                context_tokens: ctx_total,
+                token_breakdown: breakdown,
                 context_window_size: self.context_config.window_size,
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 tool_calls_count,
@@ -585,12 +581,13 @@ impl AgentEngine {
                 ChatMessage::assistant_with_reasoning(&last_text, &reasoning_content)
             }
         });
+        let (ctx_total, breakdown) = self.compute_context_stats();
         let summary = RunSummary {
             conversation_id: self.conversation_id,
             final_message: last_text.clone(),
             round_usage: total_usage.clone(),
-            context_tokens: self.context_tokens_total(),
-            token_breakdown: self.compute_breakdown(),
+            context_tokens: ctx_total,
+            token_breakdown: breakdown,
             context_window_size: self.context_config.window_size,
             elapsed_ms: start.elapsed().as_millis() as u64,
             tool_calls_count,
