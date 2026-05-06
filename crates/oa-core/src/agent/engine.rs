@@ -39,6 +39,10 @@ pub trait EventEmitter: Send + Sync {
     fn emit_done(&self, summary: &RunSummary);
     /// 发生错误
     fn emit_error(&self, message: &str, code: &str, recoverable: bool);
+    /// 开始压缩上下文
+    fn emit_compacting(&self, current_tokens: usize, threshold: usize);
+    /// 上下文压缩完成
+    fn emit_compacted(&self, new_tokens: usize);
 }
 
 /// Agent 运行配置
@@ -272,8 +276,8 @@ impl AgentEngine {
                 break;
             }
 
-            // 压缩历史（如果需要）
-            self.compact_if_needed()?;
+            // 压缩历史（如果需要，可能调用 LLM 生成摘要）
+            self.compact_if_needed(emitter).await?;
 
             // ── 思考阶段 ──
             let request_id = Uuid::new_v4();
@@ -603,57 +607,113 @@ impl AgentEngine {
         Ok(summary)
     }
 
+    /// 调用 LLM 生成对话摘要
+    async fn generate_summary(&self, messages: &[ChatMessage]) -> Result<String, AgentError> {
+        let mut summary_msgs = vec![ChatMessage::system(
+            "你是一个对话摘要助手。请用简洁的语言总结以下对话的关键内容，\
+             包括：用户问了什么、AI 做了哪些操作（工具调用）、得出的结论。\
+             用 2-4 句话概括。只输出摘要文本，不要加前缀或解释。",
+        )];
+        summary_msgs.extend_from_slice(messages);
+
+        let response = self
+            .llm_client
+            .chat(summary_msgs, None, Some(512), Some(0.3))
+            .await?;
+
+        let text = response
+            .choices
+            .into_iter()
+            .next()
+            .and_then(|c| c.message.content)
+            .unwrap_or_else(|| "[摘要生成失败]".into());
+
+        Ok(text)
+    }
+
     /// 如果需要，压缩对话历史
-    fn compact_if_needed(&mut self) -> Result<(), AgentError> {
+    async fn compact_if_needed(&mut self, emitter: &dyn EventEmitter) -> Result<(), AgentError> {
         let total_tokens = self.token_counter.count_messages(&self.history);
-        let threshold = self.context_config.window_size * 80 / 100; // 80% 触发压缩
+        let threshold = self.context_config.window_size * 80 / 100;
 
         if total_tokens < threshold {
             return Ok(());
         }
 
-        debug!(
-            "触发上下文压缩：{} tokens，阈值 {} tokens",
-            total_tokens, threshold
-        );
+        debug!("触发上下文压缩：{total_tokens} tokens，阈值 {threshold} tokens");
+        emitter.emit_compacting(total_tokens, threshold);
 
         match self.context_config.compaction_strategy {
             CompactionStrategy::TruncateWithNotice => {
-                // 简化版：对最旧的非系统消息进行截断
-                // 完整摘要实现需要额外的 LLM 调用
+                info!("正在通过 LLM 生成对话摘要...");
                 let keep = self
                     .context_config
                     .keep_recent_messages
                     .min(self.history.len().saturating_sub(2));
-                let remove_count = self.history.len().saturating_sub(keep + 1); // +1 for system prompt
 
-                if remove_count > 0 {
-                    // 保留系统消息和最近的 keep 条消息
-                    let system_msg = self.history.first().cloned();
-                    let recent: Vec<_> = self
-                        .history
-                        .iter()
-                        .skip(self.history.len() - keep)
-                        .cloned()
-                        .collect();
+                // 收集要摘要的消息（跳过系统提示词和工具结果）
+                let system_msg = self
+                    .history
+                    .first()
+                    .filter(|m| m.role == crate::llm::types::Role::System)
+                    .cloned();
+                let mut tool_msgs: Vec<ChatMessage> = Vec::new();
+                let mut to_summarize: Vec<ChatMessage> = Vec::new();
 
-                    self.history.clear();
-                    if let Some(sys) = system_msg {
-                        if sys.role == crate::llm::types::Role::System {
-                            self.history.push(sys);
-                        }
+                // 找到分界线：跳过系统提示词，收集工具结果
+                let skip_system = if system_msg.is_some() { 1 } else { 0 };
+                let summary_end = self.history.len().saturating_sub(keep);
+
+                for (i, msg) in self.history.iter().enumerate().skip(skip_system) {
+                    if i >= summary_end {
+                        break;
                     }
-                    // 插入摘要消息
-                    self.history.push(ChatMessage::user(format!(
-                        "[对话历史摘要：已省略 {remove_count} 条早期消息以节省上下文空间。以下是最近的对话内容：]"
-                    )));
-                    self.history.extend(recent);
-
-                    debug!(
-                        "上下文压缩完成：移除了 {remove_count} 条消息，剩余 {} 条",
-                        self.history.len()
-                    );
+                    if msg.role == crate::llm::types::Role::Tool {
+                        tool_msgs.push(msg.clone());
+                    } else {
+                        to_summarize.push(msg.clone());
+                    }
                 }
+
+                // 收集最近的 keep 条消息
+                let recent: Vec<_> = self
+                    .history
+                    .iter()
+                    .skip(self.history.len().saturating_sub(keep))
+                    .cloned()
+                    .collect();
+
+                if to_summarize.len() < 2 {
+                    // 消息太少不值得摘要，跳过
+                    info!("消息太少，跳过 LLM 摘要");
+                    emitter.emit_compacted(total_tokens);
+                    return Ok(());
+                }
+
+                let summary_text = match self.generate_summary(&to_summarize).await {
+                    Ok(s) => s,
+                    Err(e) => {
+                        warn!("LLM 摘要生成失败：{e}，使用占位摘要");
+                        format!(
+                            "[对话历史摘要：已省略 {} 条早期消息以节省上下文空间。]",
+                            to_summarize.len()
+                        )
+                    }
+                };
+
+                // 重建历史：系统提示词 + 摘要 + 工具结果 + 最近消息
+                self.history.clear();
+                if let Some(sys) = system_msg {
+                    self.history.push(sys);
+                }
+                self.history
+                    .push(ChatMessage::user(format!("[对话摘要]\n{summary_text}")));
+                self.history.extend(tool_msgs);
+                self.history.extend(recent);
+
+                let new_tokens = self.token_counter.count_messages(&self.history);
+                info!("上下文压缩完成：{total_tokens} → {new_tokens} tokens");
+                emitter.emit_compacted(new_tokens);
             }
             CompactionStrategy::DropOldest => {
                 let keep = self
@@ -752,4 +812,6 @@ impl EventEmitter for NoOpEmitter {
     fn emit_message(&self, _content: &str, _usage: Option<&TokenUsage>) {}
     fn emit_done(&self, _summary: &RunSummary) {}
     fn emit_error(&self, _message: &str, _code: &str, _recoverable: bool) {}
+    fn emit_compacting(&self, _current_tokens: usize, _threshold: usize) {}
+    fn emit_compacted(&self, _new_tokens: usize) {}
 }

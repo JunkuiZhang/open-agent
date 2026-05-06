@@ -30,11 +30,20 @@ export function useChat() {
     updateMessage,
     setActiveId,
     setLastUsage,
+    setIsCompacting,
   } = useChatStore();
 
   // 当前活跃的 thinking 消息 ID（用于流式更新）
   const thinkingMsgId = useRef<string | null>(null);
   const thinkingStart = useRef<number>(0);
+
+  // 监听上下文压缩
+  useTauriEvent("agent:compacting", () => {
+    setIsCompacting(true);
+  });
+  useTauriEvent("agent:compacted", () => {
+    setIsCompacting(false);
+  });
 
   // 监听推理/思考内容（DeepSeek thinking mode）
   // 思考内容以 role="thinking" 消息内联在消息流中

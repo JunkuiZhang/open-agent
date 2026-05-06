@@ -238,4 +238,23 @@ impl EventEmitter for TauriEventEmitter {
             }),
         );
     }
+
+    fn emit_compacting(&self, current_tokens: usize, threshold: usize) {
+        self.emit(
+            "agent:compacting",
+            serde_json::json!({
+                "currentTokens": current_tokens,
+                "threshold": threshold,
+            }),
+        );
+    }
+
+    fn emit_compacted(&self, new_tokens: usize) {
+        self.emit(
+            "agent:compacted",
+            serde_json::json!({
+                "newTokens": new_tokens,
+            }),
+        );
+    }
 }
