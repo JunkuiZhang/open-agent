@@ -216,30 +216,53 @@ impl AppConfig {
         }
     }
 
-    /// 获取指定 ID 的模型配置，找不到返回第一个
+    /// 从旧格式迁移：如果 models/agents 为空，从 llm/agent 构建默认项
+    pub fn normalize(&mut self) {
+        if self.models.is_empty() {
+            self.models.push(ModelProfile {
+                id: "default".into(),
+                name: self.llm.model.clone(),
+                api_key: self.llm.api_key.clone(),
+                base_url: self.llm.base_url.clone(),
+                model: self.llm.model.clone(),
+                max_tokens: self.llm.max_tokens,
+                temperature: self.llm.temperature,
+            });
+        }
+        if self.agents.is_empty() {
+            self.agents.push(AgentProfile {
+                id: "coder".into(),
+                name: "编程助手".into(),
+                model_id: "default".into(),
+                system_prompt: self.agent.system_prompt.clone(),
+                max_tool_rounds: self.agent.max_tool_rounds,
+                tool_timeout_ms: self.agent.tool_timeout_ms,
+            });
+        }
+    }
+
+    /// 获取指定 ID 的模型配置
     pub fn find_model(&self, id: &str) -> Option<&ModelProfile> {
         self.models.iter().find(|m| m.id == id)
     }
 
-    /// 获取当前活跃的模型（第一个 agent 对应的模型，或 models[0]，或从 llm 构建）
+    /// 获取当前活跃的模型
     pub fn active_model(&self) -> &ModelProfile {
         if let Some(agent) = self.agents.first() {
             if let Some(model) = self.find_model(&agent.model_id) {
                 return model;
             }
         }
-        // 回退：models[0] 或从 llm 临时构建
-        self.models.first().unwrap_or_else(|| {
-            // 这不会发生因为 default 保证 models 非空
-            panic!("没有配置任何模型")
-        })
+        self.models
+            .first()
+            .expect("models 不应为空（normalize() 保证至少有一个）")
     }
 
     /// 获取当前活跃的 Agent
     pub fn active_agent(&self) -> &AgentProfile {
         self.agents
             .first()
-            .unwrap_or_else(|| panic!("没有配置任何 Agent"))
+            .expect("agents 不应为空（normalize() 保证至少有一个）")
     }
 }
 

@@ -40,7 +40,8 @@ impl AppState {
     /// 初始化应用状态
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         // 加载配置
-        let config = oa_core::config::file::load_config().unwrap_or_default();
+        let mut config = oa_core::config::file::load_config().unwrap_or_default();
+        config.normalize(); // 兼容旧格式（无 models/agents 字段）
 
         // 初始化对话存储
         let data_dir = oa_core::config::file::data_dir();
