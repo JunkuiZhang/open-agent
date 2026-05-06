@@ -286,6 +286,17 @@ function AgentSection({
                 />
               </div>
             </div>
+            <div>
+              <label className="text-xs text-[var(--color-text-secondary)]">权限模式</label>
+              <select
+                value={a.permission_mode || "auto"}
+                onChange={(e) => update(i, { permission_mode: e.target.value as "auto" | "edit" })}
+                className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none"
+              >
+                <option value="auto">自动批准 (Auto)</option>
+                <option value="edit">编辑确认 (Edit)</option>
+              </select>
+            </div>
           </div>
         </div>
       ))}
@@ -326,5 +337,6 @@ function defaultAgent(): AgentProfile {
   return {
     id: "coder", name: "编程助手", model_id: "default",
     system_prompt: "", max_tool_rounds: 25, tool_timeout_ms: 30000,
+    permission_mode: "auto",
   };
 }

@@ -15,7 +15,7 @@ use tracing::{debug, info, warn};
 use std::path::PathBuf;
 
 use super::state::AgentState;
-use crate::config::settings::{AgentConfig, CompactionStrategy, ContextConfig};
+use crate::config::settings::{AgentConfig, CompactionStrategy, ContextConfig, PermissionMode};
 use crate::error::AgentError;
 use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
@@ -164,7 +164,7 @@ impl AgentEngine {
 
     /// 判断工具是否需要用户审批
     fn needs_approval(&self, tool_name: &str) -> bool {
-        if self.agent_config.permission_mode == "auto" {
+        if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
         // edit 模式：只读工具自动通过，写入/执行需审批

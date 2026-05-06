@@ -75,7 +75,7 @@ impl TryFrom<AppConfigRaw> for AppConfig {
                 system_prompt: prompt,
                 max_tool_rounds: raw.agent.max_tool_rounds,
                 tool_timeout_ms: raw.agent.tool_timeout_ms,
-                permission_mode: "auto".into(),
+                permission_mode: PermissionMode::Auto,
             }]
         } else {
             raw.agents
@@ -113,6 +113,16 @@ pub struct ModelProfile {
     pub context_window: usize,
 }
 
+/// 工具权限模式
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionMode {
+    /// 所有工具自动执行
+    Auto,
+    /// 只读工具自动通过，写入/执行需用户确认
+    Edit,
+}
+
 /// Agent 配置
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentProfile {
@@ -128,8 +138,8 @@ pub struct AgentProfile {
     pub max_tool_rounds: u32,
     /// 工具默认执行超时（毫秒）
     pub tool_timeout_ms: u64,
-    /// 权限模式：auto（自动批准）/ edit（写入和命令需确认）
-    pub permission_mode: String,
+    /// 权限模式
+    pub permission_mode: PermissionMode,
 }
 
 /// LLM 配置（向后兼容旧配置格式）
@@ -163,7 +173,7 @@ pub struct AgentConfig {
     pub system_prompt: String,
     pub max_tool_rounds: u32,
     pub tool_timeout_ms: u64,
-    pub permission_mode: String,
+    pub permission_mode: PermissionMode,
 }
 
 /// 功能开关
@@ -219,7 +229,7 @@ impl Default for AgentConfig {
             system_prompt: String::new(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
-            permission_mode: "auto".into(),
+            permission_mode: PermissionMode::Auto,
         }
     }
 }
@@ -260,7 +270,7 @@ impl AgentProfile {
             system_prompt: include_str!("../prompts/system.md").to_string(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
-            permission_mode: "auto".into(),
+            permission_mode: PermissionMode::Auto,
         }
     }
 }

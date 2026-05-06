@@ -32,6 +32,7 @@ export interface AgentProfile {
   system_prompt: string;
   max_tool_rounds: number;
   tool_timeout_ms: number;
+  permission_mode: "auto" | "edit";
 }
 
 /** 上下文配置 */
@@ -46,6 +47,7 @@ export interface AgentConfig {
   system_prompt: string;
   max_tool_rounds: number;
   tool_timeout_ms: number;
+  permission_mode: "auto" | "edit";
 }
 
 /** 功能开关 */
