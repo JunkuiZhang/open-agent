@@ -341,7 +341,12 @@ impl AgentEngine {
             // 发送流式 LLM 请求
             let stream = self
                 .llm_client
-                .chat_stream(self.history.clone(), tools.clone(), None, None)
+                .chat_stream(
+                    self.history.clone(),
+                    tools.clone(),
+                    Some(self.agent_config.max_tokens),
+                    Some(self.agent_config.temperature),
+                )
                 .await
                 .map_err(|e| {
                     self.state = AgentState::Error {

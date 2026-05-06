@@ -107,6 +107,8 @@ pub async fn send_message(
             system_prompt,
             max_tool_rounds: agent_profile.max_tool_rounds,
             tool_timeout_ms: agent_profile.tool_timeout_ms,
+            max_tokens: model.max_tokens,
+            temperature: model.temperature,
             permission_mode: match permission_mode.as_deref() {
                 Some("edit") => PermissionMode::Edit,
                 Some("auto") => PermissionMode::Auto,
