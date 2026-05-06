@@ -99,8 +99,10 @@ export function useChat() {
       (m) => m.role === "tool" && m.toolCallId,
     );
     if (match) {
+      const status = event.isError ? "失败" : "完成";
+      const detail = event.isError ? `\n${event.content.slice(0, 200)}` : "";
       updateMessage(match.id, {
-        content: `${match.content} — ${event.isError ? "失败" : "完成"} (${event.durationMs}ms)`,
+        content: `${match.content} — ${status} (${event.durationMs}ms)${detail}`,
         toolStatus: event.isError ? "error" : "success",
       });
     }
@@ -134,12 +136,18 @@ export function useChat() {
     setAgentState("done");
   });
 
-  // 监听错误（清理）
+  // 监听错误 — 追加为内联消息而非仅改状态
   useTauriEvent<AgentErrorEvent>("agent:error", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
     setIsGenerating(false);
     setAgentState("error");
+    appendMessage({
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: `❌ ${event.message}`,
+      timestamp: Date.now(),
+    });
     console.error("Agent 错误：", event.message);
   });
 
@@ -171,6 +179,12 @@ export function useChat() {
       } catch (err) {
         setIsGenerating(false);
         setAgentState("error");
+        appendMessage({
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: `❌ 发送失败：${err}`,
+          timestamp: Date.now(),
+        });
         console.error("发送消息失败：", err);
       }
     },

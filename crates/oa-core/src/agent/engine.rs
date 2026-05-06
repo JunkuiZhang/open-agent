@@ -554,6 +554,19 @@ impl AgentEngine {
                             let result = registry.execute(&call.function.name, ctx, args).await;
                             let dur = start.elapsed().as_millis() as u64;
 
+                            if result.is_error {
+                                warn!(
+                                    "工具 {} 执行失败 ({}ms)：{}",
+                                    call.function.name,
+                                    dur,
+                                    result.content.lines().next().unwrap_or(&result.content)
+                                );
+                            }
+                            debug!(
+                                "工具 {} 完成，耗时 {}ms，is_error={}",
+                                call.function.name, dur, result.is_error
+                            );
+
                             emitter.emit_tool_result(
                                 &call.function.name,
                                 &result.content,
