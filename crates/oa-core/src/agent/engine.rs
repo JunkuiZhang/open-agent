@@ -35,8 +35,8 @@ pub trait EventEmitter: Send + Sync {
     fn emit_tool_result(&self, name: &str, content: &str, is_error: bool, duration_ms: u64);
     /// 助手最终文本回复
     fn emit_message(&self, content: &str, usage: Option<&TokenUsage>);
-    /// 本轮生成完成
-    fn emit_done(&self, round_usage: &TokenUsage, context_tokens: usize, context_window: usize);
+    /// 本轮生成完成（传递完整 RunSummary，避免参数膨胀）
+    fn emit_done(&self, summary: &RunSummary);
     /// 发生错误
     fn emit_error(&self, message: &str, code: &str, recoverable: bool);
 }
@@ -149,6 +149,20 @@ impl AgentEngine {
     /// 获取对话历史
     pub fn history(&self) -> &[ChatMessage] {
         &self.history
+    }
+
+    /// 计算上下文总 token 数（消息 + 工具定义）
+    fn context_tokens_total(&self) -> usize {
+        let msg_tokens = self.token_counter.count_messages(&self.history);
+        let tool_defs = self.tool_registry.all_definitions();
+        let tool_tokens: usize = tool_defs
+            .iter()
+            .map(|td| {
+                let json = serde_json::to_string(td).unwrap_or_default();
+                self.token_counter.count(&json)
+            })
+            .sum();
+        msg_tokens + tool_tokens
     }
 
     /// 运行一条用户消息的完整处理流程
@@ -489,26 +503,21 @@ impl AgentEngine {
                 }
             });
 
-            let context_tokens = self.token_counter.count_messages(&self.history);
-            emitter.emit_message(&full_text, final_usage.as_ref());
-            emitter.emit_done(
-                &total_usage,
-                context_tokens,
-                self.context_config.window_size,
-            );
-
-            self.state = AgentState::Done {
-                elapsed_ms: start.elapsed().as_millis() as u64,
-            };
-
             let summary = RunSummary {
                 conversation_id: self.conversation_id,
                 final_message: full_text.clone(),
                 round_usage: total_usage.clone(),
-                context_tokens,
+                context_tokens: self.context_tokens_total(),
                 context_window_size: self.context_config.window_size,
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 tool_calls_count,
+            };
+
+            emitter.emit_message(&full_text, final_usage.as_ref());
+            emitter.emit_done(&summary);
+
+            self.state = AgentState::Done {
+                elapsed_ms: summary.elapsed_ms,
             };
 
             info!(
@@ -538,27 +547,24 @@ impl AgentEngine {
                 ChatMessage::assistant_with_reasoning(&last_text, &reasoning_content)
             }
         });
-        let context_tokens = self.token_counter.count_messages(&self.history);
-        emitter.emit_message(&last_text, Some(&total_usage));
-        emitter.emit_done(
-            &total_usage,
-            context_tokens,
-            self.context_config.window_size,
-        );
-
-        self.state = AgentState::Done {
-            elapsed_ms: start.elapsed().as_millis() as u64,
-        };
-
-        Ok(RunSummary {
+        let summary = RunSummary {
             conversation_id: self.conversation_id,
-            final_message: last_text,
+            final_message: last_text.clone(),
             round_usage: total_usage.clone(),
-            context_tokens,
+            context_tokens: self.context_tokens_total(),
             context_window_size: self.context_config.window_size,
             elapsed_ms: start.elapsed().as_millis() as u64,
             tool_calls_count,
-        })
+        };
+
+        emitter.emit_message(&last_text, Some(&total_usage));
+        emitter.emit_done(&summary);
+
+        self.state = AgentState::Done {
+            elapsed_ms: summary.elapsed_ms,
+        };
+
+        Ok(summary)
     }
 
     /// 如果需要，压缩对话历史
@@ -708,7 +714,6 @@ impl EventEmitter for NoOpEmitter {
     fn emit_tool_call(&self, _id: &str, _name: &str, _arguments: &Value) {}
     fn emit_tool_result(&self, _name: &str, _content: &str, _is_error: bool, _duration_ms: u64) {}
     fn emit_message(&self, _content: &str, _usage: Option<&TokenUsage>) {}
-    fn emit_done(&self, _round_usage: &TokenUsage, _context_tokens: usize, _context_window: usize) {
-    }
+    fn emit_done(&self, _summary: &RunSummary) {}
     fn emit_error(&self, _message: &str, _code: &str, _recoverable: bool) {}
 }
