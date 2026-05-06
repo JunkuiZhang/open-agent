@@ -56,11 +56,11 @@ export interface Conversation {
   messages: Message[];
 }
 
-/** Token 用量 */
+/** Token 用量（字段名匹配 Rust serde 的 snake_case 序列化） */
 export interface TokenUsage {
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
 }
 
 /** 上下文统计（后端计算后推送到前端） */

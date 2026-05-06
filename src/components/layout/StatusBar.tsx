@@ -112,15 +112,15 @@ export default function StatusBar() {
               <div className="space-y-1">
                 <div className="flex justify-between">
                   <span>本轮输入</span>
-                  <span className="font-mono">{roundUsage.promptTokens.toLocaleString()}</span>
+                  <span className="font-mono">{roundUsage.prompt_tokens.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>本轮输出</span>
-                  <span className="font-mono">{roundUsage.completionTokens.toLocaleString()}</span>
+                  <span className="font-mono">{roundUsage.completion_tokens.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between font-medium">
                   <span>本轮总计</span>
-                  <span className="font-mono">{roundUsage.totalTokens.toLocaleString()}</span>
+                  <span className="font-mono">{roundUsage.total_tokens.toLocaleString()}</span>
                 </div>
               </div>
             </>
