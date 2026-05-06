@@ -42,9 +42,12 @@ impl AppState {
         // 加载配置（反序列化时自动迁移旧格式）
         let config = oa_core::config::file::load_config().unwrap_or_default();
 
-        // 初始化对话存储
+        // 初始化对话存储（从磁盘恢复已有对话）
         let data_dir = oa_core::config::file::data_dir();
-        let conversation_store = ConversationStore::new(data_dir);
+        let mut conversation_store = ConversationStore::new(data_dir);
+        if let Err(e) = conversation_store.load_all() {
+            tracing::warn!("从磁盘加载对话失败：{e}");
+        }
 
         // 初始化全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
         let mut tool_registry = ToolRegistry::new();

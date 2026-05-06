@@ -53,6 +53,19 @@ impl ConversationStore {
         Ok(summaries)
     }
 
+    /// 启动时从磁盘恢复所有对话
+    pub fn load_all(&mut self) -> Result<(), StoreError> {
+        let summaries = self.load_index()?;
+        for s in summaries {
+            // 跳过已在内存中的
+            if self.conversations.contains_key(&s.id) {
+                continue;
+            }
+            self.load_conversation(s.id).ok();
+        }
+        Ok(())
+    }
+
     /// 保存索引到磁盘
     fn save_index(&self) -> Result<(), StoreError> {
         let summaries: Vec<ConversationSummary> = self
