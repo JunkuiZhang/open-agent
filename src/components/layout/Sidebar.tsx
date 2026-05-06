@@ -9,6 +9,7 @@ import {
   newConversation,
   deleteConversation,
   renameConversation,
+  getConversationHistory,
 } from "../../lib/api";
 import { useTauriEvent } from "../../hooks/useTauriEvent";
 import type { ConversationSummary } from "../../types/chat";
@@ -51,11 +52,17 @@ export default function Sidebar() {
     }
   };
 
-  const handleSelect = (id: string) => {
+  const handleSelect = async (id: string) => {
     setActiveId(id);
     setStreamBuffer("");
     setAgentState("idle");
     setIsGenerating(false);
+    try {
+      const history = await getConversationHistory(id);
+      setMessages(history);
+    } catch (e) {
+      console.error("加载对话历史失败：", e);
+    }
   };
 
   const handleDelete = async (id: string) => {
