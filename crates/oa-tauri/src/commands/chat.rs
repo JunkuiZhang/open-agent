@@ -227,7 +227,7 @@ pub async fn get_conversation_history(
         .iter()
         .map(|m| {
             serde_json::json!({
-                "id": Uuid::new_v4().to_string(),
+                "id": m.id().to_string(),
                 "role": m.role(),
                 "content": m.content(),
             })

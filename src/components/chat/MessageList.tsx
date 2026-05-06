@@ -57,13 +57,9 @@ function MarkdownBody({ text }: { text: string }) {
 /** thinking 消息：可折叠的思考过程 */
 function ThinkingBubble({ msg }: { msg: Message }) {
   const [open, setOpen] = useState(false);
-  // timestamp 被复用：> 0 表示思考时长(ms)，否则表示正在思考
-  const durationMs = typeof msg.timestamp === "number" && msg.timestamp > 1000
-    ? msg.timestamp
-    : null;
-  const isDone = durationMs !== null;
-  const elapsed = durationMs
-    ? `${(durationMs / 1000).toFixed(1)}s`
+  const isDone = msg.thinkingDurationMs !== undefined;
+  const elapsed = isDone
+    ? `${(msg.thinkingDurationMs! / 1000).toFixed(1)}s`
     : msg.timestamp
       ? `${((Date.now() - msg.timestamp) / 1000).toFixed(1)}s`
       : null;

@@ -36,6 +36,7 @@ export function useChat() {
   const thinkingStart = useRef<number>(0);
 
   // 监听推理/思考内容（DeepSeek thinking mode）
+  // 思考内容以 role="thinking" 消息内联在消息流中
   useTauriEvent<{ delta: string }>("agent:reasoning", (event) => {
     if (!thinkingMsgId.current) {
       thinkingStart.current = Date.now();
@@ -48,23 +49,21 @@ export function useChat() {
         timestamp: thinkingStart.current,
       });
     } else {
-      // 流式追加思考内容
       updateMessage(thinkingMsgId.current, {
         content: (useChatStore.getState().messages.find(
-          (m: Message) => m.id === thinkingMsgId.current,
+          (m) => m.id === thinkingMsgId.current,
         )?.content || "") + event.delta,
       });
     }
   });
 
-  // 监听流式 Token（首 token 时冻结思考时间）
+  // 监听流式 Token（首 token 时记录思考耗时，冻结 thinking 消息）
   useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
     if (thinkingMsgId.current && thinkingStart.current > 0) {
-      const duration = Date.now() - thinkingStart.current;
       updateMessage(thinkingMsgId.current, {
-        timestamp: duration, // repurpose timestamp for duration display
+        thinkingDurationMs: Date.now() - thinkingStart.current,
       });
-      thinkingStart.current = 0; // 只冻结一次
+      thinkingStart.current = 0;
     }
     appendToken(event.delta);
   });

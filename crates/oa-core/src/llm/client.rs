@@ -253,36 +253,50 @@ impl LlmClient {
         }
 
         // 将 SSE 字节流转换为解析后的 StreamChunk 流
-        let stream = response
-            .bytes_stream()
-            .map(|result| result.map_err(|e| LlmError::Stream(format!("流读取错误：{e}"))))
-            .flat_map(|result| {
-                let buffer: Result<Vec<StreamChunk>, LlmError> = match result {
-                    Ok(bytes) => {
-                        let text = String::from_utf8_lossy(&bytes);
-                        parse_sse_chunks(&text)
+        // 使用缓冲区累积跨 TCP 分段的 SSE 帧
+        let stream = {
+            let mut buffer = String::new();
+
+            response
+                .bytes_stream()
+                .map(move |result| match result {
+                    Ok(bytes) => match String::from_utf8(bytes.to_vec()) {
+                        Ok(text) => {
+                            buffer.push_str(&text);
+                            let (chunks, leftover) = parse_sse_with_buffer(&buffer);
+                            buffer = leftover;
+                            Ok(chunks)
+                        }
+                        Err(e) => Err(LlmError::Stream(format!("无效 UTF-8：{e}"))),
+                    },
+                    Err(e) => Err(LlmError::Stream(format!("流读取错误：{e}"))),
+                })
+                .flat_map(|result| match result {
+                    Ok(chunks) => {
+                        futures_util::stream::iter(chunks.into_iter().map(Ok).collect::<Vec<_>>())
                     }
-                    Err(e) => Err(e),
-                };
-                futures_util::stream::iter(
-                    buffer
-                        .map(|chunks| chunks.into_iter().map(Ok).collect::<Vec<_>>())
-                        .unwrap_or_else(|e| vec![Err(e)]),
-                )
-            });
+                    Err(e) => futures_util::stream::iter(vec![Err(e)]),
+                })
+        };
 
         Ok(stream)
     }
 }
 
-/// 解析 SSE 文本为 StreamChunk 列表
+/// 从累积缓冲区解析 SSE 帧，返回 (已解析的chunks, 未完成的后缀)
 ///
 /// SSE 格式：`data: {...}\n\n`
-/// 忽略 `[DONE]` 标记和空行
-fn parse_sse_chunks(text: &str) -> Result<Vec<StreamChunk>, LlmError> {
+/// 跨 TCP 分段的帧会被保留在缓冲区中等待下一个 chunk 补全。
+/// 单行 JSON 解析失败仅 warn 并跳过，不终止整个流。
+fn parse_sse_with_buffer(buffer: &str) -> (Vec<StreamChunk>, String) {
     let mut chunks = Vec::new();
+    // 找到最后一个完整的 SSE 帧边界（\n\n）
+    let last_complete = buffer.rfind("\n\n").map(|p| p + 2).unwrap_or(0);
 
-    for line in text.lines() {
+    let complete = &buffer[..last_complete];
+    let leftover = buffer[last_complete..].to_string();
+
+    for line in complete.lines() {
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -294,12 +308,12 @@ fn parse_sse_chunks(text: &str) -> Result<Vec<StreamChunk>, LlmError> {
             match serde_json::from_str::<StreamChunk>(data) {
                 Ok(chunk) => chunks.push(chunk),
                 Err(e) => {
-                    warn!("SSE 数据解析失败：{e}，原始数据：{data}");
-                    return Err(LlmError::Stream(format!("SSE 解析失败：{e}")));
+                    // 单行损坏不终止流，仅跳过
+                    warn!("SSE 行解析失败，跳过：{e}");
                 }
             }
         }
     }
 
-    Ok(chunks)
+    (chunks, leftover)
 }

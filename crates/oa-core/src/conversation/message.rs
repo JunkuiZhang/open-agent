@@ -15,6 +15,8 @@ use crate::llm::types::{ChatMessage, ToolCall};
 pub enum Message {
     /// 用户发送的消息
     User {
+        /// 消息唯一 ID
+        id: Uuid,
         /// 消息内容
         content: String,
         /// 发送时间戳
@@ -22,6 +24,8 @@ pub enum Message {
     },
     /// 助手回复
     Assistant {
+        /// 消息唯一 ID
+        id: Uuid,
         /// 纯文本内容（若仅有工具调用则为 None）
         content: Option<String>,
         /// DeepSeek 思考内容
@@ -35,6 +39,8 @@ pub enum Message {
     },
     /// 工具执行结果
     Tool {
+        /// 消息唯一 ID
+        id: Uuid,
         /// 对应的工具调用 ID
         tool_call_id: String,
         /// 工具输出内容
@@ -95,6 +101,7 @@ impl Message {
     /// 创建用户消息
     pub fn user(content: impl Into<String>) -> Self {
         Message::User {
+            id: Uuid::new_v4(),
             content: content.into(),
             timestamp: Utc::now(),
         }
@@ -103,6 +110,7 @@ impl Message {
     /// 创建助手纯文本消息
     pub fn assistant_text(content: impl Into<String>) -> Self {
         Message::Assistant {
+            id: Uuid::new_v4(),
             content: Some(content.into()),
             reasoning_content: None,
             tool_calls: Vec::new(),
@@ -113,6 +121,7 @@ impl Message {
     /// 创建助手消息（含工具调用）
     pub fn assistant_with_tools(content: Option<String>, tool_calls: Vec<ToolCall>) -> Self {
         Message::Assistant {
+            id: Uuid::new_v4(),
             content,
             reasoning_content: None,
             tool_calls,
@@ -123,10 +132,20 @@ impl Message {
     /// 创建工具结果消息
     pub fn tool_result(tool_call_id: String, content: String, is_error: bool) -> Self {
         Message::Tool {
+            id: Uuid::new_v4(),
             tool_call_id,
             content,
             is_error,
             timestamp: Utc::now(),
+        }
+    }
+
+    /// 获取消息 ID
+    pub fn id(&self) -> Uuid {
+        match self {
+            Message::User { id, .. } | Message::Assistant { id, .. } | Message::Tool { id, .. } => {
+                *id
+            }
         }
     }
 

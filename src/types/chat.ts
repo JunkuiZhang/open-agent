@@ -32,6 +32,8 @@ export interface Message {
   toolCallId?: string;
   isError?: boolean;
   timestamp: number;
+  /** thinking 消息的思考耗时（毫秒），仅在 role=thinking 且思考完成时设置 */
+  thinkingDurationMs?: number;
 }
 
 /** 对话摘要 */
