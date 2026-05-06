@@ -76,6 +76,12 @@ pub trait Tool: Send + Sync {
     /// 执行工具，传入执行上下文和已解析的 JSON 参数
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput;
 
+    /// 是否为只读工具（不修改文件、不执行命令）
+    /// 默认 false，只读工具需要显式覆盖为 true
+    fn is_read_only(&self) -> bool {
+        false
+    }
+
     /// 转换为 ToolDefinition 供 API 请求使用
     fn to_definition(&self) -> ToolDefinition {
         ToolDefinition {

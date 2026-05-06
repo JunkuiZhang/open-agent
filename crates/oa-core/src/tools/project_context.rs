@@ -25,6 +25,9 @@ impl Tool for ProjectContextTool {
         serde_json::json!({ "type": "object", "properties": {}, "required": [] })
     }
 
+    fn is_read_only(&self) -> bool {
+        true
+    }
     async fn call(&self, ctx: ToolContext, _args: Value) -> ToolOutput {
         let c = crate::project::context::build_context(&ctx.workspace_root);
         let mut out = format!(

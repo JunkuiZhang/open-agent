@@ -168,10 +168,10 @@ impl AgentEngine {
             return false;
         }
         // edit 模式：只读工具自动通过，写入/执行需审批
-        !matches!(
-            tool_name,
-            "read_file" | "list_dir" | "grep" | "glob" | "get_project_context"
-        )
+        self.tool_registry
+            .get(tool_name)
+            .map(|t| !t.is_read_only())
+            .unwrap_or(true) // 未知工具默认需要审批
     }
 
     /// 请求用户审批工具调用，返回 true 表示批准

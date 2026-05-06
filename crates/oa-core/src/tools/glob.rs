@@ -38,6 +38,9 @@ impl Tool for GlobTool {
         })
     }
 
+    fn is_read_only(&self) -> bool {
+        true
+    }
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let pattern_str = match args.get("pattern").and_then(|v| v.as_str()) {
             Some(p) => p,

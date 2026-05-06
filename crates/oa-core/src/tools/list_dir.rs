@@ -42,6 +42,9 @@ impl Tool for ListDirTool {
         })
     }
 
+    fn is_read_only(&self) -> bool {
+        true
+    }
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let path_str = match args.get("path").and_then(|v| v.as_str()) {
             Some(p) => p,
