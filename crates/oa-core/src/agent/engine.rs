@@ -160,14 +160,14 @@ impl AgentEngine {
         let mut total_usage = TokenUsage::default();
         let mut tool_calls_count = 0u32;
 
-        // 添加系统提示词（如果尚未添加）
-        if self.history.is_empty()
-            || !matches!(self.history.first(), Some(msg) if msg.role == crate::llm::types::Role::System)
-        {
-            if !self.agent_config.system_prompt.is_empty() {
-                self.history
-                    .insert(0, ChatMessage::system(&self.agent_config.system_prompt));
-            }
+        // 添加系统提示词（仅当历史中不存在 system 消息时）
+        let has_system = self
+            .history
+            .iter()
+            .any(|m| m.role == crate::llm::types::Role::System);
+        if !has_system && !self.agent_config.system_prompt.is_empty() {
+            self.history
+                .insert(0, ChatMessage::system(&self.agent_config.system_prompt));
         }
 
         // 追加用户消息
@@ -343,6 +343,14 @@ impl AgentEngine {
                     }
                     Err(e) => {
                         warn!("流式接收错误：{e}");
+                        if full_text.is_empty() {
+                            // 尚未收到有效内容，向上返回错误
+                            return Err(AgentError::Llm(crate::error::LlmError::Stream(format!(
+                                "流中断：{e}"
+                            ))));
+                        }
+                        // 已有部分内容，继续处理但标记截断
+                        full_text.push_str("\n\n[流式传输中断，回复可能不完整]");
                         break;
                     }
                 }
