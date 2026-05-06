@@ -3,6 +3,7 @@
  */
 import { useEffect, useState } from "react";
 import { getConfig, updateConfig } from "../../lib/api";
+import { useChatStore } from "../../stores/chatStore";
 import type { AppConfig, ModelProfile, AgentProfile } from "../../types/config";
 
 interface Props {
@@ -15,6 +16,7 @@ export default function SettingsPanel({ onClose }: Props) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [tab, setTab] = useState<Tab>("models");
   const [saving, setSaving] = useState(false);
+  const { setActiveModelName, setActiveAgentName } = useChatStore();
 
   useEffect(() => {
     getConfig().then(setConfig).catch(console.error);
@@ -25,6 +27,9 @@ export default function SettingsPanel({ onClose }: Props) {
     setSaving(true);
     try {
       await updateConfig(config);
+      // 更新 StatusBar 显示
+      if (config.models.length > 0) setActiveModelName(config.models[0].name);
+      if (config.agents.length > 0) setActiveAgentName(config.agents[0].name);
       alert("配置已保存");
     } catch (e) {
       console.error("保存失败：", e);
