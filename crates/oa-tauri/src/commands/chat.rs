@@ -3,6 +3,8 @@
 //! 核心命令：send_message（启动 Agent 循环）、cancel_generation、
 //! get_conversation_history、list_conversations、delete_conversation、new_conversation。
 
+use std::path::PathBuf;
+
 use uuid::Uuid;
 
 use oa_core::config::settings::{AgentConfig, ContextConfig, PermissionMode};
@@ -76,9 +78,14 @@ pub async fn send_message(
     };
     let emitter = state.emitter.clone();
 
-    // 获取工作空间路径
-    let workspace = state.workspace_path.read().clone();
-    // 工作目录：有 workspace 则用它，否则用临时目录（文件工具会提示 /open-project）
+    // 获取对话绑定的工作空间（优先会话元数据 → 回退全局缓存）
+    let workspace = {
+        let store = state.conversation_store.read();
+        store
+            .get(conv_id)
+            .and_then(|c| c.metadata.working_directory.clone().map(PathBuf::from))
+    }
+    .or_else(|| state.workspace_path.read().clone());
     let cwd = workspace.clone().unwrap_or_else(std::env::temp_dir);
 
     // 工具注册表：无 workspace 时由 AppState 提供不含 project_context 的版本
