@@ -24,7 +24,10 @@ impl Tool for GrepTool {
         "grep"
     }
     fn description(&self) -> &'static str {
-        "在项目文件中搜索匹配正则表达式的内容。支持 glob 过滤。返回文件路径、行号和匹配行。"
+        "在项目文件中搜索匹配正则表达式的内容。\
+        \n\n何时使用: 查找函数定义、变量引用、导入语句、错误信息对应的源码位置。比 Bash grep 更快且自动跳过 node_modules/target。\
+        \n\n参数: pattern 支持标准正则语法。glob 用于文件名过滤（如 \"*.rs\" 只搜 Rust 文件）。path 默认项目根目录。\
+        \n\n注意事项: 如果匹配过多（100+），结果会截断。缩小搜索范围或用更精确的正则。不要用此工具读取文件——使用 Read。"
     }
     fn schema(&self) -> Value {
         serde_json::json!({

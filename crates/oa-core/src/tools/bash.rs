@@ -32,14 +32,26 @@ impl Tool for BashTool {
         "bash"
     }
     fn description(&self) -> &'static str {
-        "执行 shell 命令并返回 stdout、stderr 和退出码。命令在项目工作目录下执行。默认超时 30 秒。"
+        "执行 shell 命令并返回 stdout、stderr 和退出码。\
+        \n\n何时使用: 运行构建/测试/格式化命令、安装依赖、启动开发服务器、执行项目特定脚本。\
+        \n\n何时不使用: 不要用 Bash 执行已有专用工具的功能——使用 Read 读文件、Edit/Write 文件、Grep 搜代码、Glob 找文件。\
+        \n\nGit 安全: 优先创建新 commit 而非 amend。永远不要 force push 到 main/master。永远不要跳过 hooks（--no-verify）。\
+        \n\n工作目录: 使用绝对路径。命令在工作区根目录执行。\
+        \n\n超时: 默认 30 秒，长任务可通过 timeout 参数延长。"
     }
     fn schema(&self) -> Value {
         serde_json::json!({
             "type": "object",
             "properties": {
-                "command": { "type": "string", "description": "要执行的 shell 命令" },
-                "timeout": { "type": "integer", "description": "超时时间（毫秒），默认 30000", "default": 30000 }
+                "command": {
+                    "type": "string",
+                    "description": "要执行的 shell 命令。使用绝对路径。带副作用的命令（rm -rf, git push --force）需特别谨慎。"
+                },
+                "timeout": {
+                    "type": "integer",
+                    "description": "超时时间（毫秒），默认 30000（30秒）。构建/测试等长任务建议设置更长超时。",
+                    "default": 30000
+                }
             },
             "required": ["command"]
         })

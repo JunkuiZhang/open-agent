@@ -20,7 +20,11 @@ impl Tool for EditFileTool {
         "edit_file"
     }
     fn description(&self) -> &'static str {
-        "对文件执行精确的查找替换编辑。old_string 必须在文件中唯一匹配，否则操作将被拒绝。"
+        "对文件执行精确的查找替换编辑。\
+        \n\n何时使用: 修改已有文件的特定代码段。优先使用 Edit 而非 Write——Edit 只改目标部分，Write 会覆盖整个文件。\
+        \n\n约束: old_string 必须在文件中唯一匹配。如果不唯一，增加更多上下文使其唯一。可使用 replace_all=true 替换全部出现（如重命名变量）。\
+        \n\n技巧: 从 Read 输出中复制精确文本（含缩进），忽略行号前缀。\
+        \n\n不要用此工具创建新文件——使用 Write。"
     }
     fn schema(&self) -> Value {
         serde_json::json!({
