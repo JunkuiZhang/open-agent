@@ -1,15 +1,10 @@
 /**
  * 工具审批对话框 — edit 模式下对非只读工具弹出确认。
  */
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useTauriEvent } from "../../hooks/useTauriEvent";
 import { approveTool, denyTool } from "../../lib/api";
-
-const TOOL_LABELS: Record<string, string> = {
-  bash: "执行 Shell 命令",
-  write_file: "写入文件",
-  edit_file: "编辑文件",
-};
+import { toolLabel } from "../../lib/toolLabels";
 
 interface ApprovalRequest {
   tool: string;
@@ -35,7 +30,7 @@ export default function ApprovalDialog() {
 
   if (!pending) return null;
 
-  const label = TOOL_LABELS[pending.tool] || pending.tool;
+  const label = toolLabel(pending.tool);
   const detail = formatDetail(pending.tool, pending.args);
 
   return (
@@ -70,13 +65,7 @@ export default function ApprovalDialog() {
 }
 
 function formatDetail(tool: string, args: Record<string, unknown>): string {
-  switch (tool) {
-    case "bash":
-      return (args.command as string) || "";
-    case "write_file":
-    case "edit_file":
-      return (args.path as string) || "";
-    default:
-      return JSON.stringify(args, null, 2);
-  }
+  if (tool === "bash") return (args.command as string) || "";
+  if (args.path) return args.path as string;
+  return "";
 }

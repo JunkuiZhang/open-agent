@@ -15,6 +15,7 @@ import type {
   AgentDoneEvent,
   AgentErrorEvent,
 } from "../types/events";
+import { toolLabel, toolDetail } from "../lib/toolLabels";
 import type { Message } from "../types/chat";
 
 export function useChat() {
@@ -191,44 +192,3 @@ export function useChat() {
   return { messages, sendMessage, cancel, isGenerating, agentState };
 }
 
-/** 工具名称 → 中文标签 */
-function toolLabel(name: string): string {
-  const labels: Record<string, string> = {
-    read_file: "读取文件",
-    write_file: "写入文件",
-    edit_file: "编辑文件",
-    list_dir: "列出目录",
-    bash: "执行命令",
-    grep: "搜索代码",
-    glob: "查找文件",
-    get_project_context: "获取项目信息",
-  };
-  return labels[name] || `执行工具：${name}`;
-}
-
-/** 工具名称 + 关键参数 */
-function toolDetail(name: string, args: Record<string, unknown>): string {
-  const label = toolLabel(name);
-  const detail = formatArgs(name, args);
-  return detail ? `${label} — ${detail}` : label;
-}
-
-function formatArgs(name: string, args: Record<string, unknown>): string {
-  const path = args.path as string | undefined;
-  const cmd = args.command as string | undefined;
-  const pattern = args.pattern as string | undefined;
-  switch (name) {
-    case "read_file":
-    case "write_file":
-    case "edit_file":
-    case "list_dir":
-      return path ? (path.split("/").pop() || path) : "";
-    case "bash":
-      return cmd ? (cmd.length > 60 ? cmd.slice(0, 60) + "..." : cmd) : "";
-    case "grep":
-    case "glob":
-      return pattern || "";
-    default:
-      return "";
-  }
-}

@@ -52,16 +52,7 @@ impl AppState {
         }
 
         // 初始化全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
-        let mut tool_registry = ToolRegistry::new();
-        tool_registry.register(oa_core::tools::read_file::ReadFileTool::new());
-        tool_registry.register(oa_core::tools::write_file::WriteFileTool::new());
-        tool_registry.register(oa_core::tools::edit_file::EditFileTool::new());
-        tool_registry.register(oa_core::tools::list_dir::ListDirTool::new());
-        tool_registry.register(oa_core::tools::bash::BashTool::new());
-        tool_registry.register(oa_core::tools::grep::GrepTool::new());
-        tool_registry.register(oa_core::tools::glob::GlobTool::new());
-        tool_registry.register(oa_core::tools::project_context::ProjectContextTool::new());
-        let tool_registry = Arc::new(tool_registry);
+        let tool_registry = Arc::new(ToolRegistry::with_all_tools());
 
         // 构建 LLM 客户端（使用活跃模型配置）
         let model = config.active_model();
@@ -102,15 +93,7 @@ impl AppState {
         if has_workspace {
             return self.tool_registry.clone();
         }
-        let mut reg = ToolRegistry::new();
-        reg.register(oa_core::tools::read_file::ReadFileTool::new());
-        reg.register(oa_core::tools::write_file::WriteFileTool::new());
-        reg.register(oa_core::tools::edit_file::EditFileTool::new());
-        reg.register(oa_core::tools::list_dir::ListDirTool::new());
-        reg.register(oa_core::tools::bash::BashTool::new());
-        reg.register(oa_core::tools::grep::GrepTool::new());
-        reg.register(oa_core::tools::glob::GlobTool::new());
-        Arc::new(reg)
+        Arc::new(ToolRegistry::with_basic_tools())
     }
 
     /// 重建 LLM 客户端（配置变更时调用）

@@ -26,6 +26,33 @@ impl ToolRegistry {
         self.tools.insert(tool.name().to_string(), Box::new(tool));
     }
 
+    /// 创建包含所有内置工具的注册表
+    pub fn with_all_tools() -> Self {
+        let mut reg = Self::new();
+        reg.register(super::read_file::ReadFileTool::new());
+        reg.register(super::write_file::WriteFileTool::new());
+        reg.register(super::edit_file::EditFileTool::new());
+        reg.register(super::list_dir::ListDirTool::new());
+        reg.register(super::bash::BashTool::new());
+        reg.register(super::grep::GrepTool::new());
+        reg.register(super::glob::GlobTool::new());
+        reg.register(super::project_context::ProjectContextTool::new());
+        reg
+    }
+
+    /// 创建不含 project_context 工具的基础注册表（无 workspace 时使用）
+    pub fn with_basic_tools() -> Self {
+        let mut reg = Self::new();
+        reg.register(super::read_file::ReadFileTool::new());
+        reg.register(super::write_file::WriteFileTool::new());
+        reg.register(super::edit_file::EditFileTool::new());
+        reg.register(super::list_dir::ListDirTool::new());
+        reg.register(super::bash::BashTool::new());
+        reg.register(super::grep::GrepTool::new());
+        reg.register(super::glob::GlobTool::new());
+        reg
+    }
+
     /// 按名称获取工具
     pub fn get(&self, name: &str) -> Option<&dyn Tool> {
         self.tools.get(name).map(|t| t.as_ref())

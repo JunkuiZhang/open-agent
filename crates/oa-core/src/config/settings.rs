@@ -8,6 +8,11 @@
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 
+/// 默认模型名
+const DEFAULT_MODEL: &str = "deepseek-chat";
+/// 默认 API 地址
+const DEFAULT_BASE_URL: &str = "https://api.deepseek.com/v1";
+
 /// 应用完整配置
 ///
 /// 序列化直接使用 derive(Serialize)，反序列化走 AppConfigRaw → TryFrom，
@@ -103,7 +108,7 @@ pub struct ModelProfile {
     pub api_key: String,
     /// API 基础 URL
     pub base_url: String,
-    /// 模型标识符（如 "deepseek-chat"）
+    /// 模型标识符（如 DEFAULT_MODEL）
     pub model: String,
     /// 每轮最大生成 token 数
     pub max_tokens: u32,
@@ -205,8 +210,8 @@ impl Default for LlmConfig {
     fn default() -> Self {
         Self {
             api_key: String::new(),
-            model: "deepseek-chat".into(),
-            base_url: "https://api.deepseek.com/v1".into(),
+            model: DEFAULT_MODEL.into(),
+            base_url: DEFAULT_BASE_URL.into(),
             max_tokens: 4096,
             temperature: 0.7,
         }
@@ -252,8 +257,8 @@ impl ModelProfile {
             id: "default".into(),
             name: "DeepSeek Chat".into(),
             api_key: String::new(),
-            base_url: "https://api.deepseek.com/v1".into(),
-            model: "deepseek-chat".into(),
+            base_url: DEFAULT_BASE_URL.into(),
+            model: DEFAULT_MODEL.into(),
             max_tokens: 4096,
             temperature: 0.7,
             context_window: 64_000,
@@ -343,7 +348,7 @@ mod tests {
     fn test_default_config() {
         let cfg = AppConfig::default();
         assert_eq!(cfg.models.len(), 1);
-        assert_eq!(cfg.models[0].model, "deepseek-chat");
+        assert_eq!(cfg.models[0].model, DEFAULT_MODEL);
         assert_eq!(cfg.agents.len(), 1);
         assert_eq!(cfg.agents[0].name, "编程助手");
         assert_eq!(cfg.active_model().id, "default");
@@ -356,7 +361,7 @@ mod tests {
         let toml_str = toml::to_string_pretty(&cfg).expect("序列化失败");
         let restored: AppConfig = toml::from_str(&toml_str).expect("反序列化失败");
         assert_eq!(restored.models.len(), 1);
-        assert_eq!(restored.active_model().model, "deepseek-chat");
+        assert_eq!(restored.active_model().model, DEFAULT_MODEL);
     }
 
     #[test]
