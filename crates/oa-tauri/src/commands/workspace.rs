@@ -56,7 +56,7 @@ pub fn set_workspace(
     save_workspace_file(&p);
 
     // 存储到对话元数据
-    if let Some(ref id_str) = &conversation_id {
+    if let Some(id_str) = &conversation_id {
         if let Ok(conv_id) = uuid::Uuid::try_parse(id_str) {
             let mut store = state.conversation_store.write();
             if let Some(conv) = store.get_mut(conv_id) {
@@ -83,7 +83,7 @@ pub fn get_workspace(
     state: State<'_, AppState>,
     conversation_id: Option<String>,
 ) -> Result<Option<String>, String> {
-    if let Some(ref id_str) = &conversation_id {
+    if let Some(id_str) = &conversation_id {
         if let Ok(conv_id) = uuid::Uuid::try_parse(id_str) {
             let store = state.conversation_store.read();
             if let Some(conv) = store.get(conv_id) {
