@@ -50,6 +50,7 @@ impl TryFrom<AppConfigRaw> for AppConfig {
                 model: raw.llm.model.clone(),
                 max_tokens: raw.llm.max_tokens,
                 temperature: raw.llm.temperature,
+                context_window: raw.context.window_size,
             }]
         } else {
             raw.models
@@ -96,6 +97,8 @@ pub struct ModelProfile {
     pub max_tokens: u32,
     /// 温度参数（0.0 - 2.0）
     pub temperature: f64,
+    /// 上下文窗口大小（不同模型差异大，deepseek-chat=64k, deepseek-v4=1M）
+    pub context_window: usize,
 }
 
 /// Agent 配置
@@ -227,6 +230,7 @@ impl ModelProfile {
             model: "deepseek-chat".into(),
             max_tokens: 4096,
             temperature: 0.7,
+            context_window: 64_000,
         }
     }
 }

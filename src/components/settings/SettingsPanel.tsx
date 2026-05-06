@@ -205,6 +205,14 @@ function ModelsSection({
                   className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none focus:border-[var(--color-accent)]"
                 />
               </div>
+              <div className="w-24">
+                <label className="text-xs text-[var(--color-text-secondary)]">上下文窗口</label>
+                <input
+                  type="number" value={m.context_window}
+                  onChange={(e) => update(i, { context_window: parseInt(e.target.value) || 64000 })}
+                  className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none focus:border-[var(--color-accent)]"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -296,13 +304,6 @@ function GeneralSection({
   return (
     <div className="space-y-3">
       <div>
-        <label className="text-xs text-[var(--color-text-secondary)]">上下文窗口大小 (tokens)</label>
-        <input type="number" value={config.context.window_size}
-          onChange={(e) => onChange({ ...config, context: { ...config.context, window_size: parseInt(e.target.value) || 64000 } })}
-          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none"
-        />
-      </div>
-      <div>
         <label className="text-xs text-[var(--color-text-secondary)]">保留最近消息数</label>
         <input type="number" value={config.context.keep_recent_messages}
           onChange={(e) => onChange({ ...config, context: { ...config.context, keep_recent_messages: parseInt(e.target.value) || 20 } })}
@@ -317,7 +318,7 @@ function defaultModel(): ModelProfile {
   return {
     id: "default", name: "DeepSeek Chat", api_key: "",
     base_url: "https://api.deepseek.com/v1", model: "deepseek-chat",
-    max_tokens: 4096, temperature: 0.7,
+    max_tokens: 4096, temperature: 0.7, context_window: 64000,
   };
 }
 

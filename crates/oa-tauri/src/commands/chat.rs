@@ -80,6 +80,7 @@ pub async fn send_message(
     let (agent_config, context_config) = {
         let config = state.config.read();
         let agent_profile = config.active_agent();
+        let model = config.active_model();
         let system_prompt = build_system_prompt(&agent_profile.system_prompt, workspace.as_deref());
 
         let ac = AgentConfig {
@@ -88,7 +89,7 @@ pub async fn send_message(
             tool_timeout_ms: agent_profile.tool_timeout_ms,
         };
         let cc = ContextConfig {
-            window_size: config.context.window_size,
+            window_size: model.context_window,
             compaction_strategy: config.context.compaction_strategy.clone(),
             keep_recent_messages: config.context.keep_recent_messages,
         };

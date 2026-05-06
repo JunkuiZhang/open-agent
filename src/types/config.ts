@@ -21,6 +21,7 @@ export interface ModelProfile {
   model: string;
   max_tokens: number;
   temperature: number;
+  context_window: number;
 }
 
 /** Agent 配置 */
