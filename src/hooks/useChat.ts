@@ -29,6 +29,7 @@ export function useChat() {
     appendMessage,
     updateMessage,
     setActiveId,
+    setLastUsage,
   } = useChatStore();
 
   // 当前活跃的 thinking 消息 ID（用于流式更新）
@@ -110,9 +111,10 @@ export function useChat() {
   });
 
   // 监听生成完成
-  useTauriEvent<AgentDoneEvent>("agent:done", () => {
+  useTauriEvent<AgentDoneEvent>("agent:done", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
+    if (event.usage) setLastUsage(event.usage);
     setIsGenerating(false);
     setAgentState("done");
   });
