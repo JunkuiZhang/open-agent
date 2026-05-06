@@ -263,12 +263,30 @@ fn cancel_current(state: &AppState) {
     }
 }
 
-/// 构建系统提示词：基础提示 + 工作空间上下文
+/// 构建系统提示词：基础提示 + 项目文档 + 工作空间上下文
 fn build_system_prompt(base_prompt: &str, workspace: Option<&std::path::Path>) -> String {
     let mut prompt = base_prompt.to_string();
 
+    // 日期上下文
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    prompt.push_str(&format!("\n\n当前日期：{today}"));
+
     match workspace {
         Some(ws) if ws.exists() => {
+            // 项目文档注入（CLAUDE.md / AGENTS.md）
+            for doc_name in &["CLAUDE.md", "AGENTS.md"] {
+                let doc_path = ws.join(doc_name);
+                if doc_path.exists() {
+                    if let Ok(content) = std::fs::read_to_string(&doc_path) {
+                        prompt.push_str(&format!(
+                            "\n\n<project_instructions>\n{content}\n</project_instructions>"
+                        ));
+                        info!("已注入项目文档：{}", doc_path.display());
+                    }
+                }
+            }
+
+            // 项目结构上下文
             let ctx = oa_core::project::context::build_context(ws);
             if !prompt.is_empty() {
                 prompt.push_str("\n\n");
@@ -278,9 +296,7 @@ fn build_system_prompt(base_prompt: &str, workspace: Option<&std::path::Path>) -
         }
         _ => {
             let hint = "当前未打开任何项目。如果用户需要代码相关的帮助，请建议用户使用 /open-project 命令选择项目文件夹。";
-            if !prompt.is_empty() {
-                prompt.push_str("\n\n");
-            }
+            prompt.push_str("\n\n");
             prompt.push_str(hint);
         }
     }
