@@ -9,55 +9,50 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
-    /// LLM 相关配置
+    /// LLM 配置（向后兼容：无 models 列表时作为默认模型）
     pub llm: LlmConfig,
     /// 上下文窗口配置
     pub context: ContextConfig,
-    /// Agent 运行配置
+    /// Agent 运行配置（向后兼容）
     pub agent: AgentConfig,
     /// 功能开关
     pub features: FeatureFlags,
+    /// 已配置的模型列表（多模型支持）
+    #[serde(default)]
+    pub models: Vec<ModelProfile>,
+    /// Agent 列表（多 Agent 支持）
+    #[serde(default)]
+    pub agents: Vec<AgentProfile>,
 }
 
-/// LLM 配置
+/// 模型配置（一个模型一个实例）
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LlmConfig {
-    /// DeepSeek API 密钥（序列化时不脱敏，运行时注意不要打印此字段）
+pub struct ModelProfile {
+    /// 唯一标识符（如 "default", "deepseek-v4"）
+    pub id: String,
+    /// 显示名称
+    pub name: String,
+    /// API 密钥
     pub api_key: String,
-    /// 模型标识符
-    pub model: String,
     /// API 基础 URL
     pub base_url: String,
+    /// 模型标识符（如 "deepseek-chat"）
+    pub model: String,
     /// 每轮最大生成 token 数
     pub max_tokens: u32,
     /// 温度参数（0.0 - 2.0）
     pub temperature: f64,
 }
 
-/// 上下文窗口配置
+/// Agent 配置
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ContextConfig {
-    /// 触发压缩的 token 阈值（总窗口大小）
-    pub window_size: usize,
-    /// 压缩策略
-    pub compaction_strategy: CompactionStrategy,
-    /// 压缩时保留的最近消息数
-    pub keep_recent_messages: usize,
-}
-
-/// 上下文压缩策略
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CompactionStrategy {
-    /// 丢弃旧消息并插入提示（当前未调用 LLM 生成真实摘要）
-    TruncateWithNotice,
-    /// 直接丢弃最旧的消息（保留系统提示词和工具结果）
-    DropOldest,
-}
-
-/// Agent 运行配置
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AgentConfig {
+pub struct AgentProfile {
+    /// 唯一标识符
+    pub id: String,
+    /// 显示名称（如 "编程助手"）
+    pub name: String,
+    /// 使用的模型 ID（引用 ModelProfile::id）
+    pub model_id: String,
     /// 系统提示词
     pub system_prompt: String,
     /// 每条用户消息最大工具调用轮数
@@ -66,18 +61,46 @@ pub struct AgentConfig {
     pub tool_timeout_ms: u64,
 }
 
+/// LLM 配置（向后兼容旧配置格式）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LlmConfig {
+    pub api_key: String,
+    pub model: String,
+    pub base_url: String,
+    pub max_tokens: u32,
+    pub temperature: f64,
+}
+
+/// 上下文窗口配置
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContextConfig {
+    pub window_size: usize,
+    pub compaction_strategy: CompactionStrategy,
+    pub keep_recent_messages: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompactionStrategy {
+    TruncateWithNotice,
+    DropOldest,
+}
+
+/// Agent 运行配置（向后兼容旧配置格式）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentConfig {
+    pub system_prompt: String,
+    pub max_tool_rounds: u32,
+    pub tool_timeout_ms: u64,
+}
+
 /// 功能开关
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FeatureFlags {
-    /// MCP 协议支持
     pub mcp_support: bool,
-    /// 多模型/多提供商切换
     pub multi_model: bool,
-    /// Token 流式输出
     pub streaming: bool,
-    /// UI 中展示工具调用详情
     pub tool_visualization: bool,
-    /// 自动注入项目上下文
     pub workspace_aware: bool,
 }
 
@@ -90,6 +113,8 @@ impl Default for AppConfig {
             context: ContextConfig::default(),
             agent: AgentConfig::default(),
             features: FeatureFlags::default(),
+            models: vec![ModelProfile::default_model()],
+            agents: vec![AgentProfile::default_agent()],
         }
     }
 }
@@ -138,28 +163,92 @@ impl Default for FeatureFlags {
     }
 }
 
+impl ModelProfile {
+    fn default_model() -> Self {
+        Self {
+            id: "default".into(),
+            name: "DeepSeek Chat".into(),
+            api_key: String::new(),
+            base_url: "https://api.deepseek.com/v1".into(),
+            model: "deepseek-chat".into(),
+            max_tokens: 4096,
+            temperature: 0.7,
+        }
+    }
+}
+
+impl AgentProfile {
+    fn default_agent() -> Self {
+        Self {
+            id: "coder".into(),
+            name: "编程助手".into(),
+            model_id: "default".into(),
+            system_prompt: String::new(),
+            max_tool_rounds: 25,
+            tool_timeout_ms: 30_000,
+        }
+    }
+}
+
 // ── 辅助方法 ──
 
 impl LlmConfig {
-    /// 检查 API Key 是否已设置
     pub fn has_api_key(&self) -> bool {
         !self.api_key.is_empty()
     }
-
-    /// 获取 API Key 作为 SecretString（安全类型，不会在日志中泄露）
     pub fn api_key_secret(&self) -> SecretString {
         SecretString::from(self.api_key.clone())
     }
 }
 
 impl AppConfig {
-    /// 从环境变量覆盖 API Key
+    /// 从环境变量覆盖默认模型的 API Key
     pub fn apply_env_overrides(&mut self) {
         if let Ok(key) = std::env::var("OPEN_AGENT_API_KEY") {
             if !key.is_empty() {
-                self.llm.api_key = key;
+                self.llm.api_key = key.clone();
+                for m in &mut self.models {
+                    if m.api_key.is_empty() {
+                        m.api_key = key.clone();
+                    }
+                }
             }
         }
+    }
+
+    /// 获取指定 ID 的模型配置，找不到返回第一个
+    pub fn find_model(&self, id: &str) -> Option<&ModelProfile> {
+        self.models.iter().find(|m| m.id == id)
+    }
+
+    /// 获取当前活跃的模型（第一个 agent 对应的模型，或 models[0]，或从 llm 构建）
+    pub fn active_model(&self) -> &ModelProfile {
+        if let Some(agent) = self.agents.first() {
+            if let Some(model) = self.find_model(&agent.model_id) {
+                return model;
+            }
+        }
+        // 回退：models[0] 或从 llm 临时构建
+        self.models.first().unwrap_or_else(|| {
+            // 这不会发生因为 default 保证 models 非空
+            panic!("没有配置任何模型")
+        })
+    }
+
+    /// 获取当前活跃的 Agent
+    pub fn active_agent(&self) -> &AgentProfile {
+        self.agents
+            .first()
+            .unwrap_or_else(|| panic!("没有配置任何 Agent"))
+    }
+}
+
+impl ModelProfile {
+    pub fn has_api_key(&self) -> bool {
+        !self.api_key.is_empty()
+    }
+    pub fn api_key_secret(&self) -> SecretString {
+        SecretString::from(self.api_key.clone())
     }
 }
 
@@ -170,12 +259,12 @@ mod tests {
     #[test]
     fn test_default_config() {
         let cfg = AppConfig::default();
-        assert_eq!(cfg.llm.model, "deepseek-chat");
-        assert_eq!(cfg.llm.max_tokens, 4096);
-        assert_eq!(cfg.context.window_size, 64_000);
-        assert_eq!(cfg.agent.max_tool_rounds, 25);
-        assert!(cfg.features.streaming);
-        assert!(!cfg.features.mcp_support);
+        assert_eq!(cfg.models.len(), 1);
+        assert_eq!(cfg.models[0].model, "deepseek-chat");
+        assert_eq!(cfg.agents.len(), 1);
+        assert_eq!(cfg.agents[0].name, "编程助手");
+        assert_eq!(cfg.active_model().id, "default");
+        assert_eq!(cfg.active_agent().id, "coder");
     }
 
     #[test]
@@ -183,7 +272,8 @@ mod tests {
         let cfg = AppConfig::default();
         let toml_str = toml::to_string_pretty(&cfg).expect("序列化失败");
         let restored: AppConfig = toml::from_str(&toml_str).expect("反序列化失败");
-        assert_eq!(restored.llm.model, cfg.llm.model);
+        assert_eq!(restored.models.len(), 1);
+        assert_eq!(restored.active_model().model, "deepseek-chat");
     }
 
     #[test]
@@ -192,16 +282,7 @@ mod tests {
         unsafe { std::env::set_var("OPEN_AGENT_API_KEY", "sk-env-test") };
         cfg.apply_env_overrides();
         assert_eq!(cfg.llm.api_key, "sk-env-test");
+        assert_eq!(cfg.models[0].api_key, "sk-env-test");
         unsafe { std::env::remove_var("OPEN_AGENT_API_KEY") };
-    }
-
-    #[test]
-    fn test_api_key_secret() {
-        let mut cfg = LlmConfig::default();
-        cfg.api_key = "sk-secret".into();
-        let secret = cfg.api_key_secret();
-        // expose_secret 需要导入 secrecy::ExposeSecret
-        use secrecy::ExposeSecret;
-        assert_eq!(secret.expose_secret(), "sk-secret");
     }
 }

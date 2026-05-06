@@ -79,12 +79,13 @@ pub async fn send_message(
 
     let (agent_config, context_config) = {
         let config = state.config.read();
-        let system_prompt = build_system_prompt(&config.agent.system_prompt, workspace.as_deref());
+        let agent_profile = config.active_agent();
+        let system_prompt = build_system_prompt(&agent_profile.system_prompt, workspace.as_deref());
 
         let ac = AgentConfig {
             system_prompt,
-            max_tool_rounds: config.agent.max_tool_rounds,
-            tool_timeout_ms: config.agent.tool_timeout_ms,
+            max_tool_rounds: agent_profile.max_tool_rounds,
+            tool_timeout_ms: agent_profile.tool_timeout_ms,
         };
         let cc = ContextConfig {
             window_size: config.context.window_size,

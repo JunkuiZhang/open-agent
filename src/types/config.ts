@@ -3,7 +3,7 @@
  * 字段名使用 snake_case 以匹配 Rust 后端的 serde 序列化。
  */
 
-/** LLM 配置 */
+/** LLM 配置（向后兼容） */
 export interface LlmConfig {
   api_key: string;
   model: string;
@@ -12,14 +12,35 @@ export interface LlmConfig {
   temperature: number;
 }
 
-/** 上下文配置 */
-export interface ContextConfig {
-  window_size: number;
-  compaction_strategy: "summary" | "drop_oldest";
-  keep_recent_messages: number;
+/** 模型配置 */
+export interface ModelProfile {
+  id: string;
+  name: string;
+  api_key: string;
+  base_url: string;
+  model: string;
+  max_tokens: number;
+  temperature: number;
 }
 
 /** Agent 配置 */
+export interface AgentProfile {
+  id: string;
+  name: string;
+  model_id: string;
+  system_prompt: string;
+  max_tool_rounds: number;
+  tool_timeout_ms: number;
+}
+
+/** 上下文配置 */
+export interface ContextConfig {
+  window_size: number;
+  compaction_strategy: "truncate_with_notice" | "drop_oldest";
+  keep_recent_messages: number;
+}
+
+/** Agent 运行配置（向后兼容） */
 export interface AgentConfig {
   system_prompt: string;
   max_tool_rounds: number;
@@ -41,4 +62,6 @@ export interface AppConfig {
   context: ContextConfig;
   agent: AgentConfig;
   features: FeatureFlags;
+  models: ModelProfile[];
+  agents: AgentProfile[];
 }

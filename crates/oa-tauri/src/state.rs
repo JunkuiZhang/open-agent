@@ -58,13 +58,10 @@ impl AppState {
         tool_registry.register(oa_core::tools::project_context::ProjectContextTool::new());
         let tool_registry = Arc::new(tool_registry);
 
-        // 构建 LLM 客户端（如果 API Key 已配置）
-        let llm_client = if config.llm.has_api_key() {
-            let client = LlmClient::new(
-                config.llm.api_key_secret(),
-                &config.llm.base_url,
-                &config.llm.model,
-            );
+        // 构建 LLM 客户端（使用活跃模型配置）
+        let model = config.active_model();
+        let llm_client = if model.has_api_key() {
+            let client = LlmClient::new(model.api_key_secret(), &model.base_url, &model.model);
             Some(Arc::new(client))
         } else {
             None
@@ -113,14 +110,11 @@ impl AppState {
     /// 重建 LLM 客户端（配置变更时调用）
     pub fn rebuild_llm_client(&self) {
         let config = self.config.read();
-        if config.llm.has_api_key() {
-            let client = LlmClient::new(
-                config.llm.api_key_secret(),
-                &config.llm.base_url,
-                &config.llm.model,
-            );
+        let model = config.active_model();
+        if model.has_api_key() {
+            let client = LlmClient::new(model.api_key_secret(), &model.base_url, &model.model);
             *self.llm_client.write() = Some(Arc::new(client));
-            info!("LLM 客户端已重建：{}", config.llm.model);
+            info!("LLM 客户端已重建：{}", model.model);
         }
     }
 }

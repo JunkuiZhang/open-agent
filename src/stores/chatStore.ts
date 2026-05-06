@@ -16,6 +16,8 @@ interface ChatState {
   streamBuffer: string;
   workspacePath: string | null;
   lastUsage: ContextStats | null;
+  activeModelName: string;
+  activeAgentName: string;
 
   setConversations: (conversations: ConversationSummary[]) => void;
   setActiveId: (id: string | null) => void;
@@ -27,6 +29,8 @@ interface ChatState {
   appendMessage: (message: Message) => void;
   updateMessage: (id: string, updates: Partial<Message>) => void;
   setLastUsage: (stats: ContextStats | null) => void;
+  setActiveModelName: (name: string) => void;
+  setActiveAgentName: (name: string) => void;
   setWorkspacePath: (path: string | null) => void;
 }
 
@@ -39,6 +43,8 @@ export const useChatStore = create<ChatState>((set) => ({
   streamBuffer: "",
   workspacePath: null,
   lastUsage: null,
+  activeModelName: "deepseek-chat",
+  activeAgentName: "编程助手",
 
   setConversations: (conversations) => set({ conversations }),
   setActiveId: (activeId) => set({ activeId }),
@@ -59,6 +65,9 @@ export const useChatStore = create<ChatState>((set) => ({
     })),
 
   setLastUsage: (usage) => set({ lastUsage: usage }),
+
+  setActiveModelName: (name) => set({ activeModelName: name }),
+  setActiveAgentName: (name) => set({ activeAgentName: name }),
 
   setWorkspacePath: (workspacePath) => set({ workspacePath }),
 }));

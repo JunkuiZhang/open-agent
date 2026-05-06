@@ -15,7 +15,7 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 export default function StatusBar() {
-  const { agentState, isGenerating, workspacePath, lastUsage, messages } =
+  const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, activeAgentName } =
     useChatStore();
   const [showStats, setShowStats] = useState(false);
 
@@ -71,7 +71,7 @@ export default function StatusBar() {
           onClick={() => setShowStats(!showStats)}
           className="cursor-pointer hover:text-[var(--color-accent)] transition-colors"
         >
-          deepseek-chat
+{activeModelName}
         </button>
       </div>
 
@@ -134,7 +134,7 @@ export default function StatusBar() {
             </div>
             <div className="flex justify-between">
               <span>模型</span>
-              <span>deepseek-chat</span>
+              <span>{activeModelName}</span>
             </div>
           </div>
         </div>
