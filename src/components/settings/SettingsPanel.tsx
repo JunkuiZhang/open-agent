@@ -198,18 +198,18 @@ function ModelsSection({
                 />
               </div>
               <div className="w-20">
-                <label className="text-xs text-[var(--color-text-secondary)]">Max Tokens</label>
+                <label className="text-xs text-[var(--color-text-secondary)]">Max Tokens (K)</label>
                 <input
-                  type="number" value={m.max_tokens}
-                  onChange={(e) => update(i, { max_tokens: parseInt(e.target.value) || 4096 })}
+                  type="number" value={Math.round(m.max_tokens / 1000)}
+                  onChange={(e) => update(i, { max_tokens: (parseInt(e.target.value) || 4) * 1000 })}
                   className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none focus:border-[var(--color-accent)]"
                 />
               </div>
               <div className="w-24">
-                <label className="text-xs text-[var(--color-text-secondary)]">上下文窗口</label>
+                <label className="text-xs text-[var(--color-text-secondary)]">上下文窗口 (K)</label>
                 <input
-                  type="number" value={m.context_window}
-                  onChange={(e) => update(i, { context_window: parseInt(e.target.value) || 64000 })}
+                  type="number" value={Math.round(m.context_window / 1000)}
+                  onChange={(e) => update(i, { context_window: (parseInt(e.target.value) || 64) * 1000 })}
                   className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none focus:border-[var(--color-accent)]"
                 />
               </div>
