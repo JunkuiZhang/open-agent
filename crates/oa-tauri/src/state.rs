@@ -216,6 +216,11 @@ impl EventEmitter for TauriEventEmitter {
                 "usage": summary.round_usage,
                 "contextTokens": summary.context_tokens,
                 "contextWindow": summary.context_window_size,
+                "breakdown": {
+                    "systemPrompt": summary.token_breakdown.system_prompt,
+                    "tools": summary.token_breakdown.tools,
+                    "messages": summary.token_breakdown.messages,
+                },
             }),
         );
     }

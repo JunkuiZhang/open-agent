@@ -106,6 +106,59 @@ export default function StatusBar() {
             {usagePct.toFixed(1)}%
           </div>
 
+          {/* Token 分解 */}
+          {lastUsage?.breakdown && (
+            <>
+              <div className="mb-2 border-t border-[var(--color-border)]" />
+              <div className="space-y-1">
+                <div className="flex justify-between">
+                  <span>System Prompt</span>
+                  <span className="font-mono">{lastUsage.breakdown.systemPrompt.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tools</span>
+                  <span className="font-mono">{lastUsage.breakdown.tools.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Messages</span>
+                  <span className="font-mono">{lastUsage.breakdown.messages.toLocaleString()}</span>
+                </div>
+              </div>
+              {/* 分解进度条 */}
+              <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-[var(--color-bg-secondary)]">
+                {lastUsage.breakdown.systemPrompt > 0 && (
+                  <div
+                    className="bg-blue-400"
+                    style={{ width: `${(lastUsage.breakdown.systemPrompt / contextTokens) * 100}%` }}
+                  />
+                )}
+                {lastUsage.breakdown.tools > 0 && (
+                  <div
+                    className="bg-yellow-400"
+                    style={{ width: `${(lastUsage.breakdown.tools / contextTokens) * 100}%` }}
+                  />
+                )}
+                {lastUsage.breakdown.messages > 0 && (
+                  <div
+                    className="bg-green-400"
+                    style={{ width: `${(lastUsage.breakdown.messages / contextTokens) * 100}%` }}
+                  />
+                )}
+              </div>
+              <div className="mt-1 flex gap-2 text-[10px] text-[var(--color-text-secondary)]">
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-2 w-2 rounded-full bg-blue-400" /> System
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-2 w-2 rounded-full bg-yellow-400" /> Tools
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-2 w-2 rounded-full bg-green-400" /> Messages
+                </span>
+              </div>
+            </>
+          )}
+
           {roundUsage && (
             <>
               <div className="mb-2 border-t border-[var(--color-border)]" />

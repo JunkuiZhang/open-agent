@@ -55,12 +55,25 @@ pub struct RunSummary {
     pub round_usage: TokenUsage,
     /// 整个对话历史的 token 估算（由 TokenCounter 计算）
     pub context_tokens: usize,
+    /// Token 用量分解
+    pub token_breakdown: TokenBreakdown,
     /// 上下文窗口大小（来自配置）
     pub context_window_size: usize,
     /// 执行耗时（毫秒）
     pub elapsed_ms: u64,
     /// 执行的工具调用次数
     pub tool_calls_count: u32,
+}
+
+/// 上下文 token 用量分解
+#[derive(Debug, Clone, Default)]
+pub struct TokenBreakdown {
+    /// 系统提示词占用的 token 数
+    pub system_prompt: usize,
+    /// 工具定义占用的 token 数
+    pub tools: usize,
+    /// 对话消息（user/assistant/tool）占用的 token 数
+    pub messages: usize,
 }
 
 /// Agent 引擎 — 管理单次用户请求的完整生命周期
@@ -151,9 +164,22 @@ impl AgentEngine {
         &self.history
     }
 
-    /// 计算上下文总 token 数（消息 + 工具定义）
-    fn context_tokens_total(&self) -> usize {
-        let msg_tokens = self.token_counter.count_messages(&self.history);
+    /// 计算上下文 token 分解
+    fn compute_breakdown(&self) -> TokenBreakdown {
+        let system_tokens: usize = self
+            .history
+            .iter()
+            .filter(|m| m.role == crate::llm::types::Role::System)
+            .map(|m| self.token_counter.count_message(m))
+            .sum();
+
+        let msg_tokens: usize = self
+            .history
+            .iter()
+            .filter(|m| m.role != crate::llm::types::Role::System)
+            .map(|m| self.token_counter.count_message(m))
+            .sum();
+
         let tool_defs = self.tool_registry.all_definitions();
         let tool_tokens: usize = tool_defs
             .iter()
@@ -162,7 +188,18 @@ impl AgentEngine {
                 self.token_counter.count(&json)
             })
             .sum();
-        msg_tokens + tool_tokens
+
+        TokenBreakdown {
+            system_prompt: system_tokens,
+            tools: tool_tokens,
+            messages: msg_tokens,
+        }
+    }
+
+    /// 计算上下文总 token 数（消息 + 工具定义）
+    fn context_tokens_total(&self) -> usize {
+        let b = self.compute_breakdown();
+        b.system_prompt + b.tools + b.messages
     }
 
     /// 运行一条用户消息的完整处理流程
@@ -508,6 +545,7 @@ impl AgentEngine {
                 final_message: full_text.clone(),
                 round_usage: total_usage.clone(),
                 context_tokens: self.context_tokens_total(),
+                token_breakdown: self.compute_breakdown(),
                 context_window_size: self.context_config.window_size,
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 tool_calls_count,
@@ -552,6 +590,7 @@ impl AgentEngine {
             final_message: last_text.clone(),
             round_usage: total_usage.clone(),
             context_tokens: self.context_tokens_total(),
+            token_breakdown: self.compute_breakdown(),
             context_window_size: self.context_config.window_size,
             elapsed_ms: start.elapsed().as_millis() as u64,
             tool_calls_count,

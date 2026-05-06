@@ -118,6 +118,7 @@ export function useChat() {
       usage: event.usage,
       contextTokens: event.contextTokens,
       contextWindow: event.contextWindow,
+      breakdown: event.breakdown,
     });
     setIsGenerating(false);
     setAgentState("done");

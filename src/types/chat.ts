@@ -68,4 +68,9 @@ export interface ContextStats {
   usage: TokenUsage;
   contextTokens: number;
   contextWindow: number;
+  breakdown: {
+    systemPrompt: number;
+    tools: number;
+    messages: number;
+  };
 }
