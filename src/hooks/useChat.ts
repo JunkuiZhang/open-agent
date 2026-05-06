@@ -76,6 +76,7 @@ export function useChat() {
       role: "tool",
       content: toolDetail(event.name, event.arguments),
       toolCallId: event.id,
+      toolStatus: "running",
       timestamp: Date.now(),
     });
   });
@@ -84,15 +85,12 @@ export function useChat() {
   useTauriEvent<AgentToolResultEvent>("agent:tool_result", (event) => {
     const msgs = useChatStore.getState().messages;
     const match = [...msgs].reverse().find(
-      (m) => m.role === "tool" && m.toolCallId && m.content.startsWith(toolLabel(event.name)),
+      (m) => m.role === "tool" && m.toolCallId,
     );
     if (match) {
-      const base = match.content;
       updateMessage(match.id, {
-        content: event.isError
-          ? `${base} — 失败 (${event.durationMs}ms)`
-          : `${base} — 完成 (${event.durationMs}ms)`,
-        isError: event.isError,
+        content: `${match.content} — ${event.isError ? "失败" : "完成"} (${event.durationMs}ms)`,
+        toolStatus: event.isError ? "error" : "success",
       });
     }
     setAgentState("responding");

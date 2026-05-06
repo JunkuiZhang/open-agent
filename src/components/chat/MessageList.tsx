@@ -123,8 +123,8 @@ export default function MessageList({
               {msg.role === "tool" ? (
                 <div className="flex items-center gap-2 text-xs">
                   <span className={`inline-block h-2 w-2 rounded-full ${
-                    msg.content.includes("— 完成") ? "bg-green-400"
-                    : msg.content.includes("— 失败") ? "bg-red-400"
+                    msg.toolStatus === "success" ? "bg-green-400"
+                    : msg.toolStatus === "error" ? "bg-red-400"
                     : "animate-pulse bg-yellow-400"
                   }`} />
                   <span>{msg.content}</span>

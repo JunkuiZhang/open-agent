@@ -34,6 +34,8 @@ export interface Message {
   timestamp: number;
   /** thinking 消息的思考耗时（毫秒），仅在 role=thinking 且思考完成时设置 */
   thinkingDurationMs?: number;
+  /** 工具执行状态（仅在 role=tool 时有效） */
+  toolStatus?: "running" | "success" | "error";
 }
 
 /** 对话摘要 */
