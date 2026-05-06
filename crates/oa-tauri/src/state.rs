@@ -91,6 +91,25 @@ impl AppState {
         })
     }
 
+    /// 获取适合当前工作空间状态的工具注册表
+    ///
+    /// 有 workspace：全部 8 个工具（含 get_project_context）
+    /// 无 workspace：7 个基础工具（不含 get_project_context）
+    pub fn tool_registry_for_workspace(&self, has_workspace: bool) -> Arc<ToolRegistry> {
+        if has_workspace {
+            return self.tool_registry.clone();
+        }
+        let mut reg = ToolRegistry::new();
+        reg.register(oa_core::tools::read_file::ReadFileTool::new());
+        reg.register(oa_core::tools::write_file::WriteFileTool::new());
+        reg.register(oa_core::tools::edit_file::EditFileTool::new());
+        reg.register(oa_core::tools::list_dir::ListDirTool::new());
+        reg.register(oa_core::tools::bash::BashTool::new());
+        reg.register(oa_core::tools::grep::GrepTool::new());
+        reg.register(oa_core::tools::glob::GlobTool::new());
+        Arc::new(reg)
+    }
+
     /// 重建 LLM 客户端（配置变更时调用）
     pub fn rebuild_llm_client(&self) {
         let config = self.config.read();
