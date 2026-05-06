@@ -80,6 +80,10 @@ export default function StatusBar() {
         <div className="absolute bottom-7 right-2 z-50 w-64 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4 shadow-xl text-xs">
           <h3 className="mb-3 font-medium text-[var(--color-text)]">上下文窗口</h3>
 
+          {!lastUsage ? (
+            <p className="text-[var(--color-text-secondary)]">发送消息后显示统计</p>
+          ) : (
+          <>
           {/* 用量条 */}
           <div className="mb-1 flex justify-between font-mono">
             <span>
@@ -190,6 +194,8 @@ export default function StatusBar() {
               <span>{activeModelName}</span>
             </div>
           </div>
+          </>
+          )}
         </div>
       )}
     </div>
