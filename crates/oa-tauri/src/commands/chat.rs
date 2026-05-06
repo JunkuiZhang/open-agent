@@ -37,7 +37,7 @@ pub async fn send_message(
         let title = if message.len() <= 30 {
             message.clone()
         } else {
-            format!("{}...", &message[..30])
+            format!("{}...", &message[..30.min(message.len())])
         };
         state
             .conversation_store
@@ -245,7 +245,6 @@ pub async fn delete_conversation(
 /// 创建新对话
 #[tauri::command]
 pub async fn new_conversation(state: State<'_, AppState>) -> Result<String, String> {
-    // 新对话不使用旧的工作空间
     *state.workspace_path.write() = None;
     state
         .emitter
@@ -253,6 +252,21 @@ pub async fn new_conversation(state: State<'_, AppState>) -> Result<String, Stri
     let mut store = state.conversation_store.write();
     let conv = store.create("新对话").map_err(|e| e.to_string())?;
     Ok(conv.id.to_string())
+}
+
+/// 重命名对话
+#[tauri::command]
+pub async fn rename_conversation(
+    state: State<'_, AppState>,
+    conversation_id: String,
+    title: String,
+) -> Result<(), String> {
+    let conv_id = Uuid::try_parse(&conversation_id).map_err(|e| e.to_string())?;
+    let mut store = state.conversation_store.write();
+    let conv = store.get_mut(conv_id).ok_or("对话不存在")?;
+    conv.title = title;
+    conv.updated_at = chrono::Utc::now();
+    Ok(())
 }
 
 /// 取消当前正在运行的生成

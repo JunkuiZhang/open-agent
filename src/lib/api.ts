@@ -51,6 +51,14 @@ export async function newConversation(): Promise<{ conversationId: string }> {
   return invoke("new_conversation");
 }
 
+/** 重命名对话 */
+export async function renameConversation(
+  conversationId: string,
+  title: string,
+): Promise<void> {
+  return invoke("rename_conversation", { conversationId, title });
+}
+
 // ── 配置命令 ────────────────────────────────────────────────
 
 /** 获取配置 */

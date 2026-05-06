@@ -1,5 +1,6 @@
 /**
  * 左侧边栏 — 对话列表、新建按钮、设置入口。
+ * 双击可重命名，消息数在每次生成完成后自动刷新。
  */
 import { useEffect, useState } from "react";
 import { useChatStore } from "../../stores/chatStore";
@@ -7,8 +8,11 @@ import {
   listConversations,
   newConversation,
   deleteConversation,
+  renameConversation,
 } from "../../lib/api";
+import { useTauriEvent } from "../../hooks/useTauriEvent";
 import type { ConversationSummary } from "../../types/chat";
+import type { AgentDoneEvent } from "../../types/events";
 import SettingsPanel from "../settings/SettingsPanel";
 
 export default function Sidebar() {
@@ -16,6 +20,8 @@ export default function Sidebar() {
     useChatStore();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [showSettings, setShowSettings] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
 
   const loadList = () => {
     listConversations().then(setConversations).catch(console.error);
@@ -24,6 +30,11 @@ export default function Sidebar() {
   useEffect(() => {
     loadList();
   }, []);
+
+  // 每次生成完成后刷新消息数
+  useTauriEvent<AgentDoneEvent>("agent:done", () => {
+    loadList();
+  });
 
   const handleNew = async () => {
     try {
@@ -60,10 +71,31 @@ export default function Sidebar() {
     }
   };
 
+  const startRename = (id: string, current: string) => {
+    setEditingId(id);
+    setEditTitle(current);
+  };
+
+  const submitRename = async (id: string) => {
+    if (editTitle.trim()) {
+      try {
+        await renameConversation(id, editTitle.trim());
+      } catch (e) {
+        console.error("重命名失败：", e);
+      }
+    }
+    setEditingId(null);
+    loadList();
+  };
+
+  const handleContextMenu = (e: React.MouseEvent, id: string, title: string) => {
+    e.preventDefault();
+    startRename(id, title);
+  };
+
   return (
     <>
       <aside className="flex w-64 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
-        {/* 新建按钮 */}
         <div className="p-3">
           <button
             onClick={handleNew}
@@ -73,12 +105,13 @@ export default function Sidebar() {
           </button>
         </div>
 
-        {/* 对话列表 */}
         <div className="flex-1 overflow-y-auto px-2">
           {conversations.map((conv) => (
             <div
               key={conv.id}
               onClick={() => handleSelect(conv.id)}
+              onDoubleClick={() => startRename(conv.id, conv.title)}
+              onContextMenu={(e) => handleContextMenu(e, conv.id, conv.title)}
               className={`group mb-1 cursor-pointer rounded-lg px-3 py-2 text-sm transition-colors ${
                 activeId === conv.id
                   ? "bg-[var(--color-accent)] text-white"
@@ -86,7 +119,22 @@ export default function Sidebar() {
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="truncate">{conv.title}</span>
+                {editingId === conv.id ? (
+                  <input
+                    autoFocus
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    onBlur={() => submitRename(conv.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") submitRename(conv.id);
+                      if (e.key === "Escape") setEditingId(null);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full rounded bg-[var(--color-bg)] px-1 py-0.5 text-xs outline-none"
+                  />
+                ) : (
+                  <span className="truncate">{conv.title}</span>
+                )}
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -104,7 +152,6 @@ export default function Sidebar() {
           ))}
         </div>
 
-        {/* 底部操作 */}
         <div className="border-t border-[var(--color-border)] p-3">
           <button
             onClick={() => setShowSettings(true)}
