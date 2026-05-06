@@ -19,8 +19,8 @@ export interface SlashCommand {
   execute: () => Promise<string | null>;
 }
 
-/** 命令执行结果：成功返回提示文本，失败返回 null */
-type CommandHandler = () => Promise<string | null>;
+/** 命令执行结果：成功返回提示文本，失败返回 null。convId 是当前活跃对话 ID */
+type CommandHandler = (convId?: string) => Promise<string | null>;
 
 /** 命令注册表 */
 const commands = new Map<string, CommandHandler>();
@@ -43,18 +43,18 @@ export function getCommand(name: string): CommandHandler | undefined {
 // ── 注册内置命令 ──
 
 /** /open-project：选择项目文件夹打开 */
-registerCommand("open-project", async (): Promise<string | null> => {
+registerCommand("open-project", async (convId?: string): Promise<string | null> => {
   const folder = await openFolderDialog();
   if (folder) {
-    await setWorkspace(folder);
+    await setWorkspace(folder, convId);
     return `已打开项目：${folder}`;
   }
   return null;
 });
 
 /** /workspace：显示当前工作空间 */
-registerCommand("workspace", async (): Promise<string | null> => {
-  const path = await getWorkspace();
+registerCommand("workspace", async (convId?: string): Promise<string | null> => {
+  const path = await getWorkspace(convId);
   if (path) {
     return `当前工作空间：${path}`;
   }

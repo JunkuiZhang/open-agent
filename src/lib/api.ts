@@ -112,13 +112,18 @@ export async function executeTool(
 // ── 工作空间命令 ────────────────────────────────────────────
 
 /** 设置工作空间路径 */
-export async function setWorkspace(path: string): Promise<void> {
-  return invoke("set_workspace", { path });
+export async function setWorkspace(
+  path: string,
+  conversationId?: string,
+): Promise<void> {
+  return invoke("set_workspace", { path, conversationId });
 }
 
-/** 获取当前工作空间路径 */
-export async function getWorkspace(): Promise<string | null> {
-  return invoke("get_workspace");
+/** 获取指定对话的工作空间路径 */
+export async function getWorkspace(
+  conversationId?: string,
+): Promise<string | null> {
+  return invoke("get_workspace", { conversationId });
 }
 
 /** 打开文件夹选择对话框 */

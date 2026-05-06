@@ -19,6 +19,7 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const appendMessage = useChatStore((s) => s.appendMessage);
+  const activeId = useChatStore((s) => s.activeId);
 
   // 检测 / 前缀，显示命令列表
   const [slashMatch, setSlashMatch] = useState<string>("");
@@ -47,7 +48,7 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
       if (!handler) return;
 
       try {
-        const result = await handler();
+        const result = await handler(activeId ?? undefined);
         if (result) {
           // 将命令结果显示为系统消息
           appendMessage({

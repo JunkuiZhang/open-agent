@@ -10,6 +10,7 @@ import {
   deleteConversation,
   renameConversation,
   getConversationHistory,
+  getWorkspace,
 } from "../../lib/api";
 import { useTauriEvent } from "../../hooks/useTauriEvent";
 import type { ConversationSummary } from "../../types/chat";
@@ -60,6 +61,9 @@ export default function Sidebar() {
     try {
       const history = await getConversationHistory(id);
       setMessages(history);
+      // 加载对话绑定的工作空间
+      const ws = await getWorkspace(id);
+      setWorkspacePath(ws);
     } catch (e) {
       console.error("加载对话历史失败：", e);
     }

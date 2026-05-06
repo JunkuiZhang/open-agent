@@ -1,4 +1,4 @@
-//! 工作空间命令处理器 + 持久化。
+//! 工作空间命令处理器 + 持久化（与对话绑定）。
 
 use std::fs;
 use std::path::PathBuf;
@@ -14,7 +14,6 @@ fn workspace_file() -> PathBuf {
     dir.join("workspace.txt")
 }
 
-/// 加载上次保存的工作空间路径
 pub fn load_persisted_workspace() -> Option<PathBuf> {
     let path = workspace_file();
     if !path.exists() {
@@ -24,7 +23,6 @@ pub fn load_persisted_workspace() -> Option<PathBuf> {
         Ok(s) if !s.trim().is_empty() => {
             let p = PathBuf::from(s.trim());
             if p.exists() && p.is_dir() {
-                info!("从磁盘恢复工作空间：{}", p.display());
                 return Some(p);
             }
             warn!("持久化的工作空间路径不存在：{}", p.display());
@@ -40,9 +38,13 @@ fn save_workspace_file(p: &PathBuf) {
     }
 }
 
-/// 设置工作空间路径
+/// 设置工作空间（绑定到当前对话的元数据）
 #[tauri::command]
-pub fn set_workspace(state: State<'_, AppState>, path: String) -> Result<(), String> {
+pub fn set_workspace(
+    state: State<'_, AppState>,
+    path: String,
+    conversation_id: Option<String>,
+) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if !p.exists() {
         return Err(format!("目录不存在：{path}"));
@@ -52,33 +54,57 @@ pub fn set_workspace(state: State<'_, AppState>, path: String) -> Result<(), Str
     }
 
     save_workspace_file(&p);
+
+    // 存储到对话元数据
+    if let Some(ref id_str) = &conversation_id {
+        if let Ok(conv_id) = uuid::Uuid::try_parse(id_str) {
+            let mut store = state.conversation_store.write();
+            if let Some(conv) = store.get_mut(conv_id) {
+                conv.metadata.working_directory = Some(path.clone());
+                conv.updated_at = chrono::Utc::now();
+            }
+        }
+    }
+
     *state.workspace_path.write() = Some(p);
     info!("工作空间已设置为：{path}");
 
-    state
-        .emitter
-        .emit_event("workspace:changed", serde_json::json!({ "path": path }));
+    state.emitter.emit_event(
+        "workspace:changed",
+        serde_json::json!({ "path": path, "conversationId": conversation_id }),
+    );
 
     Ok(())
 }
 
-/// 获取当前工作空间路径
+/// 获取指定对话的工作空间（优先从元数据读取）
 #[tauri::command]
-pub fn get_workspace(state: State<'_, AppState>) -> Result<Option<String>, String> {
+pub fn get_workspace(
+    state: State<'_, AppState>,
+    conversation_id: Option<String>,
+) -> Result<Option<String>, String> {
+    if let Some(ref id_str) = &conversation_id {
+        if let Ok(conv_id) = uuid::Uuid::try_parse(id_str) {
+            let store = state.conversation_store.read();
+            if let Some(conv) = store.get(conv_id) {
+                if let Some(ref wd) = conv.metadata.working_directory {
+                    return Ok(Some(wd.clone()));
+                }
+            }
+        }
+    }
     let path = state.workspace_path.read();
     Ok(path.as_ref().map(|p| p.display().to_string()))
 }
 
-/// 打开文件夹选择对话框，返回用户选择的路径
+/// 打开文件夹选择对话框
 #[tauri::command]
 pub async fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-
     let result = app
         .dialog()
         .file()
         .add_filter("所有文件", &["*"])
         .blocking_pick_folder();
-
     Ok(result.map(|p| p.to_string()))
 }
