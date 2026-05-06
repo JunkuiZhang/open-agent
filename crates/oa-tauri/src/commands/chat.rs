@@ -44,6 +44,19 @@ pub async fn send_message(
             .write()
             .create(&title)
             .map_err(|e| e.to_string())?;
+    } else {
+        // 首次消息自动生成标题（替换默认的"新对话"）
+        let mut store = state.conversation_store.write();
+        if let Some(conv) = store.get_mut(conv_id) {
+            if conv.title == "新对话" {
+                conv.title = if message.len() <= 30 {
+                    message.clone()
+                } else {
+                    format!("{}...", &message[..30.min(message.len())])
+                };
+                conv.updated_at = chrono::Utc::now();
+            }
+        }
     }
 
     // 追加用户消息

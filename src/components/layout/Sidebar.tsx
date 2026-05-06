@@ -130,7 +130,7 @@ export default function Sidebar() {
                       if (e.key === "Escape") setEditingId(null);
                     }}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full rounded bg-[var(--color-bg)] px-1 py-0.5 text-xs outline-none"
+                    className="w-full rounded bg-[var(--color-bg)] px-1 py-0.5 text-xs text-[var(--color-text)] outline-none ring-1 ring-[var(--color-accent)]"
                   />
                 ) : (
                   <span className="truncate">{conv.title}</span>
