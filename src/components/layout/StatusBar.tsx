@@ -14,16 +14,16 @@ const STATE_LABELS: Record<string, string> = {
   error: "错误",
 };
 
-const WINDOW_SIZE = 64000;
-
 export default function StatusBar() {
   const { agentState, isGenerating, workspacePath, lastUsage, messages } =
     useChatStore();
   const [showStats, setShowStats] = useState(false);
 
-  // 估算上下文窗口用量（当前消息数 + 最后一次响应）
-  const estimatedTokens = lastUsage?.totalTokens ?? 0;
-  const usagePct = estimatedTokens > 0 ? (estimatedTokens / WINDOW_SIZE) * 100 : 0;
+  // 使用后端 TokenCounter 计算的真实上下文用量和窗口大小
+  const contextTokens = lastUsage?.contextTokens ?? 0;
+  const contextWindow = lastUsage?.contextWindow ?? 64000;
+  const roundUsage = lastUsage?.usage;
+  const usagePct = contextTokens > 0 ? (contextTokens / contextWindow) * 100 : 0;
 
   return (
     <div className="relative flex h-7 items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-4 text-xs text-[var(--color-text-secondary)]">
@@ -59,9 +59,9 @@ export default function StatusBar() {
           </div>
           {lastUsage && (
             <span className="font-mono">
-              {lastUsage.totalTokens >= 1000
-                ? `${(lastUsage.totalTokens / 1000).toFixed(1)}k`
-                : lastUsage.totalTokens}
+              {contextTokens >= 1000
+                ? `${(contextTokens / 1000).toFixed(1)}k`
+                : contextTokens}
             </span>
           )}
         </div>
@@ -83,11 +83,15 @@ export default function StatusBar() {
           {/* 用量条 */}
           <div className="mb-1 flex justify-between font-mono">
             <span>
-              {estimatedTokens >= 1000
-                ? `${(estimatedTokens / 1000).toFixed(1)}k`
-                : estimatedTokens}
+              {contextTokens >= 1000
+                ? `${(contextTokens / 1000).toFixed(1)}k`
+                : contextTokens}
             </span>
-            <span>{WINDOW_SIZE >= 1000 ? `${(WINDOW_SIZE / 1000).toFixed(0)}k` : WINDOW_SIZE}</span>
+            <span>
+              {contextWindow >= 1000
+                ? `${(contextWindow / 1000).toFixed(0)}k`
+                : contextWindow}
+            </span>
           </div>
           <div className="mb-3 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-secondary)]">
             <div
@@ -102,21 +106,21 @@ export default function StatusBar() {
             {usagePct.toFixed(1)}%
           </div>
 
-          {lastUsage && (
+          {roundUsage && (
             <>
               <div className="mb-2 border-t border-[var(--color-border)]" />
               <div className="space-y-1">
                 <div className="flex justify-between">
-                  <span>输入 tokens</span>
-                  <span className="font-mono">{lastUsage.promptTokens.toLocaleString()}</span>
+                  <span>本轮输入</span>
+                  <span className="font-mono">{roundUsage.promptTokens.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>输出 tokens</span>
-                  <span className="font-mono">{lastUsage.completionTokens.toLocaleString()}</span>
+                  <span>本轮输出</span>
+                  <span className="font-mono">{roundUsage.completionTokens.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between font-medium">
-                  <span>总计</span>
-                  <span className="font-mono">{lastUsage.totalTokens.toLocaleString()}</span>
+                  <span>本轮总计</span>
+                  <span className="font-mono">{roundUsage.totalTokens.toLocaleString()}</span>
                 </div>
               </div>
             </>

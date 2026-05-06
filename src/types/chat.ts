@@ -62,3 +62,10 @@ export interface TokenUsage {
   completionTokens: number;
   totalTokens: number;
 }
+
+/** 上下文统计（后端计算后推送到前端） */
+export interface ContextStats {
+  usage: TokenUsage;
+  contextTokens: number;
+  contextWindow: number;
+}

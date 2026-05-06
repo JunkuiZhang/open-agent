@@ -214,11 +214,18 @@ impl EventEmitter for TauriEventEmitter {
         );
     }
 
-    fn emit_done(&self, usage: &oa_core::llm::types::TokenUsage) {
+    fn emit_done(
+        &self,
+        round_usage: &oa_core::llm::types::TokenUsage,
+        context_tokens: usize,
+        context_window: usize,
+    ) {
         self.emit(
             "agent:done",
             serde_json::json!({
-                "usage": usage,
+                "usage": round_usage,
+                "contextTokens": context_tokens,
+                "contextWindow": context_window,
             }),
         );
     }

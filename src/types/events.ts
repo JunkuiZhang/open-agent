@@ -44,6 +44,8 @@ export interface AgentMessageEvent {
 export interface AgentDoneEvent {
   conversationId: string;
   usage: TokenUsage;
+  contextTokens: number;
+  contextWindow: number;
 }
 
 /** 错误事件 */

@@ -5,7 +5,7 @@
  */
 
 import { create } from "zustand";
-import type { ConversationSummary, Message, AgentState, TokenUsage } from "../types/chat";
+import type { ConversationSummary, Message, AgentState, ContextStats } from "../types/chat";
 
 interface ChatState {
   conversations: ConversationSummary[];
@@ -15,7 +15,7 @@ interface ChatState {
   agentState: AgentState;
   streamBuffer: string;
   workspacePath: string | null;
-  lastUsage: TokenUsage | null;
+  lastUsage: ContextStats | null;
 
   setConversations: (conversations: ConversationSummary[]) => void;
   setActiveId: (id: string | null) => void;
@@ -26,7 +26,7 @@ interface ChatState {
   appendToken: (delta: string) => void;
   appendMessage: (message: Message) => void;
   updateMessage: (id: string, updates: Partial<Message>) => void;
-  setLastUsage: (usage: TokenUsage | null) => void;
+  setLastUsage: (stats: ContextStats | null) => void;
   setWorkspacePath: (path: string | null) => void;
 }
 

@@ -114,7 +114,11 @@ export function useChat() {
   useTauriEvent<AgentDoneEvent>("agent:done", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
-    if (event.usage) setLastUsage(event.usage);
+    setLastUsage({
+      usage: event.usage,
+      contextTokens: event.contextTokens,
+      contextWindow: event.contextWindow,
+    });
     setIsGenerating(false);
     setAgentState("done");
   });

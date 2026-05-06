@@ -36,7 +36,7 @@ pub trait EventEmitter: Send + Sync {
     /// 助手最终文本回复
     fn emit_message(&self, content: &str, usage: Option<&TokenUsage>);
     /// 本轮生成完成
-    fn emit_done(&self, usage: &TokenUsage);
+    fn emit_done(&self, round_usage: &TokenUsage, context_tokens: usize, context_window: usize);
     /// 发生错误
     fn emit_error(&self, message: &str, code: &str, recoverable: bool);
 }
@@ -51,8 +51,12 @@ pub struct RunSummary {
     pub conversation_id: Uuid,
     /// 最终回复文本
     pub final_message: String,
-    /// 总 token 用量
-    pub total_usage: TokenUsage,
+    /// 本轮 LLM API 返回的 token 用量
+    pub round_usage: TokenUsage,
+    /// 整个对话历史的 token 估算（由 TokenCounter 计算）
+    pub context_tokens: usize,
+    /// 上下文窗口大小（来自配置）
+    pub context_window_size: usize,
     /// 执行耗时（毫秒）
     pub elapsed_ms: u64,
     /// 执行的工具调用次数
@@ -485,8 +489,13 @@ impl AgentEngine {
                 }
             });
 
+            let context_tokens = self.token_counter.count_messages(&self.history);
             emitter.emit_message(&full_text, final_usage.as_ref());
-            emitter.emit_done(&total_usage);
+            emitter.emit_done(
+                &total_usage,
+                context_tokens,
+                self.context_config.window_size,
+            );
 
             self.state = AgentState::Done {
                 elapsed_ms: start.elapsed().as_millis() as u64,
@@ -495,14 +504,19 @@ impl AgentEngine {
             let summary = RunSummary {
                 conversation_id: self.conversation_id,
                 final_message: full_text.clone(),
-                total_usage: total_usage.clone(),
+                round_usage: total_usage.clone(),
+                context_tokens,
+                context_window_size: self.context_config.window_size,
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 tool_calls_count,
             };
 
             info!(
-                "Agent 运行完成：{} 个工具调用，{} tokens，{}ms",
-                summary.tool_calls_count, summary.total_usage.total_tokens, summary.elapsed_ms
+                "Agent 运行完成：{} 个工具调用，api {} tokens，context {} tokens，{}ms",
+                summary.tool_calls_count,
+                summary.round_usage.total_tokens,
+                summary.context_tokens,
+                summary.elapsed_ms
             );
 
             return Ok(summary);
@@ -524,8 +538,13 @@ impl AgentEngine {
                 ChatMessage::assistant_with_reasoning(&last_text, &reasoning_content)
             }
         });
+        let context_tokens = self.token_counter.count_messages(&self.history);
         emitter.emit_message(&last_text, Some(&total_usage));
-        emitter.emit_done(&total_usage);
+        emitter.emit_done(
+            &total_usage,
+            context_tokens,
+            self.context_config.window_size,
+        );
 
         self.state = AgentState::Done {
             elapsed_ms: start.elapsed().as_millis() as u64,
@@ -534,7 +553,9 @@ impl AgentEngine {
         Ok(RunSummary {
             conversation_id: self.conversation_id,
             final_message: last_text,
-            total_usage,
+            round_usage: total_usage.clone(),
+            context_tokens,
+            context_window_size: self.context_config.window_size,
             elapsed_ms: start.elapsed().as_millis() as u64,
             tool_calls_count,
         })
@@ -687,6 +708,7 @@ impl EventEmitter for NoOpEmitter {
     fn emit_tool_call(&self, _id: &str, _name: &str, _arguments: &Value) {}
     fn emit_tool_result(&self, _name: &str, _content: &str, _is_error: bool, _duration_ms: u64) {}
     fn emit_message(&self, _content: &str, _usage: Option<&TokenUsage>) {}
-    fn emit_done(&self, _usage: &TokenUsage) {}
+    fn emit_done(&self, _round_usage: &TokenUsage, _context_tokens: usize, _context_window: usize) {
+    }
     fn emit_error(&self, _message: &str, _code: &str, _recoverable: bool) {}
 }

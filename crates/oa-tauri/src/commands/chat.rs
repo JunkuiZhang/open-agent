@@ -120,7 +120,7 @@ pub async fn send_message(
             Ok(summary) => {
                 info!(
                     "Agent 运行完成：{} 个工具调用，{} tokens，{}ms",
-                    summary.tool_calls_count, summary.total_usage.total_tokens, summary.elapsed_ms
+                    summary.tool_calls_count, summary.round_usage.total_tokens, summary.elapsed_ms
                 );
 
                 if let Err(e) = conversation_store
