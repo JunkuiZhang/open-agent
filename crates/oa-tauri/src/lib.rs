@@ -43,6 +43,8 @@ pub fn run() {
             commands::chat::delete_conversation,
             commands::chat::new_conversation,
             commands::chat::rename_conversation,
+            commands::chat::approve_tool,
+            commands::chat::deny_tool,
             commands::config::get_config,
             commands::config::update_config,
             commands::project::get_project_context,

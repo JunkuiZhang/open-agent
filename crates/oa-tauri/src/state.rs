@@ -34,6 +34,8 @@ pub struct AppState {
     pub workspace_path: Arc<RwLock<Option<PathBuf>>>,
     /// 当前活跃的 Agent 任务句柄（用于等待旧任务退出）
     pub active_task: Arc<RwLock<Option<tokio::task::JoinHandle<()>>>>,
+    /// 待处理的工具审批通道（engine 等待，前端通过 Tauri 命令响应）
+    pub pending_approval: Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<bool>>>>,
 }
 
 impl AppState {
@@ -88,6 +90,7 @@ impl AppState {
             emitter: Arc::new(TauriEventEmitter::new()),
             workspace_path: Arc::new(RwLock::new(None)),
             active_task: Arc::new(RwLock::new(None)),
+            pending_approval: Arc::new(std::sync::Mutex::new(None)),
         })
     }
 
@@ -254,6 +257,16 @@ impl EventEmitter for TauriEventEmitter {
             "agent:compacted",
             serde_json::json!({
                 "newTokens": new_tokens,
+            }),
+        );
+    }
+
+    fn emit_approval_needed(&self, tool_name: &str, args: &serde_json::Value) {
+        self.emit(
+            "agent:approval_needed",
+            serde_json::json!({
+                "tool": tool_name,
+                "args": args,
             }),
         );
     }

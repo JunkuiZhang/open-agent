@@ -75,6 +75,7 @@ impl TryFrom<AppConfigRaw> for AppConfig {
                 system_prompt: prompt,
                 max_tool_rounds: raw.agent.max_tool_rounds,
                 tool_timeout_ms: raw.agent.tool_timeout_ms,
+                permission_mode: "auto".into(),
             }]
         } else {
             raw.agents
@@ -127,6 +128,8 @@ pub struct AgentProfile {
     pub max_tool_rounds: u32,
     /// 工具默认执行超时（毫秒）
     pub tool_timeout_ms: u64,
+    /// 权限模式：auto（自动批准）/ edit（写入和命令需确认）
+    pub permission_mode: String,
 }
 
 /// LLM 配置（向后兼容旧配置格式）
@@ -160,6 +163,7 @@ pub struct AgentConfig {
     pub system_prompt: String,
     pub max_tool_rounds: u32,
     pub tool_timeout_ms: u64,
+    pub permission_mode: String,
 }
 
 /// 功能开关
@@ -215,6 +219,7 @@ impl Default for AgentConfig {
             system_prompt: String::new(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
+            permission_mode: "auto".into(),
         }
     }
 }
@@ -255,6 +260,7 @@ impl AgentProfile {
             system_prompt: include_str!("../prompts/system.md").to_string(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
+            permission_mode: "auto".into(),
         }
     }
 }

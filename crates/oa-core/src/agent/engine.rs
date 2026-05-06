@@ -8,6 +8,7 @@ use std::time::Instant;
 use uuid::Uuid;
 
 use serde_json::Value;
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
@@ -43,6 +44,8 @@ pub trait EventEmitter: Send + Sync {
     fn emit_compacting(&self, current_tokens: usize, threshold: usize);
     /// 上下文压缩完成
     fn emit_compacted(&self, new_tokens: usize);
+    /// 工具需要用户审批
+    fn emit_approval_needed(&self, tool_name: &str, args: &Value);
 }
 
 /// Agent 运行配置
@@ -102,6 +105,8 @@ pub struct AgentEngine {
     token_counter: TokenCounter,
     /// 工作空间根目录（供工具执行）
     workspace_root: PathBuf,
+    /// 待处理的工具审批通道（共享给 Tauri 命令层）
+    pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
 }
 
 impl AgentEngine {
@@ -113,6 +118,7 @@ impl AgentEngine {
         context_config: ContextConfig,
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
+        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
@@ -125,6 +131,7 @@ impl AgentEngine {
             cancellation_token,
             token_counter: TokenCounter::default(),
             workspace_root,
+            pending_approval,
         }
     }
 
@@ -138,6 +145,7 @@ impl AgentEngine {
         history: Vec<ChatMessage>,
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
+        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
     ) -> Self {
         Self {
             conversation_id,
@@ -150,6 +158,37 @@ impl AgentEngine {
             cancellation_token,
             token_counter: TokenCounter::default(),
             workspace_root,
+            pending_approval,
+        }
+    }
+
+    /// 判断工具是否需要用户审批
+    fn needs_approval(&self, tool_name: &str) -> bool {
+        if self.agent_config.permission_mode == "auto" {
+            return false;
+        }
+        // edit 模式：只读工具自动通过，写入/执行需审批
+        !matches!(
+            tool_name,
+            "read_file" | "list_dir" | "grep" | "glob" | "get_project_context"
+        )
+    }
+
+    /// 请求用户审批工具调用，返回 true 表示批准
+    async fn request_approval(
+        &self,
+        tool_name: &str,
+        _args: &Value,
+        emitter: &dyn EventEmitter,
+    ) -> bool {
+        let (tx, rx) = oneshot::channel();
+        *self.pending_approval.lock().unwrap() = Some(tx);
+
+        emitter.emit_approval_needed(tool_name, _args);
+
+        match rx.await {
+            Ok(approved) => approved,
+            Err(_) => false,
         }
     }
 
@@ -463,7 +502,29 @@ impl AgentEngine {
                 let timeout = self.agent_config.tool_timeout_ms;
                 let registry = self.tool_registry.clone();
 
-                let futures: Vec<_> = tool_calls
+                // 预检查和审批（对需要用户确认的工具）
+                let mut approved_calls: Vec<crate::llm::types::ToolCall> = Vec::new();
+                for call in &tool_calls {
+                    if self.needs_approval(&call.function.name) {
+                        let args: Value =
+                            serde_json::from_str(&call.function.arguments).unwrap_or_default();
+                        if !self
+                            .request_approval(&call.function.name, &args, emitter)
+                            .await
+                        {
+                            info!("用户拒绝了工具调用：{}", call.function.name);
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "用户拒绝了此工具调用".into(),
+                                true,
+                            ));
+                            continue;
+                        }
+                    }
+                    approved_calls.push(call.clone());
+                }
+
+                let futures: Vec<_> = approved_calls
                     .iter()
                     .map(|call| {
                         let call = call.clone();
@@ -814,4 +875,5 @@ impl EventEmitter for NoOpEmitter {
     fn emit_error(&self, _message: &str, _code: &str, _recoverable: bool) {}
     fn emit_compacting(&self, _current_tokens: usize, _threshold: usize) {}
     fn emit_compacted(&self, _new_tokens: usize) {}
+    fn emit_approval_needed(&self, _tool_name: &str, _args: &Value) {}
 }

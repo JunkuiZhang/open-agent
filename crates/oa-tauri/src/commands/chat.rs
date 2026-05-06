@@ -100,6 +100,7 @@ pub async fn send_message(
             system_prompt,
             max_tool_rounds: agent_profile.max_tool_rounds,
             tool_timeout_ms: agent_profile.tool_timeout_ms,
+            permission_mode: agent_profile.permission_mode.clone(),
         };
         let cc = ContextConfig {
             window_size: model.context_window,
@@ -121,6 +122,7 @@ pub async fn send_message(
     let engine_cancel = cancel_token.clone();
     let active_task = state.active_task.clone();
 
+    let approval_channel = state.pending_approval.clone();
     let task_handle = tokio::spawn(async move {
         let mut engine = oa_core::agent::engine::AgentEngine::new(
             llm_client,
@@ -129,6 +131,7 @@ pub async fn send_message(
             context_config,
             engine_cancel,
             cwd,
+            approval_channel,
         );
 
         match engine.run(msg, emitter.as_ref()).await {
@@ -340,4 +343,24 @@ fn build_system_prompt(base_prompt: &str, workspace: Option<&std::path::Path>) -
     }
 
     prompt
+}
+
+/// 批准当前待处理的工具调用
+#[tauri::command]
+pub async fn approve_tool(state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(sender) = state.pending_approval.lock().unwrap().take() {
+        sender.send(true).map_err(|_| "审批通道已关闭".to_string())
+    } else {
+        Err("没有待处理的工具审批".to_string())
+    }
+}
+
+/// 拒绝当前待处理的工具调用
+#[tauri::command]
+pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(sender) = state.pending_approval.lock().unwrap().take() {
+        sender.send(false).map_err(|_| "审批通道已关闭".to_string())
+    } else {
+        Err("没有待处理的工具审批".to_string())
+    }
 }

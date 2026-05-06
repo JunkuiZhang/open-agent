@@ -5,6 +5,7 @@ import { useChat } from "../../hooks/useChat";
 import { useChatStore } from "../../stores/chatStore";
 import MessageList from "./MessageList";
 import ChatInput from "./ChatInput";
+import ApprovalDialog from "./ApprovalDialog";
 
 export default function ChatView() {
   const { messages, sendMessage, cancel, isGenerating, agentState } = useChat();
@@ -25,6 +26,7 @@ export default function ChatView() {
         isGenerating={isGenerating}
         disabled={agentState === "error"}
       />
+      <ApprovalDialog />
     </div>
   );
 }

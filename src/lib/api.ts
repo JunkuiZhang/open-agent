@@ -59,6 +59,16 @@ export async function renameConversation(
   return invoke("rename_conversation", { conversationId, title });
 }
 
+/** 批准工具调用 */
+export async function approveTool(): Promise<void> {
+  return invoke("approve_tool");
+}
+
+/** 拒绝工具调用 */
+export async function denyTool(): Promise<void> {
+  return invoke("deny_tool");
+}
+
 // ── 配置命令 ────────────────────────────────────────────────
 
 /** 获取配置 */
