@@ -5,7 +5,7 @@
 
 use uuid::Uuid;
 
-use oa_core::config::settings::{AgentConfig, ContextConfig};
+use oa_core::config::settings::{AgentConfig, ContextConfig, PermissionMode};
 use oa_core::conversation::message::Message;
 use tauri::{AppHandle, Emitter, State};
 use tokio_util::sync::CancellationToken;
@@ -20,6 +20,7 @@ pub async fn send_message(
     state: State<'_, AppState>,
     conversation_id: Option<String>,
     message: String,
+    permission_mode: Option<String>,
 ) -> Result<String, String> {
     cancel_current(state.inner());
 
@@ -100,7 +101,11 @@ pub async fn send_message(
             system_prompt,
             max_tool_rounds: agent_profile.max_tool_rounds,
             tool_timeout_ms: agent_profile.tool_timeout_ms,
-            permission_mode: agent_profile.permission_mode.clone(),
+            permission_mode: match permission_mode.as_deref() {
+                Some("edit") => PermissionMode::Edit,
+                Some("auto") => PermissionMode::Auto,
+                _ => agent_profile.permission_mode.clone(),
+            },
         };
         let cc = ContextConfig {
             window_size: model.context_window,

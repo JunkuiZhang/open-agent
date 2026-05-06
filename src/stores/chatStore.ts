@@ -19,6 +19,7 @@ interface ChatState {
   activeModelName: string;
   activeAgentName: string;
   isCompacting: boolean;
+  permissionMode: "auto" | "edit";
 
   setConversations: (conversations: ConversationSummary[]) => void;
   setActiveId: (id: string | null) => void;
@@ -33,6 +34,7 @@ interface ChatState {
   setActiveModelName: (name: string) => void;
   setActiveAgentName: (name: string) => void;
   setIsCompacting: (v: boolean) => void;
+  setPermissionMode: (mode: "auto" | "edit") => void;
   setWorkspacePath: (path: string | null) => void;
 }
 
@@ -48,6 +50,7 @@ export const useChatStore = create<ChatState>((set) => ({
   activeModelName: "deepseek-chat",
   activeAgentName: "编程助手",
   isCompacting: false,
+  permissionMode: "edit",
 
   setConversations: (conversations) => set({ conversations }),
   setActiveId: (activeId) => set({ activeId }),
@@ -73,6 +76,8 @@ export const useChatStore = create<ChatState>((set) => ({
   setActiveAgentName: (name) => set({ activeAgentName: name }),
 
   setIsCompacting: (isCompacting) => set({ isCompacting }),
+
+  setPermissionMode: (permissionMode) => set({ permissionMode }),
 
   setWorkspacePath: (workspacePath) => set({ workspacePath }),
 }));

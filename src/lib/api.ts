@@ -18,8 +18,9 @@ import type { ProjectContext, GitStatus } from "../stores/projectStore";
 export async function sendMessage(
   conversationId: string | undefined,
   message: string,
+  permissionMode?: string,
 ): Promise<{ conversationId: string }> {
-  return invoke("send_message", { conversationId, message });
+  return invoke("send_message", { conversationId, message, permissionMode });
 }
 
 /** 取消当前生成 */

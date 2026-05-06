@@ -153,9 +153,11 @@ export function useChat() {
       setAgentState("thinking");
 
       try {
+        const { permissionMode } = useChatStore.getState();
         const { conversationId } = await apiSendMessage(
           activeId ?? undefined,
           content,
+          permissionMode,
         );
 
         if (!activeId) setActiveId(conversationId);

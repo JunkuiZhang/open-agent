@@ -15,7 +15,7 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 export default function StatusBar() {
-  const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, activeAgentName } =
+  const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, activeAgentName, permissionMode, setPermissionMode } =
     useChatStore();
   const [showStats, setShowStats] = useState(false);
 
@@ -65,6 +65,19 @@ export default function StatusBar() {
             </span>
           )}
         </div>
+
+        {/* 权限模式切换 */}
+        <button
+          onClick={() => setPermissionMode(permissionMode === "auto" ? "edit" : "auto")}
+          className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+            permissionMode === "auto"
+              ? "bg-green-100 text-green-700 hover:bg-green-200"
+              : "bg-yellow-100 text-yellow-700 hover:bg-yellow-200"
+          }`}
+          title={permissionMode === "auto" ? "自动批准所有工具" : "写入/命令需确认"}
+        >
+          {permissionMode === "auto" ? "Auto" : "Edit"}
+        </button>
 
         {/* 模型名 — 可点击展开统计 */}
         <button
