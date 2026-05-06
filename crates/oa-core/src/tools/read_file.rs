@@ -24,7 +24,11 @@ impl Tool for ReadFileTool {
         "read_file"
     }
     fn description(&self) -> &'static str {
-        "读取指定路径的文件内容。支持通过 offset 和 limit 参数分页读取大文件。返回带行号的文本内容。"
+        "读取文件的全部或部分内容，返回带行号的文本。\
+        \n\n何时使用: 查阅文件内容、理解代码逻辑、获取 Edit 所需的精确文本（含缩进）。\
+        \n\n何时不使用: 不要用 Read 搜索代码——使用 Grep。不要用 Read 查找文件——使用 Glob。\
+        \n\n分页: 大文件通过 offset（起始行，默认 0）和 limit（读取行数，默认 100）分页读取。\
+        \n\n限制: 单次输出上限 8000 字符，超出自动截断。完整文件需多次分页读取。"
     }
     fn schema(&self) -> Value {
         serde_json::json!({

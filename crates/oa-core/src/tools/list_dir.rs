@@ -26,7 +26,10 @@ impl Tool for ListDirTool {
         "list_dir"
     }
     fn description(&self) -> &'static str {
-        "列出指定目录的内容。返回文件类型、大小。支持 depth 参数控制递归深度。"
+        "列出目录内容，返回文件类型、大小、树形结构。\
+        \n\n何时使用: 了解项目结构、查看目录中有哪些文件、确认文件位置。不熟悉项目时先用 ListDir 获取概览。\
+        \n\n何时不使用: 搜索特定文件用 Glob，搜索文件内容用 Grep。不要用 Bash ls/tree 替代。\
+        \n\n参数: depth 控制递归深度（默认 1 只列当前目录）。目录优先排在文件前面。最大返回 500 条。"
     }
     fn schema(&self) -> Value {
         serde_json::json!({

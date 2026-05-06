@@ -22,7 +22,10 @@ impl Tool for GlobTool {
         "glob"
     }
     fn description(&self) -> &'static str {
-        "按 glob 模式查找文件，返回匹配的文件路径列表。"
+        "按 glob 模式查找文件，返回匹配的文件路径列表。\
+        \n\n何时使用: 查找特定类型/命名模式的文件（如 \"**/*.rs\" 找所有 Rust 文件）。不熟悉目录结构时先用 Glob 定位文件，再用 Read 读取。\
+        \n\n何时不使用: 搜索文件内容请用 Grep，不是 Glob。不要用 Bash find 或 ls 替代。\
+        \n\n自动跳过: .git、target、node_modules 等目录。最大返回 200 条结果，超出截断。"
     }
     fn schema(&self) -> Value {
         serde_json::json!({

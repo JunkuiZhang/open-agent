@@ -20,7 +20,10 @@ impl Tool for WriteFileTool {
         "write_file"
     }
     fn description(&self) -> &'static str {
-        "创建或覆盖指定路径的文件。如果父目录不存在则自动创建。"
+        "创建新文件或完全覆盖已有文件。父目录不存在时自动创建。\
+        \n\n何时使用: 创建新文件、完全重写文件内容。\
+        \n\n何时不使用: 修改文件的特定部分请用 Edit——Edit 只改目标代码段，Write 会覆盖整个文件。\
+        \n\n约束: 修改已有文件前必须先 Read 确认内容。不要创建不必要的文档文件（*.md、README 等）除非用户明确要求。"
     }
     fn schema(&self) -> Value {
         serde_json::json!({
