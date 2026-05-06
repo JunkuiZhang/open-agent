@@ -20,10 +20,21 @@ use std::path::{Path, PathBuf};
 pub use registry::ToolRegistry;
 pub use trait_def::{Tool, ToolContext, ToolDefinition, ToolFunctionDef, ToolOutput};
 
+/// 检查是否已设置工作空间（前端不应传此标记，仅用于后端防护）
+pub fn check_workspace_set(root: &Path) -> Result<(), String> {
+    // temp dir 作为"未设置工作空间"的标记
+    let temp = std::env::temp_dir();
+    if root.starts_with(&temp) {
+        return Err("未打开工作空间。请使用 /open-project 选择项目文件夹后再操作文件。".into());
+    }
+    Ok(())
+}
+
 /// 校验并解析文件路径，防止目录穿越攻击。
 ///
 /// 支持尚不存在的文件路径（通过校验父目录），使 write_file 等工具可创建新文件。
 pub fn validate_path(path_str: &str, workspace_root: &Path) -> Result<PathBuf, String> {
+    check_workspace_set(workspace_root)?;
     let path = Path::new(path_str);
 
     // 解析为绝对路径

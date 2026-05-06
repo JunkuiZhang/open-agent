@@ -51,6 +51,12 @@ impl AppState {
             tracing::warn!("从磁盘加载对话失败：{e}");
         }
 
+        // 恢复上次的工作空间
+        let workspace_path = crate::commands::workspace::load_persisted_workspace();
+        if workspace_path.is_some() {
+            info!("已恢复工作空间");
+        }
+
         // 初始化全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
         let tool_registry = Arc::new(ToolRegistry::with_all_tools());
 
@@ -79,7 +85,7 @@ impl AppState {
             llm_client: Arc::new(RwLock::new(llm_client)),
             cancellation_token: Arc::new(RwLock::new(None)),
             emitter: Arc::new(TauriEventEmitter::new()),
-            workspace_path: Arc::new(RwLock::new(None)),
+            workspace_path: Arc::new(RwLock::new(workspace_path)),
             active_task: Arc::new(RwLock::new(None)),
             pending_approval: Arc::new(std::sync::Mutex::new(None)),
         })

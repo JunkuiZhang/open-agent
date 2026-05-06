@@ -78,9 +78,8 @@ pub async fn send_message(
 
     // 获取工作空间路径
     let workspace = state.workspace_path.read().clone();
-    let cwd = workspace.clone().unwrap_or_else(|| {
-        std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
-    });
+    // 工作目录：有 workspace 则用它，否则用临时目录（文件工具会提示 /open-project）
+    let cwd = workspace.clone().unwrap_or_else(std::env::temp_dir);
 
     // 工具注册表：无 workspace 时由 AppState 提供不含 project_context 的版本
     let tool_registry = state.tool_registry_for_workspace(workspace.is_some());
