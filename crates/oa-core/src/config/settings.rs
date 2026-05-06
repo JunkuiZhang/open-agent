@@ -42,11 +42,17 @@ impl TryFrom<AppConfigRaw> for AppConfig {
 
     fn try_from(raw: AppConfigRaw) -> Result<Self, Self::Error> {
         let models = if raw.models.is_empty() {
+            let url = raw.llm.base_url.trim_end_matches('/');
+            let base_url = if url.ends_with("/v1") {
+                url.to_string()
+            } else {
+                format!("{url}/v1")
+            };
             vec![ModelProfile {
                 id: "default".into(),
                 name: raw.llm.model.clone(),
                 api_key: raw.llm.api_key.clone(),
-                base_url: raw.llm.base_url.clone(),
+                base_url,
                 model: raw.llm.model.clone(),
                 max_tokens: raw.llm.max_tokens,
                 temperature: raw.llm.temperature,
@@ -57,11 +63,16 @@ impl TryFrom<AppConfigRaw> for AppConfig {
         };
 
         let agents = if raw.agents.is_empty() {
+            let prompt = if raw.agent.system_prompt.is_empty() {
+                AgentProfile::default_agent().system_prompt
+            } else {
+                raw.agent.system_prompt.clone()
+            };
             vec![AgentProfile {
                 id: "coder".into(),
                 name: "编程助手".into(),
                 model_id: "default".into(),
-                system_prompt: raw.agent.system_prompt.clone(),
+                system_prompt: prompt,
                 max_tool_rounds: raw.agent.max_tool_rounds,
                 tool_timeout_ms: raw.agent.tool_timeout_ms,
             }]
@@ -241,7 +252,7 @@ impl AgentProfile {
             id: "coder".into(),
             name: "编程助手".into(),
             model_id: "default".into(),
-            system_prompt: include_str!("../../../../src/prompts/system.md").to_string(),
+            system_prompt: include_str!("../prompts/system.md").to_string(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
         }
