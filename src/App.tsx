@@ -7,10 +7,11 @@ import AppShell from "./components/layout/AppShell";
 import EmptyState from "./components/layout/EmptyState";
 import ChatView from "./components/chat/ChatView";
 import { useChatStore } from "./stores/chatStore";
-import { listConversations, getWorkspace } from "./lib/api";
+import { listConversations, getWorkspace, getConfig } from "./lib/api";
 
 export default function App() {
-  const { activeId, setConversations, setWorkspacePath } = useChatStore();
+  const { activeId, setConversations, setWorkspacePath, setActiveModelName, setActiveAgentName } =
+    useChatStore();
 
   // 加载对话列表
   useEffect(() => {
@@ -23,6 +24,14 @@ export default function App() {
       if (path) setWorkspacePath(path);
     }).catch(() => {});
   }, [setWorkspacePath]);
+
+  // 加载模型/Agent 名称
+  useEffect(() => {
+    getConfig().then((cfg) => {
+      if (cfg.models.length > 0) setActiveModelName(cfg.models[0].name);
+      if (cfg.agents.length > 0) setActiveAgentName(cfg.agents[0].name);
+    }).catch(() => {});
+  }, [setActiveModelName, setActiveAgentName]);
 
   // 监听工作空间变更
   useEffect(() => {
