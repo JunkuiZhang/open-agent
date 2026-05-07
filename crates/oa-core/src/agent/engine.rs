@@ -22,41 +22,55 @@ use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
 use crate::tools::{ToolContext, ToolRegistry};
 
-/// 事件发射器 trait — 由上层（Tauri 或测试）实现
-pub trait EventEmitter: Send + Sync {
-    /// 开始思考
-    fn emit_thinking(&self, request_id: &str, message_count: usize, tool_count: usize);
-    /// 推理/思考内容增量（DeepSeek thinking mode）
-    fn emit_reasoning(&self, delta: &str);
-    /// 流式 token
-    fn emit_token(&self, delta: &str);
-    /// 工具调用开始
-    fn emit_tool_call(&self, id: &str, name: &str, arguments: &Value);
-    /// 工具执行完成
-    fn emit_tool_result(
-        &self,
-        id: &str,
-        name: &str,
-        content: &str,
+/// Agent 事件枚举 — 消除 trait 方法膨胀，新增事件类型只需加 variant
+#[derive(Debug, Clone)]
+pub enum AgentEvent<'a> {
+    Thinking {
+        request_id: &'a str,
+        message_count: usize,
+        tool_count: usize,
+    },
+    Reasoning(&'a str),
+    Token(&'a str),
+    ToolCall {
+        id: &'a str,
+        name: &'a str,
+        arguments: &'a Value,
+    },
+    ToolResult {
+        id: &'a str,
+        name: &'a str,
+        content: &'a str,
         is_error: bool,
         duration_ms: u64,
-    );
-    /// 助手最终文本回复
-    fn emit_message(&self, content: &str, usage: Option<&TokenUsage>);
-    /// 本轮生成完成（传递完整 RunSummary，避免参数膨胀）
-    fn emit_done(&self, summary: &RunSummary);
-    /// 发生错误
-    fn emit_error(&self, message: &str, code: &str, recoverable: bool);
-    /// 开始压缩上下文
-    fn emit_compacting(&self, current_tokens: usize, threshold: usize);
-    /// 上下文压缩完成
-    fn emit_compacted(&self, new_tokens: usize);
-    /// 工具需要用户审批
-    fn emit_approval_needed(&self, tool_name: &str, args: &Value, diff: Option<Value>);
-    /// Agent 整体状态流转（thinking / executing / responding / idle / error）
-    fn emit_state_changed(&self, state: &str);
-    /// 上下文文件列表变更
-    fn emit_context_updated(&self, files: &[ContextFileEntry]);
+    },
+    Message {
+        content: &'a str,
+        usage: Option<&'a TokenUsage>,
+    },
+    Done(&'a RunSummary),
+    Error {
+        message: &'a str,
+        code: &'a str,
+        recoverable: bool,
+    },
+    Compacting {
+        current_tokens: usize,
+        threshold: usize,
+    },
+    Compacted(usize),
+    ApprovalNeeded {
+        tool_name: &'a str,
+        args: &'a Value,
+        diff: Option<&'a Value>,
+    },
+    StateChanged(&'a str),
+    ContextUpdated(&'a [ContextFileEntry]),
+}
+
+/// 事件发射器 trait — 由上层（Tauri 或测试）实现，对扩展封闭
+pub trait EventEmitter: Send + Sync {
+    fn emit(&self, event: AgentEvent<'_>);
 }
 
 /// 上下文文件条目（用于 context:updated 事件）
@@ -225,7 +239,11 @@ impl AgentEngine {
             }
         }
 
-        emitter.emit_approval_needed(tool_name, args, diff);
+        emitter.emit(AgentEvent::ApprovalNeeded {
+            tool_name,
+            args,
+            diff: diff.as_ref(),
+        });
 
         match rx.await {
             Ok(approved) => approved,
@@ -385,7 +403,7 @@ impl AgentEngine {
                     message: "操作已被取消".into(),
                     recoverable: false,
                 };
-                emitter.emit_state_changed("error");
+                emitter.emit(AgentEvent::StateChanged("error"));
                 return Err(AgentError::Cancelled);
             }
 
@@ -393,14 +411,14 @@ impl AgentEngine {
             let current_round = self.state.tool_round();
             if current_round >= self.agent_config.max_tool_rounds {
                 warn!("达到最大工具轮次限制 {}", self.agent_config.max_tool_rounds);
-                emitter.emit_error(
-                    &format!(
+                emitter.emit(AgentEvent::Error {
+                    message: &format!(
                         "达到最大工具调用轮次（{}）",
                         self.agent_config.max_tool_rounds
                     ),
-                    "max_rounds_exceeded",
-                    false,
-                );
+                    code: "max_rounds_exceeded",
+                    recoverable: false,
+                });
                 break;
             }
 
@@ -415,18 +433,20 @@ impl AgentEngine {
                 message_count: self.history.len(),
                 tool_round: current_round + 1,
             };
-            emitter.emit_state_changed("thinking");
+            emitter.emit(AgentEvent::StateChanged("thinking"));
 
             debug!(
                 "发送 LLM 请求，{} 条消息，{} 个工具",
                 self.history.len(),
                 tools.as_ref().map(|t: &Vec<ToolDef>| t.len()).unwrap_or(0)
             );
-            emitter.emit_thinking(
-                &request_id.to_string(),
-                self.history.len(),
-                tools.as_ref().map(|t: &Vec<ToolDef>| t.len()).unwrap_or(0),
-            );
+            let request_id_str = request_id.to_string();
+            let tool_count = tools.as_ref().map(|t: &Vec<ToolDef>| t.len()).unwrap_or(0);
+            emitter.emit(AgentEvent::Thinking {
+                request_id: &request_id_str,
+                message_count: self.history.len(),
+                tool_count,
+            });
 
             // 发送流式 LLM 请求
             let stream = self
@@ -443,7 +463,7 @@ impl AgentEngine {
                         message: e.to_string(),
                         recoverable: matches!(e, crate::error::LlmError::RateLimited { .. }),
                     };
-                    emitter.emit_state_changed("error");
+                    emitter.emit(AgentEvent::StateChanged("error"));
                     AgentError::Llm(e)
                 })?;
 
@@ -473,14 +493,14 @@ impl AgentEngine {
                             if let Some(ref rc) = choice.delta.reasoning_content {
                                 if !rc.is_empty() {
                                     reasoning_content.push_str(rc);
-                                    emitter.emit_reasoning(rc);
+                                    emitter.emit(AgentEvent::Reasoning(rc));
                                 }
                             }
                             // 处理文本增量
                             if let Some(ref content) = choice.delta.content {
                                 if !content.is_empty() {
                                     full_text.push_str(content);
-                                    emitter.emit_token(content);
+                                    emitter.emit(AgentEvent::Token(content));
                                     token_count += 1;
                                 }
                             }
@@ -599,7 +619,7 @@ impl AgentEngine {
                     tool_round: current_round + 1,
                     start_time: Instant::now(),
                 };
-                emitter.emit_state_changed("executing");
+                emitter.emit(AgentEvent::StateChanged("executing"));
 
                 let cancel = self.cancellation_token.clone();
                 let workspace = self.workspace_root.clone();
@@ -729,7 +749,11 @@ impl AgentEngine {
                                 }
                             };
 
-                            emitter.emit_tool_call(&call.id, &call.function.name, &args);
+                            emitter.emit(AgentEvent::ToolCall {
+                                id: &call.id,
+                                name: &call.function.name,
+                                arguments: &args,
+                            });
 
                             let ctx = ToolContext {
                                 workspace_root: workspace,
@@ -753,13 +777,13 @@ impl AgentEngine {
                                 call.function.name, dur, result.is_error
                             );
 
-                            emitter.emit_tool_result(
-                                &call.id,
-                                &call.function.name,
-                                &result.content,
-                                result.is_error,
-                                dur,
-                            );
+                            emitter.emit(AgentEvent::ToolResult {
+                                id: &call.id,
+                                name: &call.function.name,
+                                content: &result.content,
+                                is_error: result.is_error,
+                                duration_ms: dur,
+                            });
                             (call, Ok(result))
                         }
                     })
@@ -797,7 +821,7 @@ impl AgentEngine {
 
                 if context_changed {
                     if let Ok(files) = self.context_files.read() {
-                        emitter.emit_context_updated(&files);
+                        emitter.emit(AgentEvent::ContextUpdated(&files));
                     }
                 }
 
@@ -871,13 +895,16 @@ impl AgentEngine {
             tool_calls_count,
         };
 
-        emitter.emit_message(final_text, message_usage);
-        emitter.emit_done(&summary);
+        emitter.emit(AgentEvent::Message {
+            content: final_text,
+            usage: message_usage,
+        });
+        emitter.emit(AgentEvent::Done(&summary));
 
         self.state = AgentState::Done {
             elapsed_ms: summary.elapsed_ms,
         };
-        emitter.emit_state_changed("idle");
+        emitter.emit(AgentEvent::StateChanged("idle"));
 
         info!(
             "Agent 运行完成：{} 个工具调用，api {} tokens，context {} tokens，{}ms",
@@ -924,7 +951,10 @@ impl AgentEngine {
         }
 
         debug!("触发上下文压缩：{total_tokens} tokens，阈值 {threshold} tokens");
-        emitter.emit_compacting(total_tokens, threshold);
+        emitter.emit(AgentEvent::Compacting {
+            current_tokens: total_tokens,
+            threshold,
+        });
 
         match self.context_config.compaction_strategy {
             CompactionStrategy::TruncateWithNotice => {
@@ -969,7 +999,7 @@ impl AgentEngine {
                 if to_summarize.len() < 2 {
                     // 消息太少不值得摘要，跳过
                     info!("消息太少，跳过 LLM 摘要");
-                    emitter.emit_compacted(total_tokens);
+                    emitter.emit(AgentEvent::Compacted(total_tokens));
                     return Ok(());
                 }
 
@@ -996,7 +1026,7 @@ impl AgentEngine {
 
                 let new_tokens = self.token_counter.count_messages(&self.history);
                 info!("上下文压缩完成：{total_tokens} → {new_tokens} tokens");
-                emitter.emit_compacted(new_tokens);
+                emitter.emit(AgentEvent::Compacted(new_tokens));
             }
             CompactionStrategy::DropOldest => {
                 let keep = self
@@ -1087,25 +1117,5 @@ impl AgentEngine {
 pub struct NoOpEmitter;
 
 impl EventEmitter for NoOpEmitter {
-    fn emit_thinking(&self, _request_id: &str, _message_count: usize, _tool_count: usize) {}
-    fn emit_reasoning(&self, _delta: &str) {}
-    fn emit_token(&self, _delta: &str) {}
-    fn emit_tool_call(&self, _id: &str, _name: &str, _arguments: &Value) {}
-    fn emit_tool_result(
-        &self,
-        _id: &str,
-        _name: &str,
-        _content: &str,
-        _is_error: bool,
-        _duration_ms: u64,
-    ) {
-    }
-    fn emit_message(&self, _content: &str, _usage: Option<&TokenUsage>) {}
-    fn emit_done(&self, _summary: &RunSummary) {}
-    fn emit_error(&self, _message: &str, _code: &str, _recoverable: bool) {}
-    fn emit_compacting(&self, _current_tokens: usize, _threshold: usize) {}
-    fn emit_compacted(&self, _new_tokens: usize) {}
-    fn emit_approval_needed(&self, _tool_name: &str, _args: &Value, _diff: Option<Value>) {}
-    fn emit_state_changed(&self, _state: &str) {}
-    fn emit_context_updated(&self, _files: &[ContextFileEntry]) {}
+    fn emit(&self, _event: AgentEvent<'_>) {}
 }

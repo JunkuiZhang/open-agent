@@ -149,136 +149,102 @@ impl TauriEventEmitter {
 }
 
 impl EventEmitter for TauriEventEmitter {
-    fn emit_thinking(&self, request_id: &str, message_count: usize, tool_count: usize) {
-        self.emit(
-            EVENT_THINKING,
-            serde_json::json!({
-                "requestId": request_id,
-                "messageCount": message_count,
-                "toolCount": tool_count,
-            }),
-        );
-    }
+    fn emit(&self, event: oa_core::agent::engine::AgentEvent<'_>) {
+        use oa_core::agent::engine::AgentEvent;
 
-    fn emit_reasoning(&self, delta: &str) {
-        self.emit(EVENT_REASONING, serde_json::json!({ "delta": delta }));
-    }
-
-    fn emit_token(&self, delta: &str) {
-        self.emit(
-            EVENT_TOKEN,
-            serde_json::json!({
-                "delta": delta,
-            }),
-        );
-    }
-
-    fn emit_tool_call(&self, id: &str, name: &str, arguments: &serde_json::Value) {
-        self.emit(
-            EVENT_TOOL_CALL,
-            serde_json::json!({
-                "id": id,
-                "name": name,
-                "arguments": arguments,
-            }),
-        );
-    }
-
-    fn emit_tool_result(&self, id: &str, name: &str, content: &str, is_error: bool, duration_ms: u64) {
-        self.emit(
-            EVENT_TOOL_RESULT,
-            serde_json::json!({
-                "id": id,
-                "name": name,
-                "content": content,
-                "isError": is_error,
-                "durationMs": duration_ms,
-            }),
-        );
-    }
-
-    fn emit_message(&self, content: &str, usage: Option<&oa_core::llm::types::TokenUsage>) {
-        self.emit(
-            EVENT_MESSAGE,
-            serde_json::json!({
-                "role": "assistant",
-                "content": content,
-                "usage": usage,
-            }),
-        );
-    }
-
-    fn emit_done(&self, summary: &oa_core::agent::engine::RunSummary) {
-        self.emit(
-            EVENT_DONE,
-            serde_json::json!({
-                "conversationId": summary.conversation_id.to_string(),
-                "usage": summary.round_usage,
-                "contextTokens": summary.context_tokens,
-                "contextWindow": summary.context_window_size,
-                "breakdown": {
-                    "systemPrompt": summary.token_breakdown.system_prompt,
-                    "tools": summary.token_breakdown.tools,
-                    "messages": summary.token_breakdown.messages,
-                },
-            }),
-        );
-    }
-
-    fn emit_error(&self, message: &str, code: &str, recoverable: bool) {
-        self.emit(
-            EVENT_ERROR,
-            serde_json::json!({
-                "message": message,
-                "code": code,
-                "recoverable": recoverable,
-            }),
-        );
-    }
-
-    fn emit_compacting(&self, current_tokens: usize, threshold: usize) {
-        self.emit(
-            "agent:compacting",
-            serde_json::json!({
-                "currentTokens": current_tokens,
-                "threshold": threshold,
-            }),
-        );
-    }
-
-    fn emit_compacted(&self, new_tokens: usize) {
-        self.emit(
-            "agent:compacted",
-            serde_json::json!({
-                "newTokens": new_tokens,
-            }),
-        );
-    }
-
-    fn emit_approval_needed(&self, tool_name: &str, args: &serde_json::Value, diff: Option<serde_json::Value>) {
-        self.emit(
-            "agent:approval_needed",
-            serde_json::json!({
-                "tool": tool_name,
-                "args": args,
-                "diff": diff,
-            }),
-        );
-    }
-
-    fn emit_state_changed(&self, state: &str) {
-        self.emit(EVENT_STATE_CHANGED, serde_json::json!({ "state": state }));
-    }
-
-    fn emit_context_updated(
-        &self,
-        files: &[oa_core::agent::engine::ContextFileEntry],
-    ) {
-        self.emit(
-            EVENT_CONTEXT_UPDATED,
-            serde_json::json!({
-                "files": files,
-            }),
-        );
+        let (event_name, payload) = match event {
+            AgentEvent::Thinking {
+                request_id,
+                message_count,
+                tool_count,
+            } => (
+                EVENT_THINKING,
+                serde_json::json!({
+                    "requestId": request_id,
+                    "messageCount": message_count,
+                    "toolCount": tool_count,
+                }),
+            ),
+            AgentEvent::Reasoning(delta) => {
+                (EVENT_REASONING, serde_json::json!({ "delta": delta }))
+            }
+            AgentEvent::Token(delta) => (EVENT_TOKEN, serde_json::json!({ "delta": delta })),
+            AgentEvent::ToolCall {
+                id,
+                name,
+                arguments,
+            } => (
+                EVENT_TOOL_CALL,
+                serde_json::json!({ "id": id, "name": name, "arguments": arguments }),
+            ),
+            AgentEvent::ToolResult {
+                id,
+                name,
+                content,
+                is_error,
+                duration_ms,
+            } => (
+                EVENT_TOOL_RESULT,
+                serde_json::json!({
+                    "id": id,
+                    "name": name,
+                    "content": content,
+                    "isError": is_error,
+                    "durationMs": duration_ms,
+                }),
+            ),
+            AgentEvent::Message { content, usage } => (
+                EVENT_MESSAGE,
+                serde_json::json!({ "role": "assistant", "content": content, "usage": usage }),
+            ),
+            AgentEvent::Done(summary) => (
+                EVENT_DONE,
+                serde_json::json!({
+                    "conversationId": summary.conversation_id.to_string(),
+                    "usage": summary.round_usage,
+                    "contextTokens": summary.context_tokens,
+                    "contextWindow": summary.context_window_size,
+                    "breakdown": {
+                        "systemPrompt": summary.token_breakdown.system_prompt,
+                        "tools": summary.token_breakdown.tools,
+                        "messages": summary.token_breakdown.messages,
+                    },
+                }),
+            ),
+            AgentEvent::Error {
+                message,
+                code,
+                recoverable,
+            } => (
+                EVENT_ERROR,
+                serde_json::json!({ "message": message, "code": code, "recoverable": recoverable }),
+            ),
+            AgentEvent::Compacting {
+                current_tokens,
+                threshold,
+            } => (
+                EVENT_COMPACTING,
+                serde_json::json!({ "currentTokens": current_tokens, "threshold": threshold }),
+            ),
+            AgentEvent::Compacted(new_tokens) => (
+                EVENT_COMPACTED,
+                serde_json::json!({ "newTokens": new_tokens }),
+            ),
+            AgentEvent::ApprovalNeeded {
+                tool_name,
+                args,
+                diff,
+            } => (
+                EVENT_APPROVAL_NEEDED,
+                serde_json::json!({ "tool": tool_name, "args": args, "diff": diff }),
+            ),
+            AgentEvent::StateChanged(state) => {
+                (EVENT_STATE_CHANGED, serde_json::json!({ "state": state }))
+            }
+            AgentEvent::ContextUpdated(files) => {
+                (EVENT_CONTEXT_UPDATED, serde_json::json!({ "files": files }))
+            }
+        };
+        self.emit(event_name, payload);
     }
 }
