@@ -33,7 +33,14 @@ pub trait EventEmitter: Send + Sync {
     /// 工具调用开始
     fn emit_tool_call(&self, id: &str, name: &str, arguments: &Value);
     /// 工具执行完成
-    fn emit_tool_result(&self, id: &str, name: &str, content: &str, is_error: bool, duration_ms: u64);
+    fn emit_tool_result(
+        &self,
+        id: &str,
+        name: &str,
+        content: &str,
+        is_error: bool,
+        duration_ms: u64,
+    );
     /// 助手最终文本回复
     fn emit_message(&self, content: &str, usage: Option<&TokenUsage>);
     /// 本轮生成完成（传递完整 RunSummary，避免参数膨胀）
@@ -287,9 +294,10 @@ impl AgentEngine {
         }
 
         let file_path = match tool_name {
-            "read_file" | "write_file" | "edit_file" => {
-                args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string())
-            }
+            "read_file" | "write_file" | "edit_file" => args
+                .get("path")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
             _ => None,
         };
 
@@ -304,8 +312,7 @@ impl AgentEngine {
             _ => FileStatus::Read,
         };
 
-        // 粗估 token 数：~4 字符/token
-        let token_estimate = result_content.len() / 4;
+        let token_estimate = self.token_counter.count(result_content);
 
         if let Ok(mut files) = self.context_files.write() {
             // 更新已有条目或追加新条目
@@ -606,8 +613,7 @@ impl AgentEngine {
                 // 预检查和审批（对需要用户确认的工具）
                 // 文件写入工具在 Edit 模式下走 propose-then-apply 流程
                 let mut approved_calls: Vec<crate::llm::types::ToolCall> = Vec::new();
-                let is_edit_mode =
-                    self.agent_config.permission_mode == PermissionMode::Edit;
+                let is_edit_mode = self.agent_config.permission_mode == PermissionMode::Edit;
 
                 for call in &tool_calls {
                     let is_fw = self
@@ -770,8 +776,8 @@ impl AgentEngine {
                     match outcome {
                         Ok(result) => {
                             // 跟踪上下文文件
-                            let args: Value = serde_json::from_str(&call.function.arguments)
-                                .unwrap_or_default();
+                            let args: Value =
+                                serde_json::from_str(&call.function.arguments).unwrap_or_default();
                             self.track_context_file(
                                 &call.function.name,
                                 &args,
@@ -1089,7 +1095,14 @@ impl EventEmitter for NoOpEmitter {
     fn emit_reasoning(&self, _delta: &str) {}
     fn emit_token(&self, _delta: &str) {}
     fn emit_tool_call(&self, _id: &str, _name: &str, _arguments: &Value) {}
-    fn emit_tool_result(&self, _id: &str, _name: &str, _content: &str, _is_error: bool, _duration_ms: u64) {
+    fn emit_tool_result(
+        &self,
+        _id: &str,
+        _name: &str,
+        _content: &str,
+        _is_error: bool,
+        _duration_ms: u64,
+    ) {
     }
     fn emit_message(&self, _content: &str, _usage: Option<&TokenUsage>) {}
     fn emit_done(&self, _summary: &RunSummary) {}
