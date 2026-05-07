@@ -79,6 +79,13 @@ export async function rejectProposedEdit(editId: string): Promise<void> {
   return invoke("reject_proposed_edit", { editId });
 }
 
+/** 获取当前 Agent 上下文中的文件列表 */
+export async function getActiveContext(): Promise<
+  { path: string; tokenEstimate: number; status: string }[]
+> {
+  return invoke("get_active_context");
+}
+
 // ── 配置命令 ────────────────────────────────────────────────
 
 /** 获取配置 */

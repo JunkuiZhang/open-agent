@@ -47,6 +47,7 @@ pub fn run() {
             commands::chat::deny_tool,
             commands::chat::apply_proposed_edit,
             commands::chat::reject_proposed_edit,
+            commands::chat::get_active_context,
             commands::config::get_config,
             commands::config::update_config,
             commands::project::get_project_context,

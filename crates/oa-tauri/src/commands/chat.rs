@@ -38,6 +38,10 @@ pub async fn send_message(
     };
 
     if !conversation_exists {
+        // 新对话：清空上下文文件列表
+        if let Ok(mut files) = state.context_files.write() {
+            files.clear();
+        }
         let title = truncate_for_title(&message, 30);
         state
             .conversation_store
@@ -129,6 +133,7 @@ pub async fn send_message(
     let active_task = state.active_task.clone();
 
     let approval_channel = state.pending_approval.clone();
+    let context_files = state.context_files.clone();
     let task_handle = tokio::spawn(async move {
         let mut engine = oa_core::agent::engine::AgentEngine::new(
             llm_client,
@@ -138,6 +143,7 @@ pub async fn send_message(
             engine_cancel,
             cwd,
             approval_channel,
+            context_files,
         );
 
         match engine.run(msg, emitter.as_ref()).await {
@@ -271,6 +277,10 @@ pub async fn new_conversation(state: State<'_, AppState>) -> Result<String, Stri
     state
         .emitter
         .emit_event("workspace:changed", serde_json::json!({ "path": null }));
+    // 清空上一对话的上下文文件列表
+    if let Ok(mut files) = state.context_files.write() {
+        files.clear();
+    }
     let mut store = state.conversation_store.write();
     let conv = store.create("新对话").map_err(|e| e.to_string())?;
     Ok(conv.id.to_string())
@@ -426,4 +436,23 @@ pub async fn reject_proposed_edit(
     } else {
         Err("没有待处理的文件修改提议".to_string())
     }
+}
+
+/// 获取当前 Agent 上下文中的文件列表（已读/已修改）
+#[tauri::command]
+pub async fn get_active_context(
+    state: State<'_, AppState>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let files = state.context_files.read().map_err(|e| e.to_string())?;
+    let result: Vec<_> = files
+        .iter()
+        .map(|f| {
+            serde_json::json!({
+                "path": f.path,
+                "tokenEstimate": f.token_estimate,
+                "status": f.status,
+            })
+        })
+        .collect();
+    Ok(result)
 }

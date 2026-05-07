@@ -130,6 +130,8 @@ pub struct AgentEngine {
     workspace_root: PathBuf,
     /// 待处理的工具审批通道（共享给 Tauri 命令层）
     pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+    /// 已读/已修改的文件列表（与 AppState 共享，供 get_active_context 查询）
+    context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
 }
 
 impl AgentEngine {
@@ -142,6 +144,7 @@ impl AgentEngine {
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
         pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+        context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
@@ -155,6 +158,7 @@ impl AgentEngine {
             token_counter: TokenCounter::default(),
             workspace_root,
             pending_approval,
+            context_files,
         }
     }
 
@@ -169,6 +173,7 @@ impl AgentEngine {
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
         pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+        context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
             conversation_id,
@@ -182,6 +187,7 @@ impl AgentEngine {
             token_counter: TokenCounter::default(),
             workspace_root,
             pending_approval,
+            context_files,
         }
     }
 
@@ -267,6 +273,57 @@ impl AgentEngine {
                 messages: msg_tokens,
             },
         )
+    }
+
+    /// 跟踪工具访问的文件，更新上下文文件列表
+    fn track_context_file(
+        &mut self,
+        tool_name: &str,
+        args: &Value,
+        result_content: &str,
+        is_error: bool,
+    ) {
+        if is_error {
+            return;
+        }
+
+        let file_path = match tool_name {
+            "read_file" | "write_file" | "edit_file" => {
+                args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string())
+            }
+            _ => None,
+        };
+
+        let file_path = match file_path {
+            Some(p) => p,
+            None => return,
+        };
+
+        let status = match tool_name {
+            "write_file" => FileStatus::Created,
+            "edit_file" => FileStatus::Modified,
+            _ => FileStatus::Read,
+        };
+
+        // 粗估 token 数：~4 字符/token
+        let token_estimate = result_content.len() / 4;
+
+        if let Ok(mut files) = self.context_files.write() {
+            // 更新已有条目或追加新条目
+            if let Some(existing) = files.iter_mut().find(|f| f.path == file_path) {
+                // 状态升级：Read → Modified/Created
+                if status != FileStatus::Read {
+                    existing.status = status.clone();
+                }
+                existing.token_estimate = token_estimate;
+            } else {
+                files.push(ContextFileEntry {
+                    path: file_path,
+                    token_estimate,
+                    status,
+                });
+            }
+        }
     }
 
     /// 运行一条用户消息的完整处理流程
@@ -707,9 +764,21 @@ impl AgentEngine {
 
                 let results = futures_util::future::join_all(futures).await;
 
+                let mut context_changed = false;
                 for (call, outcome) in results {
                     match outcome {
                         Ok(result) => {
+                            // 跟踪上下文文件
+                            let args: Value = serde_json::from_str(&call.function.arguments)
+                                .unwrap_or_default();
+                            self.track_context_file(
+                                &call.function.name,
+                                &args,
+                                &result.content,
+                                result.is_error,
+                            );
+                            context_changed = true;
+
                             self.history.push(ChatMessage::tool(
                                 call.id,
                                 result.content,
@@ -720,6 +789,12 @@ impl AgentEngine {
                         Err(err) => {
                             self.history.push(ChatMessage::tool(call.id, err, true));
                         }
+                    }
+                }
+
+                if context_changed {
+                    if let Ok(files) = self.context_files.read() {
+                        emitter.emit_context_updated(&files);
                     }
                 }
 

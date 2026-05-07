@@ -7,7 +7,7 @@ use crate::events::*;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use oa_core::agent::engine::EventEmitter;
+use oa_core::agent::engine::{ContextFileEntry, EventEmitter};
 use oa_core::config::settings::AppConfig;
 use oa_core::conversation::store::ConversationStore;
 use oa_core::llm::client::LlmClient;
@@ -37,6 +37,8 @@ pub struct AppState {
     pub active_task: Arc<RwLock<Option<tokio::task::JoinHandle<()>>>>,
     /// 待处理的工具审批通道（engine 等待，前端通过 Tauri 命令响应）
     pub pending_approval: Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<bool>>>>,
+    /// Agent 已读/已修改的文件列表（engine 写入，get_active_context 命令读取）
+    pub context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
 }
 
 impl AppState {
@@ -89,6 +91,7 @@ impl AppState {
             workspace_path: Arc::new(RwLock::new(workspace_path)),
             active_task: Arc::new(RwLock::new(None)),
             pending_approval: Arc::new(std::sync::Mutex::new(None)),
+            context_files: Arc::new(std::sync::RwLock::new(Vec::new())),
         })
     }
 
