@@ -32,16 +32,17 @@ pub async fn send_message(
         .and_then(|s| Uuid::try_parse(&s).ok())
         .unwrap_or_else(Uuid::new_v4);
 
+    // 每次 send_message 都清空上次 Agent 运行的上下文文件列表
+    if let Ok(mut files) = state.context_files.write() {
+        files.clear();
+    }
+
     let conversation_exists = {
         let store = state.conversation_store.read();
         store.get(conv_id).is_some()
     };
 
     if !conversation_exists {
-        // 新对话：清空上下文文件列表
-        if let Ok(mut files) = state.context_files.write() {
-            files.clear();
-        }
         let title = truncate_for_title(&message, 30);
         state
             .conversation_store
@@ -399,8 +400,6 @@ pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
         Err("没有待处理的工具审批".to_string())
     }
 }
-
-
 
 /// 获取当前 Agent 上下文中的文件列表（已读/已修改）
 #[tauri::command]
