@@ -71,11 +71,11 @@ pub struct ToolFunctionDef {
 
 /// 发送给 LLM 的请求
 #[derive(Debug, Clone, Serialize)]
-pub struct LlmRequest {
+pub struct LlmRequest<'a> {
     pub model: String,
-    pub messages: Vec<ChatMessage>,
+    pub messages: &'a [ChatMessage],
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tools: Option<Vec<ToolDef>>,
+    pub tools: Option<&'a [ToolDef]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]

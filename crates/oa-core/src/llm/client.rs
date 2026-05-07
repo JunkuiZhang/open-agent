@@ -83,8 +83,8 @@ impl LlmClient {
     /// - `temperature`: 温度参数（0-2）
     pub async fn chat(
         &self,
-        messages: Vec<ChatMessage>,
-        tools: Option<Vec<ToolDef>>,
+        messages: &[ChatMessage],
+        tools: Option<&[ToolDef]>,
         max_tokens: Option<u32>,
         temperature: Option<f64>,
     ) -> Result<LlmResponse, LlmError> {
@@ -127,7 +127,7 @@ impl LlmClient {
     }
 
     /// 发送单次请求
-    async fn send_request(&self, url: &str, request: &LlmRequest) -> Result<LlmResponse, LlmError> {
+    async fn send_request(&self, url: &str, request: &LlmRequest<'_>) -> Result<LlmResponse, LlmError> {
         let response = self
             .http_client
             .post(url)
@@ -192,8 +192,8 @@ impl LlmClient {
     /// - `temperature`: 温度参数（0-2）
     pub async fn chat_stream(
         &self,
-        messages: Vec<ChatMessage>,
-        tools: Option<Vec<ToolDef>>,
+        messages: &[ChatMessage],
+        tools: Option<&[ToolDef]>,
         max_tokens: Option<u32>,
         temperature: Option<f64>,
     ) -> Result<impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>, LlmError>

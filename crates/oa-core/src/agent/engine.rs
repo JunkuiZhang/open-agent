@@ -348,8 +348,8 @@ impl AgentEngine {
             let stream = self
                 .llm_client
                 .chat_stream(
-                    self.history.clone(),
-                    tools.clone(),
+                    &self.history,
+                    tools.as_deref(),
                     Some(self.agent_config.max_tokens),
                     Some(self.agent_config.temperature),
                 )
@@ -707,7 +707,7 @@ impl AgentEngine {
 
         let response = self
             .llm_client
-            .chat(summary_msgs, None, Some(512), Some(0.3))
+            .chat(&summary_msgs, None, Some(512), Some(0.3))
             .await?;
 
         let text = response
