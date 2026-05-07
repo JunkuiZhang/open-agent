@@ -616,43 +616,15 @@ impl AgentEngine {
             if full_text.is_empty() {
                 full_text = "（模型未返回文本内容）".into();
             }
-
-            self.history.push({
-                if reasoning_content.is_empty() {
-                    ChatMessage::assistant(&full_text)
-                } else {
-                    ChatMessage::assistant_with_reasoning(&full_text, &reasoning_content)
-                }
-            });
-
-            let (ctx_total, breakdown) = self.compute_context_stats();
-            let summary = RunSummary {
-                conversation_id: self.conversation_id,
-                final_message: full_text.clone(),
-                round_usage: total_usage.clone(),
-                context_tokens: ctx_total,
-                token_breakdown: breakdown,
-                context_window_size: self.context_config.window_size,
-                elapsed_ms: start.elapsed().as_millis() as u64,
+            return self.finish_run(
+                &full_text,
+                &reasoning_content,
+                &total_usage,
+                final_usage.as_ref(),
                 tool_calls_count,
-            };
-
-            emitter.emit_message(&full_text, final_usage.as_ref());
-            emitter.emit_done(&summary);
-
-            self.state = AgentState::Done {
-                elapsed_ms: summary.elapsed_ms,
-            };
-
-            info!(
-                "Agent 运行完成：{} 个工具调用，api {} tokens，context {} tokens，{}ms",
-                summary.tool_calls_count,
-                summary.round_usage.total_tokens,
-                summary.context_tokens,
-                summary.elapsed_ms
+                start,
+                emitter,
             );
-
-            return Ok(summary);
         }
 
         // 达到最大轮次，返回当前历史中最后的回复
@@ -664,18 +636,41 @@ impl AgentEngine {
             .and_then(|m| m.content.clone())
             .unwrap_or_else(|| "已达到最大工具调用轮次，但未能获得最终回复。".into());
 
+        self.finish_run(
+            &last_text,
+            &reasoning_content,
+            &total_usage,
+            Some(&total_usage),
+            tool_calls_count,
+            start,
+            emitter,
+        )
+    }
+
+    /// 构建 RunSummary，发送完成事件，记录日志（正常完成和最大轮次共用）
+    fn finish_run(
+        &mut self,
+        final_text: &str,
+        reasoning_content: &str,
+        round_usage: &TokenUsage,
+        message_usage: Option<&TokenUsage>,
+        tool_calls_count: u32,
+        start: Instant,
+        emitter: &dyn EventEmitter,
+    ) -> Result<RunSummary, AgentError> {
         self.history.push({
             if reasoning_content.is_empty() {
-                ChatMessage::assistant(&last_text)
+                ChatMessage::assistant(final_text)
             } else {
-                ChatMessage::assistant_with_reasoning(&last_text, &reasoning_content)
+                ChatMessage::assistant_with_reasoning(final_text, reasoning_content)
             }
         });
+
         let (ctx_total, breakdown) = self.compute_context_stats();
         let summary = RunSummary {
             conversation_id: self.conversation_id,
-            final_message: last_text.clone(),
-            round_usage: total_usage.clone(),
+            final_message: final_text.to_string(),
+            round_usage: round_usage.clone(),
             context_tokens: ctx_total,
             token_breakdown: breakdown,
             context_window_size: self.context_config.window_size,
@@ -683,12 +678,20 @@ impl AgentEngine {
             tool_calls_count,
         };
 
-        emitter.emit_message(&last_text, Some(&total_usage));
+        emitter.emit_message(final_text, message_usage);
         emitter.emit_done(&summary);
 
         self.state = AgentState::Done {
             elapsed_ms: summary.elapsed_ms,
         };
+
+        info!(
+            "Agent 运行完成：{} 个工具调用，api {} tokens，context {} tokens，{}ms",
+            summary.tool_calls_count,
+            summary.round_usage.total_tokens,
+            summary.context_tokens,
+            summary.elapsed_ms
+        );
 
         Ok(summary)
     }
