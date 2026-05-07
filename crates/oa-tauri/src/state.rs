@@ -261,4 +261,32 @@ impl EventEmitter for TauriEventEmitter {
             }),
         );
     }
+
+    fn emit_state_changed(&self, state: &str) {
+        self.emit(EVENT_STATE_CHANGED, serde_json::json!({ "state": state }));
+    }
+
+    fn emit_propose_edit(&self, edit_id: &str, file_path: &str, original: &str, new: &str) {
+        self.emit(
+            EVENT_PROPOSE_EDIT,
+            serde_json::json!({
+                "editId": edit_id,
+                "filePath": file_path,
+                "original": original,
+                "new": new,
+            }),
+        );
+    }
+
+    fn emit_context_updated(
+        &self,
+        files: &[oa_core::agent::engine::ContextFileEntry],
+    ) {
+        self.emit(
+            EVENT_CONTEXT_UPDATED,
+            serde_json::json!({
+                "files": files,
+            }),
+        );
+    }
 }

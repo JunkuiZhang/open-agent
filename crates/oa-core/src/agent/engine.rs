@@ -46,6 +46,29 @@ pub trait EventEmitter: Send + Sync {
     fn emit_compacted(&self, new_tokens: usize);
     /// 工具需要用户审批
     fn emit_approval_needed(&self, tool_name: &str, args: &Value);
+    /// Agent 整体状态流转（thinking / executing / responding / idle / error）
+    fn emit_state_changed(&self, state: &str);
+    /// 文件修改提议（propose-then-apply 流程）
+    fn emit_propose_edit(&self, edit_id: &str, file_path: &str, original: &str, new: &str);
+    /// 上下文文件列表变更
+    fn emit_context_updated(&self, files: &[ContextFileEntry]);
+}
+
+/// 上下文文件条目（用于 context:updated 事件）
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ContextFileEntry {
+    pub path: String,
+    pub token_estimate: usize,
+    pub status: FileStatus,
+}
+
+/// 文件状态
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileStatus {
+    Read,
+    Modified,
+    Created,
 }
 
 /// Agent 运行配置
@@ -303,6 +326,7 @@ impl AgentEngine {
                     message: "操作已被取消".into(),
                     recoverable: false,
                 };
+                emitter.emit_state_changed("error");
                 return Err(AgentError::Cancelled);
             }
 
@@ -332,6 +356,7 @@ impl AgentEngine {
                 message_count: self.history.len(),
                 tool_round: current_round + 1,
             };
+            emitter.emit_state_changed("thinking");
 
             debug!(
                 "发送 LLM 请求，{} 条消息，{} 个工具",
@@ -359,6 +384,7 @@ impl AgentEngine {
                         message: e.to_string(),
                         recoverable: matches!(e, crate::error::LlmError::RateLimited { .. }),
                     };
+                    emitter.emit_state_changed("error");
                     AgentError::Llm(e)
                 })?;
 
@@ -508,6 +534,14 @@ impl AgentEngine {
                 });
 
                 // 并发执行所有工具调用（不相互依赖的批量操作）
+                self.state = AgentState::ExecutingTool {
+                    tool_call_id: String::new(),
+                    tool_name: String::new(),
+                    tool_round: current_round + 1,
+                    start_time: Instant::now(),
+                };
+                emitter.emit_state_changed("executing");
+
                 let cancel = self.cancellation_token.clone();
                 let workspace = self.workspace_root.clone();
                 let timeout = self.agent_config.tool_timeout_ms;
@@ -684,6 +718,7 @@ impl AgentEngine {
         self.state = AgentState::Done {
             elapsed_ms: summary.elapsed_ms,
         };
+        emitter.emit_state_changed("idle");
 
         info!(
             "Agent 运行完成：{} 个工具调用，api {} tokens，context {} tokens，{}ms",
@@ -905,4 +940,7 @@ impl EventEmitter for NoOpEmitter {
     fn emit_compacting(&self, _current_tokens: usize, _threshold: usize) {}
     fn emit_compacted(&self, _new_tokens: usize) {}
     fn emit_approval_needed(&self, _tool_name: &str, _args: &Value) {}
+    fn emit_state_changed(&self, _state: &str) {}
+    fn emit_propose_edit(&self, _edit_id: &str, _file_path: &str, _original: &str, _new: &str) {}
+    fn emit_context_updated(&self, _files: &[ContextFileEntry]) {}
 }
