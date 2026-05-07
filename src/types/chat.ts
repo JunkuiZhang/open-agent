@@ -9,6 +9,7 @@ export type Role = "system" | "user" | "assistant" | "tool" | "thinking";
 export type AgentState =
   | "idle"
   | "thinking"
+  | "executing"
   | "executing_tool"
   | "responding"
   | "done"
@@ -73,4 +74,20 @@ export interface ContextStats {
     tools: number;
     messages: number;
   };
+}
+
+/** 工具审批请求 */
+export interface ApprovalRequest {
+  tool: string;
+  args: Record<string, unknown>;
+  diff?: {
+    original: string;
+    new: string;
+  };
+}
+
+/** 上下文文件（Context Radar 用） */
+export interface ContextFile {
+  path: string;
+  tokens?: number;
 }

@@ -255,30 +255,19 @@ impl EventEmitter for TauriEventEmitter {
         );
     }
 
-    fn emit_approval_needed(&self, tool_name: &str, args: &serde_json::Value) {
+    fn emit_approval_needed(&self, tool_name: &str, args: &serde_json::Value, diff: Option<serde_json::Value>) {
         self.emit(
             "agent:approval_needed",
             serde_json::json!({
                 "tool": tool_name,
                 "args": args,
+                "diff": diff,
             }),
         );
     }
 
     fn emit_state_changed(&self, state: &str) {
         self.emit(EVENT_STATE_CHANGED, serde_json::json!({ "state": state }));
-    }
-
-    fn emit_propose_edit(&self, edit_id: &str, file_path: &str, original: &str, new: &str) {
-        self.emit(
-            EVENT_PROPOSE_EDIT,
-            serde_json::json!({
-                "editId": edit_id,
-                "filePath": file_path,
-                "original": original,
-                "new": new,
-            }),
-        );
     }
 
     fn emit_context_updated(

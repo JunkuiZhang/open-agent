@@ -45,11 +45,9 @@ pub trait EventEmitter: Send + Sync {
     /// 上下文压缩完成
     fn emit_compacted(&self, new_tokens: usize);
     /// 工具需要用户审批
-    fn emit_approval_needed(&self, tool_name: &str, args: &Value);
+    fn emit_approval_needed(&self, tool_name: &str, args: &Value, diff: Option<Value>);
     /// Agent 整体状态流转（thinking / executing / responding / idle / error）
     fn emit_state_changed(&self, state: &str);
-    /// 文件修改提议（propose-then-apply 流程）
-    fn emit_propose_edit(&self, edit_id: &str, file_path: &str, original: &str, new: &str);
     /// 上下文文件列表变更
     fn emit_context_updated(&self, files: &[ContextFileEntry]);
 }
@@ -207,7 +205,8 @@ impl AgentEngine {
     async fn request_approval(
         &self,
         tool_name: &str,
-        _args: &Value,
+        args: &Value,
+        diff: Option<Value>,
         emitter: &dyn EventEmitter,
     ) -> bool {
         let (tx, rx) = oneshot::channel();
@@ -219,7 +218,7 @@ impl AgentEngine {
             }
         }
 
-        emitter.emit_approval_needed(tool_name, _args);
+        emitter.emit_approval_needed(tool_name, args, diff);
 
         match rx.await {
             Ok(approved) => approved,
@@ -664,16 +663,18 @@ impl AgentEngine {
                             }
                         };
 
-                        let edit_id = Uuid::new_v4().to_string();
                         let file_path = proposal["file_path"].as_str().unwrap_or("");
                         let original = proposal["original"].as_str().unwrap_or("");
                         let new_content = proposal["new"].as_str().unwrap_or("");
 
-                        emitter.emit_propose_edit(&edit_id, file_path, original, new_content);
+                        let diff = serde_json::json!({
+                            "original": original,
+                            "new": new_content
+                        });
 
-                        // Phase 2: 等待用户审查
+                        // Phase 2: 等待用户审查（走统一审批通道，附带 diff）
                         if self
-                            .request_approval(&call.function.name, &args, emitter)
+                            .request_approval(&call.function.name, &args, Some(diff), emitter)
                             .await
                         {
                             approved_calls.push(call.clone());
@@ -689,7 +690,7 @@ impl AgentEngine {
                         let args: Value =
                             serde_json::from_str(&call.function.arguments).unwrap_or_default();
                         if !self
-                            .request_approval(&call.function.name, &args, emitter)
+                            .request_approval(&call.function.name, &args, None, emitter)
                             .await
                         {
                             info!("用户拒绝了工具调用：{}", call.function.name);
@@ -1095,8 +1096,7 @@ impl EventEmitter for NoOpEmitter {
     fn emit_error(&self, _message: &str, _code: &str, _recoverable: bool) {}
     fn emit_compacting(&self, _current_tokens: usize, _threshold: usize) {}
     fn emit_compacted(&self, _new_tokens: usize) {}
-    fn emit_approval_needed(&self, _tool_name: &str, _args: &Value) {}
+    fn emit_approval_needed(&self, _tool_name: &str, _args: &Value, _diff: Option<Value>) {}
     fn emit_state_changed(&self, _state: &str) {}
-    fn emit_propose_edit(&self, _edit_id: &str, _file_path: &str, _original: &str, _new: &str) {}
     fn emit_context_updated(&self, _files: &[ContextFileEntry]) {}
 }

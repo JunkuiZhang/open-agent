@@ -27,7 +27,7 @@ export function toolDetail(name: string, args: Record<string, unknown>): string 
     case "write_file":
     case "edit_file":
     case "list_dir":
-      detail = path ? (path.split("/").pop() || path) : "";
+      detail = path ? path : "";
       break;
     case "bash":
       detail = cmd ? (cmd.length > 60 ? cmd.slice(0, 60) + "..." : cmd) : "";

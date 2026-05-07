@@ -27,8 +27,6 @@ pub const EVENT_COMPACTING: &str = "agent:compacting";
 pub const EVENT_COMPACTED: &str = "agent:compacted";
 /// Agent 状态变更
 pub const EVENT_STATE_CHANGED: &str = "agent:state_changed";
-/// 文件修改提议
-pub const EVENT_PROPOSE_EDIT: &str = "agent:propose_edit";
 /// 上下文文件列表变更
 pub const EVENT_CONTEXT_UPDATED: &str = "context:updated";
 /// 工作空间变更

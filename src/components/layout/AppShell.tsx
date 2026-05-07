@@ -4,17 +4,26 @@
 import { type ReactNode } from "react";
 import Sidebar from "./Sidebar";
 import StatusBar from "./StatusBar";
+import DiffCanvas from "./DiffCanvas";
 
 export default function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--color-bg)] text-[var(--color-text)]">
-      {/* 左侧边栏 */}
-      <Sidebar />
-      {/* 主内容区 */}
-      <div className="flex flex-1 flex-col min-w-0">
-        <main className="flex-1 overflow-hidden">{children}</main>
-        <StatusBar />
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--color-bg)] text-[var(--color-text)]">
+      <div className="flex flex-1 overflow-hidden min-h-0">
+        {/* 左侧边栏 (包含 Radar 和 History) */}
+        <Sidebar />
+        
+        {/* 中间主内容区 (Chat Stream) */}
+        <main className="flex flex-1 flex-col min-w-0 relative">
+          {children}
+        </main>
+        
+        {/* 右侧画布区 (Diffs) */}
+        <DiffCanvas />
       </div>
+      
+      {/* 底部状态栏 */}
+      <StatusBar />
     </div>
   );
 }

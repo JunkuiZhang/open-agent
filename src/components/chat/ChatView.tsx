@@ -12,20 +12,24 @@ export default function ChatView() {
   const isCompacting = useChatStore((s) => s.isCompacting);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col relative bg-[var(--color-bg)]">
       {isCompacting && (
-        <div className="flex items-center gap-2 bg-yellow-50 px-4 py-2 text-xs text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200 border-b border-yellow-200">
+        <div className="flex items-center gap-2 bg-yellow-50 px-4 py-2 text-xs text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200 border-b border-[var(--color-border)] shadow-sm z-10">
           <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-yellow-500" />
           正在压缩上下文，生成对话摘要...
         </div>
       )}
+      
       <MessageList messages={messages} isGenerating={isGenerating} />
-      <ChatInput
-        onSend={sendMessage}
-        onCancel={cancel}
-        isGenerating={isGenerating}
-        disabled={agentState === "error"}
-      />
+
+      <div className="shrink-0 bg-[var(--color-bg)] z-10 shadow-[0_-10px_20px_rgba(0,0,0,0.02)] border-t border-[var(--color-border)]/50">
+        <ChatInput
+          onSend={sendMessage}
+          onCancel={cancel}
+          isGenerating={isGenerating}
+          disabled={agentState === "error"}
+        />
+      </div>
       <ApprovalDialog />
     </div>
   );

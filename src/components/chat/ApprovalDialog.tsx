@@ -1,30 +1,25 @@
 /**
  * 工具审批对话框 — edit 模式下对非只读工具弹出确认。
  */
-import { useState } from "react";
-import { useTauriEvent } from "../../hooks/useTauriEvent";
+import { useChatStore } from "../../stores/chatStore";
 import { approveTool, denyTool } from "../../lib/api";
 import { toolLabel } from "../../lib/toolLabels";
 
-interface ApprovalRequest {
-  tool: string;
-  args: Record<string, unknown>;
-}
-
 export default function ApprovalDialog() {
-  const [pending, setPending] = useState<ApprovalRequest | null>(null);
+  const { pendingApprovals, removePendingApproval } = useChatStore();
 
-  useTauriEvent<ApprovalRequest>("agent:approval_needed", (event) => {
-    setPending(event);
-  });
+  // 找出第一个没有 diff 的审批请求（针对普通工具，如 bash）
+  const pending = pendingApprovals.find((a) => !a.diff);
 
   const handleApprove = async () => {
-    setPending(null);
+    if (!pending) return;
+    removePendingApproval(pending.tool, pending.args);
     await approveTool();
   };
 
   const handleDeny = async () => {
-    setPending(null);
+    if (!pending) return;
+    removePendingApproval(pending.tool, pending.args);
     await denyTool();
   };
 

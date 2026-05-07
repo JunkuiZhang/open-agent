@@ -16,10 +16,13 @@ import { useTauriEvent } from "../../hooks/useTauriEvent";
 import type { ConversationSummary } from "../../types/chat";
 import type { AgentDoneEvent } from "../../types/events";
 import SettingsPanel from "../settings/SettingsPanel";
+import ContextRadar from "./ContextRadar";
 
 export default function Sidebar() {
-  const { activeId, setActiveId, setMessages, setStreamBuffer, setAgentState, setIsGenerating, setWorkspacePath } =
-    useChatStore();
+  const { 
+    activeId, setActiveId, setMessages, setStreamBuffer, setAgentState, setIsGenerating, setWorkspacePath,
+    leftPanelOpen, setLeftPanelOpen, activeLeftTab, setActiveLeftTab 
+  } = useChatStore();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -104,19 +107,55 @@ export default function Sidebar() {
     startRename(id, title);
   };
 
+  if (!leftPanelOpen) {
+    return (
+      <aside className="flex w-12 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] py-4">
+        <button onClick={() => setLeftPanelOpen(true)} className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="展开侧边栏">
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <>
       <aside className="flex w-64 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
-        <div className="p-3">
-          <button
-            onClick={handleNew}
-            className="w-full flex items-center justify-center gap-2 rounded-lg bg-black/5 dark:bg-white/5 px-4 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-          >
-            <span className="text-[var(--color-text-secondary)]">+</span> 新建对话
+        <div className="flex items-center justify-between px-3 pt-3 pb-1">
+          <div className="flex space-x-1 rounded-lg bg-black/5 dark:bg-white/5 p-1 w-full">
+            <button
+              onClick={() => setActiveLeftTab("context")}
+              className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                activeLeftTab === "context" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"
+              }`}
+            >
+              Context
+            </button>
+            <button
+              onClick={() => setActiveLeftTab("history")}
+              className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                activeLeftTab === "history" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"
+              }`}
+            >
+              History
+            </button>
+          </div>
+          <button onClick={() => setLeftPanelOpen(false)} className="ml-2 p-1.5 rounded-md text-[var(--color-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 transition-colors" title="收起侧边栏">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2">
+        {activeLeftTab === "history" ? (
+          <>
+            <div className="p-3">
+              <button
+                onClick={handleNew}
+                className="w-full flex items-center justify-center gap-2 rounded-lg bg-black/5 dark:bg-white/5 px-4 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+              >
+                <span className="text-[var(--color-text-secondary)]">+</span> 新建对话
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-2">
           {conversations.map((conv) => (
             <div
               key={conv.id}
@@ -161,7 +200,11 @@ export default function Sidebar() {
               </div>
             </div>
           ))}
-        </div>
+            </div>
+          </>
+        ) : (
+          <ContextRadar />
+        )}
 
         <div className="border-t border-[var(--color-border)] p-3">
           <button

@@ -16,7 +16,13 @@ import type {
   AgentErrorEvent,
 } from "../types/events";
 import { toolLabel, toolDetail } from "../lib/toolLabels";
-import type { Message } from "../types/chat";
+import type {
+  ConversationSummary,
+  Message,
+  AgentState,
+  ContextFile,
+  ApprovalRequest,
+} from "../types/chat";
 
 export function useChat() {
   const {
@@ -32,6 +38,8 @@ export function useChat() {
     setActiveId,
     setLastUsage,
     setIsCompacting,
+    addPendingApproval,
+    setActiveContext,
   } = useChatStore();
 
   // 当前活跃的 thinking 消息 ID（用于流式更新）
@@ -44,6 +52,21 @@ export function useChat() {
   });
   useTauriEvent("agent:compacted", () => {
     setIsCompacting(false);
+  });
+
+  // 新增：监听 Agent 状态变更
+  useTauriEvent<{ state: AgentState }>("agent:state_changed", (event) => {
+    setAgentState(event.state);
+  });
+
+  // 新增：监听需要审批的工具
+  useTauriEvent<ApprovalRequest>("agent:approval_needed", (event) => {
+    addPendingApproval(event);
+  });
+
+  // 新增：监听上下文更新
+  useTauriEvent<{ files: ContextFile[] }>("context:updated", (event) => {
+    setActiveContext(event.files);
   });
 
   // 监听推理/思考内容（DeepSeek thinking mode）

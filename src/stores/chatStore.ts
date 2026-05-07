@@ -5,7 +5,7 @@
  */
 
 import { create } from "zustand";
-import type { ConversationSummary, Message, AgentState, ContextStats } from "../types/chat";
+import type { ConversationSummary, Message, AgentState, ContextStats, ContextFile, ApprovalRequest } from "../types/chat";
 
 interface ChatState {
   conversations: ConversationSummary[];
@@ -21,6 +21,13 @@ interface ChatState {
   isCompacting: boolean;
   permissionMode: "auto" | "edit";
   theme: "light" | "dark" | "system";
+  
+  // 3-Panel Layout States
+  activeContext: ContextFile[];
+  pendingApprovals: ApprovalRequest[];
+  leftPanelOpen: boolean;
+  rightPanelOpen: boolean;
+  activeLeftTab: "context" | "history";
 
   setConversations: (conversations: ConversationSummary[]) => void;
   setActiveId: (id: string | null) => void;
@@ -38,6 +45,13 @@ interface ChatState {
   setPermissionMode: (mode: "auto" | "edit") => void;
   setWorkspacePath: (path: string | null) => void;
   setTheme: (theme: "light" | "dark" | "system") => void;
+  
+  setActiveContext: (files: ContextFile[]) => void;
+  addPendingApproval: (approval: ApprovalRequest) => void;
+  removePendingApproval: (tool: string, args: Record<string, unknown>) => void;
+  setLeftPanelOpen: (open: boolean) => void;
+  setRightPanelOpen: (open: boolean) => void;
+  setActiveLeftTab: (tab: "context" | "history") => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -54,6 +68,12 @@ export const useChatStore = create<ChatState>((set) => ({
   isCompacting: false,
   permissionMode: "edit",
   theme: (localStorage.getItem("theme") as "light" | "dark" | "system") || "light",
+  
+  activeContext: [],
+  pendingApprovals: [],
+  leftPanelOpen: true,
+  rightPanelOpen: false,
+  activeLeftTab: "history",
 
   setConversations: (conversations) => set({ conversations }),
   setActiveId: (activeId) => set({ activeId }),
@@ -88,4 +108,37 @@ export const useChatStore = create<ChatState>((set) => ({
     localStorage.setItem("theme", theme);
     set({ theme });
   },
+
+  setActiveContext: (activeContext) => set({ activeContext }),
+  
+  addPendingApproval: (approval) =>
+    set((state) => {
+      // 避免重复的 pending approval
+      const others = state.pendingApprovals.filter(
+        (a) => a.tool !== approval.tool || JSON.stringify(a.args) !== JSON.stringify(approval.args)
+      );
+      // 如果带有 diff（文件修改），自动打开右侧面板
+      return { 
+        pendingApprovals: [...others, approval],
+        ...(approval.diff ? { rightPanelOpen: true } : {})
+      };
+    }),
+    
+  removePendingApproval: (tool, args) =>
+    set((state) => {
+      const remaining = state.pendingApprovals.filter(
+        (a) => a.tool !== tool || JSON.stringify(a.args) !== JSON.stringify(args)
+      );
+      // 如果没有剩下的文件修改，可以选择关闭右侧面板，但也可以保留让用户看 diff 记录。
+      // 这里为了简便，如果没有任何 pending approval 且面板之前是被自动打开的，可以考虑不强制关闭，或者只有当关闭最后一个 diff 时关闭。
+      const hasDiff = remaining.some(a => a.diff);
+      return { 
+        pendingApprovals: remaining,
+        ...(!hasDiff && state.pendingApprovals.some(a => a.diff) ? { rightPanelOpen: false } : {})
+      };
+    }),
+
+  setLeftPanelOpen: (leftPanelOpen) => set({ leftPanelOpen }),
+  setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
+  setActiveLeftTab: (activeLeftTab) => set({ activeLeftTab }),
 }));

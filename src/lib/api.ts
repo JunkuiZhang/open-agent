@@ -69,15 +69,7 @@ export async function denyTool(): Promise<void> {
   return invoke("deny_tool");
 }
 
-/** 应用提议的文件修改 */
-export async function applyProposedEdit(editId: string): Promise<void> {
-  return invoke("apply_proposed_edit", { editId });
-}
 
-/** 拒绝提议的文件修改 */
-export async function rejectProposedEdit(editId: string): Promise<void> {
-  return invoke("reject_proposed_edit", { editId });
-}
 
 /** 获取当前 Agent 上下文中的文件列表 */
 export async function getActiveContext(): Promise<
