@@ -181,10 +181,11 @@ impl EventEmitter for TauriEventEmitter {
         );
     }
 
-    fn emit_tool_result(&self, name: &str, content: &str, is_error: bool, duration_ms: u64) {
+    fn emit_tool_result(&self, id: &str, name: &str, content: &str, is_error: bool, duration_ms: u64) {
         self.emit(
             EVENT_TOOL_RESULT,
             serde_json::json!({
+                "id": id,
                 "name": name,
                 "content": content,
                 "isError": is_error,

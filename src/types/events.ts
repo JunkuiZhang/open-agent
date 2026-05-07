@@ -26,6 +26,7 @@ export interface AgentToolCallEvent {
 
 /** 工具结果事件 */
 export interface AgentToolResultEvent {
+  id: string;
   name: string;
   content: string;
   isError: boolean;

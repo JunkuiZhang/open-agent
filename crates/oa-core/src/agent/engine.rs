@@ -33,7 +33,7 @@ pub trait EventEmitter: Send + Sync {
     /// 工具调用开始
     fn emit_tool_call(&self, id: &str, name: &str, arguments: &Value);
     /// 工具执行完成
-    fn emit_tool_result(&self, name: &str, content: &str, is_error: bool, duration_ms: u64);
+    fn emit_tool_result(&self, id: &str, name: &str, content: &str, is_error: bool, duration_ms: u64);
     /// 助手最终文本回复
     fn emit_message(&self, content: &str, usage: Option<&TokenUsage>);
     /// 本轮生成完成（传递完整 RunSummary，避免参数膨胀）
@@ -579,6 +579,7 @@ impl AgentEngine {
                             );
 
                             emitter.emit_tool_result(
+                                &call.id,
                                 &call.function.name,
                                 &result.content,
                                 result.is_error,
@@ -893,7 +894,8 @@ impl EventEmitter for NoOpEmitter {
     fn emit_reasoning(&self, _delta: &str) {}
     fn emit_token(&self, _delta: &str) {}
     fn emit_tool_call(&self, _id: &str, _name: &str, _arguments: &Value) {}
-    fn emit_tool_result(&self, _name: &str, _content: &str, _is_error: bool, _duration_ms: u64) {}
+    fn emit_tool_result(&self, _id: &str, _name: &str, _content: &str, _is_error: bool, _duration_ms: u64) {
+    }
     fn emit_message(&self, _content: &str, _usage: Option<&TokenUsage>) {}
     fn emit_done(&self, _summary: &RunSummary) {}
     fn emit_error(&self, _message: &str, _code: &str, _recoverable: bool) {}

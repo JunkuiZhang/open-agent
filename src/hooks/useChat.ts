@@ -95,8 +95,8 @@ export function useChat() {
   // 监听工具结果
   useTauriEvent<AgentToolResultEvent>("agent:tool_result", (event) => {
     const msgs = useChatStore.getState().messages;
-    const match = [...msgs].reverse().find(
-      (m) => m.role === "tool" && m.toolCallId,
+    const match = msgs.find(
+      (m) => m.role === "tool" && m.toolCallId === event.id,
     );
     if (match) {
       const status = event.isError ? "失败" : "完成";
