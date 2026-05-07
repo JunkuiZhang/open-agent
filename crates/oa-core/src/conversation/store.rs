@@ -5,12 +5,21 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use tracing::debug;
 use uuid::Uuid;
 
 use super::message::{Conversation, ConversationSummary, Message};
+
+/// 原子写入文件：先写临时文件，再 rename。避免崩溃时文件损坏。
+fn atomic_write(path: &Path, json: &str) -> Result<(), io::Error> {
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, json)?;
+    fs::rename(&tmp, path)?;
+    Ok(())
+}
 
 /// 对话存储管理
 pub struct ConversationStore {
@@ -83,7 +92,7 @@ impl ConversationStore {
         let json = serde_json::to_string_pretty(&summaries)
             .map_err(|e| StoreError::Serialize { source: e })?;
 
-        fs::write(&self.index_path, &json).map_err(|e| StoreError::Write {
+        atomic_write(&self.index_path, &json).map_err(|e| StoreError::Write {
             path: self.index_path.clone(),
             source: e,
         })?;
@@ -100,7 +109,7 @@ impl ConversationStore {
         Ok(self.conversations.get(&id).unwrap())
     }
 
-    /// 追加消息到对话
+    /// 追加消息到对话。保存对话文件但不刷新索引（索引仅在 create/delete 时更新）。
     pub fn append_message(&mut self, conv_id: Uuid, message: Message) -> Result<(), StoreError> {
         let conv = self
             .conversations
@@ -108,7 +117,6 @@ impl ConversationStore {
             .ok_or(StoreError::NotFound(conv_id))?;
         conv.push_message(message);
         self.save_conversation(conv_id)?;
-        self.save_index()?;
         Ok(())
     }
 
@@ -190,7 +198,7 @@ impl ConversationStore {
         let json =
             serde_json::to_string_pretty(conv).map_err(|e| StoreError::Serialize { source: e })?;
 
-        fs::write(&file_path, &json).map_err(|e| StoreError::Write {
+        atomic_write(&file_path, &json).map_err(|e| StoreError::Write {
             path: file_path,
             source: e,
         })?;
