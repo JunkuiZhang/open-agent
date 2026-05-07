@@ -1,31 +1,31 @@
 @import "tailwindcss";
 
-/* 全局样式变量 */
+/* 极简高级浅色主题 (参考 Claude Code/Codex) */
 :root {
   --color-bg: #ffffff;
-  --color-bg-secondary: #f8f9fa;
-  --color-text: #1a1a2e;
-  --color-text-secondary: #6b7280;
-  --color-border: #e5e7eb;
-  --color-accent: #6366f1;
-  --color-user-msg: #eef2ff;
-  --color-assistant-msg: #f8f9fa;
-  --color-tool-call: #fef3c7;
-  --color-error: #fecaca;
+  --color-bg-secondary: #f4f4f5; /* zinc-100 */
+  --color-text: #0f172a; /* slate-900 */
+  --color-text-secondary: #64748b; /* slate-500 */
+  --color-border: #e2e8f0; /* slate-200 */
+  --color-accent: #4f46e5; /* indigo-600 */
+  --color-user-msg: #f8fafc; /* slate-50 */
+  --color-assistant-msg: transparent;
+  --color-tool-call: #fefce8; /* yellow-50 */
+  --color-error: #fef2f2; /* red-50 */
 }
 
-/* 深色主题（未来实现） */
+/* 深色主题 */
 .dark {
-  --color-bg: #1a1a2e;
-  --color-bg-secondary: #16213e;
-  --color-text: #e0e0e0;
-  --color-text-secondary: #9ca3af;
-  --color-border: #374151;
-  --color-accent: #818cf8;
-  --color-user-msg: #1e1b4b;
-  --color-assistant-msg: #1f2937;
-  --color-tool-call: #78350f;
-  --color-error: #7f1d1d;
+  --color-bg: #09090b; /* zinc-950 */
+  --color-bg-secondary: #18181b; /* zinc-900 */
+  --color-text: #fafafa; /* zinc-50 */
+  --color-text-secondary: #a1a1aa; /* zinc-400 */
+  --color-border: #27272a; /* zinc-800 */
+  --color-accent: #6366f1; /* indigo-500 */
+  --color-user-msg: #18181b;
+  --color-assistant-msg: transparent;
+  --color-tool-call: #291e00; /* dark amber bg */
+  --color-error: #3f1616;
 }
 
 body {
@@ -33,11 +33,33 @@ body {
   padding: 0;
   background-color: var(--color-bg);
   color: var(--color-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code, pre {
+  font-family: "JetBrains Mono", "Fira Code", Menlo, Monaco, Consolas, "Courier New", monospace !important;
 }
 
 #root {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+}
+
+/* 自定义滚动条，使其更高级、更隐蔽 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-secondary);
 }

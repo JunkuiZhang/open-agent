@@ -26,7 +26,7 @@ export default function StatusBar() {
   const usagePct = contextTokens > 0 ? (contextTokens / contextWindow) * 100 : 0;
 
   return (
-    <div className="relative flex h-7 items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-4 text-xs text-[var(--color-text-secondary)]">
+    <div className="relative flex h-8 items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-bg)] px-4 text-[11px] text-[var(--color-text-secondary)]">
       <div className="flex items-center gap-2">
         <span
           className={`inline-block h-1.5 w-1.5 rounded-full ${
@@ -47,18 +47,18 @@ export default function StatusBar() {
           </span>
         )}
         {/* 上下文用量指示条 */}
-        <div className="flex items-center gap-1">
-          <div className="h-1.5 w-12 overflow-hidden rounded-full bg-[var(--color-bg)]">
+        <div className="flex items-center gap-1.5">
+          <div className="h-1 w-16 overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
             <div
               className="h-full rounded-full transition-all duration-500"
               style={{
                 width: `${Math.min(usagePct, 100)}%`,
-                backgroundColor: usagePct > 80 ? "#f87171" : usagePct > 50 ? "#fbbf24" : "#6366f1",
+                backgroundColor: usagePct > 80 ? "#f87171" : usagePct > 50 ? "#fbbf24" : "var(--color-accent)",
               }}
             />
           </div>
           {lastUsage && (
-            <span className="font-mono">
+            <span className="font-mono text-[10px]">
               {contextTokens >= 1000
                 ? `${(contextTokens / 1000).toFixed(1)}k`
                 : contextTokens}
@@ -69,10 +69,10 @@ export default function StatusBar() {
         {/* 权限模式切换 */}
         <button
           onClick={() => setPermissionMode(permissionMode === "auto" ? "edit" : "auto")}
-          className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+          className={`rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
             permissionMode === "auto"
-              ? "bg-green-100 text-green-700 hover:bg-green-200"
-              : "bg-yellow-100 text-yellow-700 hover:bg-yellow-200"
+              ? "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400"
+              : "border-yellow-500/30 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
           }`}
           title={permissionMode === "auto" ? "自动批准所有工具" : "写入/命令需确认"}
         >

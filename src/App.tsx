@@ -10,8 +10,20 @@ import { useChatStore } from "./stores/chatStore";
 import { listConversations, getWorkspace, getConfig } from "./lib/api";
 
 export default function App() {
-  const { activeId, setConversations, setWorkspacePath, setActiveModelName, setActiveAgentName } =
+  const { activeId, setConversations, setWorkspacePath, setActiveModelName, setActiveAgentName, theme } =
     useChatStore();
+
+  // 监听并应用主题
+  useEffect(() => {
+    const root = window.document.documentElement;
+    root.classList.remove("light", "dark");
+    if (theme === "system") {
+      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      root.classList.add(systemTheme);
+    } else {
+      root.classList.add(theme);
+    }
+  }, [theme]);
 
   // 加载对话列表
   useEffect(() => {

@@ -313,12 +313,24 @@ function GeneralSection({
   onChange: (c: AppConfig) => void;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div>
-        <label className="text-xs text-[var(--color-text-secondary)]">保留最近消息数</label>
+        <label className="mb-1 block text-xs text-[var(--color-text-secondary)]">界面主题</label>
+        <select
+          value={useChatStore.getState().theme}
+          onChange={(e) => useChatStore.getState().setTheme(e.target.value as any)}
+          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1.5 text-xs outline-none focus:border-[var(--color-accent)]"
+        >
+          <option value="light">浅色 (Light)</option>
+          <option value="dark">深色 (Dark)</option>
+          <option value="system">跟随系统 (System)</option>
+        </select>
+      </div>
+      <div>
+        <label className="mb-1 block text-xs text-[var(--color-text-secondary)]">保留最近消息数</label>
         <input type="number" value={config.context.keep_recent_messages}
           onChange={(e) => onChange({ ...config, context: { ...config.context, keep_recent_messages: parseInt(e.target.value) || 20 } })}
-          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none"
+          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1.5 text-xs outline-none focus:border-[var(--color-accent)]"
         />
       </div>
     </div>

@@ -110,9 +110,9 @@ export default function Sidebar() {
         <div className="p-3">
           <button
             onClick={handleNew}
-            className="w-full rounded-lg border border-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white transition-colors"
+            className="w-full flex items-center justify-center gap-2 rounded-lg bg-black/5 dark:bg-white/5 px-4 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
           >
-            + 新建对话
+            <span className="text-[var(--color-text-secondary)]">+</span> 新建对话
           </button>
         </div>
 
@@ -125,8 +125,8 @@ export default function Sidebar() {
               onContextMenu={(e) => handleContextMenu(e, conv.id, conv.title)}
               className={`group mb-1 cursor-pointer rounded-lg px-3 py-2 text-sm transition-colors ${
                 activeId === conv.id
-                  ? "bg-[var(--color-accent)] text-white"
-                  : "hover:bg-[var(--color-border)]"
+                  ? "bg-black/5 dark:bg-white/10 text-[var(--color-text)] font-medium"
+                  : "text-[var(--color-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--color-text)]"
               }`}
             >
               <div className="flex items-center justify-between">
@@ -156,7 +156,7 @@ export default function Sidebar() {
                   ✕
                 </button>
               </div>
-              <div className="mt-0.5 text-xs opacity-50">
+              <div className="mt-0.5 text-xs opacity-50 font-normal">
                 {conv.messageCount} 条消息
               </div>
             </div>
@@ -166,7 +166,7 @@ export default function Sidebar() {
         <div className="border-t border-[var(--color-border)] p-3">
           <button
             onClick={() => setShowSettings(true)}
-            className="w-full rounded-lg px-4 py-2 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-border)] transition-colors"
+            className="w-full rounded-lg px-4 py-2 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--color-text)] transition-colors"
           >
             设置
           </button>

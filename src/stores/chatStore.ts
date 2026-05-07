@@ -20,6 +20,7 @@ interface ChatState {
   activeAgentName: string;
   isCompacting: boolean;
   permissionMode: "auto" | "edit";
+  theme: "light" | "dark" | "system";
 
   setConversations: (conversations: ConversationSummary[]) => void;
   setActiveId: (id: string | null) => void;
@@ -36,6 +37,7 @@ interface ChatState {
   setIsCompacting: (v: boolean) => void;
   setPermissionMode: (mode: "auto" | "edit") => void;
   setWorkspacePath: (path: string | null) => void;
+  setTheme: (theme: "light" | "dark" | "system") => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -51,6 +53,7 @@ export const useChatStore = create<ChatState>((set) => ({
   activeAgentName: "编程助手",
   isCompacting: false,
   permissionMode: "edit",
+  theme: (localStorage.getItem("theme") as "light" | "dark" | "system") || "light",
 
   setConversations: (conversations) => set({ conversations }),
   setActiveId: (activeId) => set({ activeId }),
@@ -80,4 +83,9 @@ export const useChatStore = create<ChatState>((set) => ({
   setPermissionMode: (permissionMode) => set({ permissionMode }),
 
   setWorkspacePath: (workspacePath) => set({ workspacePath }),
+
+  setTheme: (theme) => {
+    localStorage.setItem("theme", theme);
+    set({ theme });
+  },
 }));

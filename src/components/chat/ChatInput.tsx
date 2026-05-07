@@ -139,27 +139,27 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
   };
 
   return (
-    <div className="relative border-t border-[var(--color-border)] bg-[var(--color-bg)] p-4">
+    <div className="relative bg-[var(--color-bg)] p-4 pt-2">
       {/* 命令提示下拉 */}
       {showCommands && filteredCommands.length > 0 && (
-        <div className="absolute bottom-full left-4 right-4 mb-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg">
+        <div className="absolute bottom-full left-4 mb-2 w-64 overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-1 shadow-xl">
           {filteredCommands.map((cmd, i) => (
             <button
               key={cmd}
               onClick={() => executeSlashCommand(cmd)}
-              className={`w-full px-4 py-2 text-left text-sm ${
+              className={`w-full rounded-lg px-3 py-2 text-left text-sm transition-colors ${
                 i === selectedIndex
-                  ? "bg-[var(--color-accent)] text-white"
-                  : "hover:bg-[var(--color-border)] text-[var(--color-text)]"
+                  ? "bg-black/5 dark:bg-white/10 font-medium text-[var(--color-text)]"
+                  : "text-[var(--color-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--color-text)]"
               }`}
             >
-              <span className="font-mono font-medium">/{cmd}</span>
+              <span className="font-mono">/{cmd}</span>
             </button>
           ))}
         </div>
       )}
 
-      <div className="flex items-end gap-2">
+      <div className="flex flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-2 shadow-sm transition-all focus-within:border-[var(--color-accent)] focus-within:ring-1 focus-within:ring-[var(--color-accent)]">
         <textarea
           ref={textareaRef}
           value={input}
@@ -168,27 +168,33 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
             handleInput();
           }}
           onKeyDown={handleKeyDown}
-          placeholder="输入消息... (/ 查看命令，Enter 发送，Shift+Enter 换行)"
+          placeholder="输入消息... (/ 查看命令)"
           disabled={disabled}
           rows={1}
-          className="flex-1 resize-none rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-4 py-2.5 text-sm outline-none focus:border-[var(--color-accent)] disabled:opacity-50"
+          className="max-h-64 min-h-[44px] w-full resize-none bg-transparent px-2 py-2 text-sm outline-none disabled:opacity-50"
         />
-        {isGenerating ? (
-          <button
-            onClick={onCancel}
-            className="rounded-lg bg-red-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-600 transition-colors"
-          >
-            取消
-          </button>
-        ) : (
-          <button
-            onClick={handleSend}
-            disabled={!input.trim() || disabled}
-            className="rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 transition-opacity"
-          >
-            发送
-          </button>
-        )}
+        <div className="flex items-center justify-between px-2 pt-1 pb-1">
+          <div className="text-[10px] text-[var(--color-text-secondary)] opacity-70 hidden sm:block">
+            <span className="font-mono">Enter</span> 发送, <span className="font-mono">Shift+Enter</span> 换行
+          </div>
+          <div className="flex-1 sm:hidden"></div>
+          {isGenerating ? (
+            <button
+              onClick={onCancel}
+              className="rounded bg-red-500/10 px-4 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-500/20"
+            >
+              取消
+            </button>
+          ) : (
+            <button
+              onClick={handleSend}
+              disabled={!input.trim() || disabled}
+              className="rounded bg-[var(--color-accent)] px-4 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+            >
+              发送
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

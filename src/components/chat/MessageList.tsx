@@ -66,16 +66,16 @@ function ThinkingBubble({ msg }: { msg: Message }) {
 
   return (
     <div className="mb-4 flex justify-start">
-      <div className="max-w-[85%] rounded-xl bg-[var(--color-border)] text-sm">
+      <div className="max-w-[85%] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-sm shadow-sm">
         <button
           onClick={() => setOpen(!open)}
-          className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-mono text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text)]"
         >
-          <span className="text-[10px]">{open ? "▼" : "▶"}</span>
+          <span className="text-[10px] opacity-70">{open ? "▼" : "▶"}</span>
           {isDone ? <span>已思考 {elapsed}</span> : <span>思考中{elapsed ? ` (${elapsed})` : "..."}</span>}
         </button>
         {open && (
-          <div className="border-t border-[var(--color-bg)] px-4 py-2 text-xs whitespace-pre-wrap text-[var(--color-text-secondary)] max-h-48 overflow-y-auto">
+          <div className="border-t border-[var(--color-border)] px-4 py-2.5 text-xs text-[var(--color-text-secondary)] whitespace-pre-wrap max-h-48 overflow-y-auto">
             {msg.content}
           </div>
         )}
@@ -112,22 +112,22 @@ export default function MessageList({
             className={`mb-4 flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
           >
             <div
-              className={`max-w-[85%] rounded-xl px-4 py-3 text-sm ${
+              className={`max-w-[85%] text-sm ${
                 msg.role === "user"
-                  ? "bg-[var(--color-accent)] text-white"
+                  ? "rounded-2xl bg-[var(--color-user-msg)] px-5 py-3 text-[var(--color-text)] border border-[var(--color-border)]/50 shadow-sm"
                   : msg.role === "tool"
-                    ? "bg-[var(--color-tool-call)] text-[var(--color-text)]"
-                    : "bg-[var(--color-border)] text-[var(--color-text)]"
+                    ? "rounded-xl bg-[var(--color-tool-call)] border border-[var(--color-border)]/50 px-4 py-3 text-[var(--color-text)] shadow-sm"
+                    : "px-2 py-1 text-[var(--color-text)] w-full"
               }`}
             >
               {msg.role === "tool" ? (
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex items-center gap-2 text-xs font-mono">
                   <span className={`inline-block h-2 w-2 rounded-full ${
-                    msg.toolStatus === "success" ? "bg-green-400"
-                    : msg.toolStatus === "error" ? "bg-red-400"
-                    : "animate-pulse bg-yellow-400"
+                    msg.toolStatus === "success" ? "bg-green-500"
+                    : msg.toolStatus === "error" ? "bg-red-500"
+                    : "animate-pulse bg-yellow-500"
                   }`} />
-                  <span>{msg.content}</span>
+                  <span className="opacity-90">{msg.content}</span>
                 </div>
               ) : msg.role === "user" ? (
                 <div className="whitespace-pre-wrap">{msg.content}</div>
@@ -142,9 +142,9 @@ export default function MessageList({
       {/* 流式输出 */}
       {isGenerating && streamBuffer && (
         <div className="mb-4 flex justify-start">
-          <div className="max-w-[85%] rounded-xl bg-[var(--color-border)] px-4 py-3 text-sm">
+          <div className="max-w-[85%] px-2 py-1 text-sm w-full">
             <MarkdownBody text={streamBuffer} />
-            <span className="inline-block h-4 w-0.5 animate-pulse bg-[var(--color-accent)] align-middle" />
+            <span className="inline-block h-4 w-1.5 animate-pulse bg-[var(--color-accent)] align-middle ml-1" />
           </div>
         </div>
       )}
@@ -153,8 +153,8 @@ export default function MessageList({
       {isGenerating && !streamBuffer &&
         !messages.some((m) => m.role === "thinking") && (
         <div className="mb-4 flex justify-start">
-          <div className="rounded-xl bg-[var(--color-border)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
-            思考中...
+          <div className="px-2 py-1 text-sm font-mono text-[var(--color-text-secondary)] opacity-80">
+            思考中<span className="animate-pulse">...</span>
           </div>
         </div>
       )}
