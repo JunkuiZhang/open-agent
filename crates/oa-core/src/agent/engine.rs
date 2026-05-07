@@ -548,9 +548,87 @@ impl AgentEngine {
                 let registry = self.tool_registry.clone();
 
                 // 预检查和审批（对需要用户确认的工具）
+                // 文件写入工具在 Edit 模式下走 propose-then-apply 流程
                 let mut approved_calls: Vec<crate::llm::types::ToolCall> = Vec::new();
+                let is_edit_mode =
+                    self.agent_config.permission_mode == PermissionMode::Edit;
+
                 for call in &tool_calls {
-                    if self.needs_approval(&call.function.name) {
+                    let is_fw = self
+                        .tool_registry
+                        .get(&call.function.name)
+                        .map(|t| t.is_file_writer())
+                        .unwrap_or(false);
+
+                    if is_fw && is_edit_mode {
+                        // ── propose-then-apply 流程 ──
+                        let args: Value = match serde_json::from_str(&call.function.arguments) {
+                            Ok(a) => a,
+                            Err(e) => {
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    format!("参数解析失败：{e}"),
+                                    true,
+                                ));
+                                continue;
+                            }
+                        };
+
+                        // Phase 1: dry_run 获取提议
+                        let dry_ctx = ToolContext {
+                            workspace_root: self.workspace_root.clone(),
+                            timeout_ms: self.agent_config.tool_timeout_ms,
+                            dry_run: true,
+                        };
+                        let dry_result = self
+                            .tool_registry
+                            .execute(&call.function.name, dry_ctx, args.clone())
+                            .await;
+
+                        if dry_result.is_error {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                dry_result.content,
+                                true,
+                            ));
+                            continue;
+                        }
+
+                        // 解析提议
+                        let proposal: Value = match serde_json::from_str(&dry_result.content) {
+                            Ok(v) => v,
+                            Err(_) => {
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    format!("解析提议失败：{}", dry_result.content),
+                                    true,
+                                ));
+                                continue;
+                            }
+                        };
+
+                        let edit_id = Uuid::new_v4().to_string();
+                        let file_path = proposal["file_path"].as_str().unwrap_or("");
+                        let original = proposal["original"].as_str().unwrap_or("");
+                        let new_content = proposal["new"].as_str().unwrap_or("");
+
+                        emitter.emit_propose_edit(&edit_id, file_path, original, new_content);
+
+                        // Phase 2: 等待用户审查
+                        if self
+                            .request_approval(&call.function.name, &args, emitter)
+                            .await
+                        {
+                            approved_calls.push(call.clone());
+                        } else {
+                            info!("用户拒绝了文件修改：{}", call.function.name);
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                format!("用户拒绝了对此文件的修改：{file_path}"),
+                                true,
+                            ));
+                        }
+                    } else if self.needs_approval(&call.function.name) {
                         let args: Value =
                             serde_json::from_str(&call.function.arguments).unwrap_or_default();
                         if !self
@@ -565,8 +643,10 @@ impl AgentEngine {
                             ));
                             continue;
                         }
+                        approved_calls.push(call.clone());
+                    } else {
+                        approved_calls.push(call.clone());
                     }
-                    approved_calls.push(call.clone());
                 }
 
                 let futures: Vec<_> = approved_calls
@@ -594,6 +674,7 @@ impl AgentEngine {
                             let ctx = ToolContext {
                                 workspace_root: workspace,
                                 timeout_ms: timeout,
+                                dry_run: false,
                             };
                             let start = Instant::now();
                             let result = registry.execute(&call.function.name, ctx, args).await;

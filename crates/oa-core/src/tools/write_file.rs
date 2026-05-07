@@ -36,6 +36,10 @@ impl Tool for WriteFileTool {
         })
     }
 
+    fn is_file_writer(&self) -> bool {
+        true
+    }
+
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let path_str = match args.get("path").and_then(|v| v.as_str()) {
             Some(p) => p,
@@ -49,6 +53,25 @@ impl Tool for WriteFileTool {
             Ok(p) => p,
             Err(e) => return ToolOutput::error(e),
         };
+
+        // dry_run 模式：读取已有文件内容，返回提议而不实际写入
+        if ctx.dry_run {
+            let original = if path.exists() {
+                std::fs::read_to_string(&path).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let is_new = original.is_empty();
+            let proposal = serde_json::json!({
+                "dry_run": true,
+                "file_path": path_str,
+                "original": original,
+                "new": content,
+                "is_new_file": is_new,
+            });
+            return ToolOutput::success(proposal.to_string());
+        }
+
         if let Some(parent) = path.parent() {
             if !parent.exists() {
                 if let Err(e) = std::fs::create_dir_all(parent) {

@@ -389,3 +389,41 @@ pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
         Err("没有待处理的工具审批".to_string())
     }
 }
+
+/// 应用提议的文件修改
+#[tauri::command]
+pub async fn apply_proposed_edit(
+    state: State<'_, AppState>,
+    edit_id: String,
+) -> Result<(), String> {
+    if let Some(sender) = state
+        .pending_approval
+        .lock()
+        .ok()
+        .and_then(|mut g| g.take())
+    {
+        tracing::info!("用户批准了文件修改提议：{edit_id}");
+        sender.send(true).map_err(|_| "审批通道已关闭".to_string())
+    } else {
+        Err("没有待处理的文件修改提议".to_string())
+    }
+}
+
+/// 拒绝提议的文件修改
+#[tauri::command]
+pub async fn reject_proposed_edit(
+    state: State<'_, AppState>,
+    edit_id: String,
+) -> Result<(), String> {
+    if let Some(sender) = state
+        .pending_approval
+        .lock()
+        .ok()
+        .and_then(|mut g| g.take())
+    {
+        tracing::info!("用户拒绝了文件修改提议：{edit_id}");
+        sender.send(false).map_err(|_| "审批通道已关闭".to_string())
+    } else {
+        Err("没有待处理的文件修改提议".to_string())
+    }
+}

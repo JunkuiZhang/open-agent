@@ -22,6 +22,8 @@ pub struct ToolContext {
     pub workspace_root: std::path::PathBuf,
     /// 工具执行超时（毫秒）
     pub timeout_ms: u64,
+    /// 预览模式：不实际修改文件，仅返回将要变更的内容
+    pub dry_run: bool,
 }
 
 /// 工具定义（用于发送给 LLM）
@@ -79,6 +81,12 @@ pub trait Tool: Send + Sync {
     /// 是否为只读工具（不修改文件、不执行命令）
     /// 默认 false，只读工具需要显式覆盖为 true
     fn is_read_only(&self) -> bool {
+        false
+    }
+
+    /// 是否为文件写入工具（write_file / edit_file）
+    /// 在 Edit 模式下触发 propose-then-apply 流程
+    fn is_file_writer(&self) -> bool {
         false
     }
 

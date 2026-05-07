@@ -38,6 +38,10 @@ impl Tool for EditFileTool {
         })
     }
 
+    fn is_file_writer(&self) -> bool {
+        true
+    }
+
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let path_str = match args.get("path").and_then(|v| v.as_str()) {
             Some(p) => p,
@@ -73,6 +77,19 @@ impl Tool for EditFileTool {
             ));
         }
         let new_content = content.replacen(old, new, 1);
+
+        // dry_run 模式：返回提议而不实际写入
+        if ctx.dry_run {
+            let proposal = serde_json::json!({
+                "dry_run": true,
+                "file_path": path_str,
+                "original": content,
+                "new": new_content,
+                "is_new_file": false,
+            });
+            return ToolOutput::success(proposal.to_string());
+        }
+
         match std::fs::write(&path, &new_content) {
             Ok(()) => ToolOutput::success(format!("成功编辑：{path_str}")),
             Err(e) => ToolOutput::error(format!("写入失败：{e}")),
