@@ -17,3 +17,13 @@ pub const EVENT_MESSAGE: &str = "agent:message";
 pub const EVENT_DONE: &str = "agent:done";
 /// 发生错误
 pub const EVENT_ERROR: &str = "agent:error";
+/// 推理/思考内容
+pub const EVENT_REASONING: &str = "agent:reasoning";
+/// 工具需要审批
+pub const EVENT_APPROVAL_NEEDED: &str = "agent:approval_needed";
+/// 开始压缩
+pub const EVENT_COMPACTING: &str = "agent:compacting";
+/// 压缩完成
+pub const EVENT_COMPACTED: &str = "agent:compacted";
+/// 工作空间变更
+pub const EVENT_WORKSPACE_CHANGED: &str = "workspace:changed";

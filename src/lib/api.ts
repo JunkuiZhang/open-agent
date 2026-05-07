@@ -10,7 +10,6 @@ import type {
 } from "../types/chat";
 import type { AppConfig } from "../types/config";
 import type { ToolDefinition, ToolOutput } from "../types/tool";
-import type { ProjectContext, GitStatus } from "../stores/projectStore";
 
 // ── 对话命令 ────────────────────────────────────────────────
 
@@ -85,12 +84,16 @@ export async function updateConfig(config: AppConfig): Promise<void> {
 // ── 项目命令 ────────────────────────────────────────────────
 
 /** 获取项目上下文 */
-export async function getProjectContext(path: string): Promise<ProjectContext> {
+export async function getProjectContext(
+  path: string,
+): Promise<Record<string, unknown>> {
   return invoke("get_project_context", { path });
 }
 
 /** 获取 Git 状态 */
-export async function getGitStatus(path: string): Promise<GitStatus> {
+export async function getGitStatus(
+  path: string,
+): Promise<Record<string, unknown>> {
   return invoke("get_git_status", { path });
 }
 

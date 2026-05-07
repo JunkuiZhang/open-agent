@@ -2,6 +2,7 @@
 //!
 //! AppState 结构体被 Tauri 管理并注入到命令处理器中。
 //! 包含对话存储、配置、工具注册表、LLM 客户端和取消令牌。
+use crate::events::*;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -147,7 +148,7 @@ impl TauriEventEmitter {
 impl EventEmitter for TauriEventEmitter {
     fn emit_thinking(&self, request_id: &str, message_count: usize, tool_count: usize) {
         self.emit(
-            "agent:thinking",
+            EVENT_THINKING,
             serde_json::json!({
                 "requestId": request_id,
                 "messageCount": message_count,
@@ -157,12 +158,12 @@ impl EventEmitter for TauriEventEmitter {
     }
 
     fn emit_reasoning(&self, delta: &str) {
-        self.emit("agent:reasoning", serde_json::json!({ "delta": delta }));
+        self.emit(EVENT_REASONING, serde_json::json!({ "delta": delta }));
     }
 
     fn emit_token(&self, delta: &str) {
         self.emit(
-            "agent:token",
+            EVENT_TOKEN,
             serde_json::json!({
                 "delta": delta,
             }),
@@ -171,7 +172,7 @@ impl EventEmitter for TauriEventEmitter {
 
     fn emit_tool_call(&self, id: &str, name: &str, arguments: &serde_json::Value) {
         self.emit(
-            "agent:tool_call",
+            EVENT_TOOL_CALL,
             serde_json::json!({
                 "id": id,
                 "name": name,
@@ -182,7 +183,7 @@ impl EventEmitter for TauriEventEmitter {
 
     fn emit_tool_result(&self, name: &str, content: &str, is_error: bool, duration_ms: u64) {
         self.emit(
-            "agent:tool_result",
+            EVENT_TOOL_RESULT,
             serde_json::json!({
                 "name": name,
                 "content": content,
@@ -194,7 +195,7 @@ impl EventEmitter for TauriEventEmitter {
 
     fn emit_message(&self, content: &str, usage: Option<&oa_core::llm::types::TokenUsage>) {
         self.emit(
-            "agent:message",
+            EVENT_MESSAGE,
             serde_json::json!({
                 "role": "assistant",
                 "content": content,
@@ -205,7 +206,7 @@ impl EventEmitter for TauriEventEmitter {
 
     fn emit_done(&self, summary: &oa_core::agent::engine::RunSummary) {
         self.emit(
-            "agent:done",
+            EVENT_DONE,
             serde_json::json!({
                 "conversationId": summary.conversation_id.to_string(),
                 "usage": summary.round_usage,
@@ -222,7 +223,7 @@ impl EventEmitter for TauriEventEmitter {
 
     fn emit_error(&self, message: &str, code: &str, recoverable: bool) {
         self.emit(
-            "agent:error",
+            EVENT_ERROR,
             serde_json::json!({
                 "message": message,
                 "code": code,

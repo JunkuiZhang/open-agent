@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use crate::events::{EVENT_ERROR, EVENT_WORKSPACE_CHANGED};
 use uuid::Uuid;
 
 use oa_core::config::settings::{AgentConfig, ContextConfig, PermissionMode};
@@ -168,7 +169,7 @@ pub async fn send_message(
             Err(e) => {
                 error!("Agent 运行失败：{e}");
                 let _ = app_handle.emit(
-                    "agent:error",
+                    EVENT_ERROR,
                     serde_json::json!({
                         "message": format!("{e}"),
                         "code": "agent_error",

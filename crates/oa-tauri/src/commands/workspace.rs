@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use crate::events::EVENT_WORKSPACE_CHANGED;
 use tauri::State;
 use tracing::{info, warn};
 
