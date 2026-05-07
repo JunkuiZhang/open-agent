@@ -38,11 +38,7 @@ pub async fn send_message(
     };
 
     if !conversation_exists {
-        let title = if message.len() <= 30 {
-            message.clone()
-        } else {
-            format!("{}...", &message[..30.min(message.len())])
-        };
+        let title = truncate_for_title(&message, 30);
         state
             .conversation_store
             .write()
@@ -53,11 +49,7 @@ pub async fn send_message(
         let mut store = state.conversation_store.write();
         if let Some(conv) = store.get_mut(conv_id) {
             if conv.title == "新对话" {
-                conv.title = if message.len() <= 30 {
-                    message.clone()
-                } else {
-                    format!("{}...", &message[..30.min(message.len())])
-                };
+                conv.title = truncate_for_title(&message, 30);
                 conv.updated_at = chrono::Utc::now();
             }
         }
@@ -304,6 +296,15 @@ fn cancel_current(state: &AppState) {
     if let Some(token) = state.cancellation_token.read().as_ref() {
         token.cancel();
         info!("已取消当前生成");
+    }
+}
+
+/// 按字符数安全截断（避免 UTF-8 多字节字符中间截断导致 panic）
+fn truncate_for_title(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_string()
+    } else {
+        format!("{}...", s.chars().take(max_chars).collect::<String>())
     }
 }
 

@@ -78,10 +78,15 @@ impl Tool for ReadFileTool {
             out.push_str(&format!("\n--- 第 {start}-{end} 行，共 {total} 行 ---"));
         }
         if out.len() > self.max_output_chars {
-            out.truncate(self.max_output_chars);
+            // 回退到最近的合法 UTF-8 字符边界，避免多字节字符中间截断导致 panic
+            let mut end = self.max_output_chars;
+            while end > 0 && !out.is_char_boundary(end) {
+                end -= 1;
+            }
+            out.truncate(end);
             out.push_str(&format!(
                 "\n... [结果在 {} 字符处截断]",
-                self.max_output_chars
+                end
             ));
         }
         ToolOutput::success(out)
