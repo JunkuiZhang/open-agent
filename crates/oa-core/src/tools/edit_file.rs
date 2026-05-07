@@ -41,6 +41,9 @@ impl Tool for EditFileTool {
     fn is_file_writer(&self) -> bool {
         true
     }
+    fn file_path_from_args<'a>(&self, args: &'a Value) -> Option<&'a str> {
+        args.get("path").and_then(|v| v.as_str())
+    }
 
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let path_str = match args.get("path").and_then(|v| v.as_str()) {

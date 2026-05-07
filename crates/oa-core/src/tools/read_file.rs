@@ -45,6 +45,9 @@ impl Tool for ReadFileTool {
     fn is_read_only(&self) -> bool {
         true
     }
+    fn file_path_from_args<'a>(&self, args: &'a Value) -> Option<&'a str> {
+        args.get("path").and_then(|v| v.as_str())
+    }
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let path_str = match args.get("path").and_then(|v| v.as_str()) {
             Some(p) => p,
@@ -84,10 +87,7 @@ impl Tool for ReadFileTool {
                 end -= 1;
             }
             out.truncate(end);
-            out.push_str(&format!(
-                "\n... [结果在 {} 字符处截断]",
-                end
-            ));
+            out.push_str(&format!("\n... [结果在 {} 字符处截断]", end));
         }
         ToolOutput::success(out)
     }

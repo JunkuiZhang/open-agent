@@ -293,23 +293,19 @@ impl AgentEngine {
             return;
         }
 
-        let file_path = match tool_name {
-            "read_file" | "write_file" | "edit_file" => args
-                .get("path")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string()),
-            _ => None,
+        let tool = match self.tool_registry.get(tool_name) {
+            Some(t) => t,
+            None => return,
         };
-
-        let file_path = match file_path {
-            Some(p) => p,
+        let file_path = match tool.file_path_from_args(args) {
+            Some(p) => p.to_string(),
             None => return,
         };
 
-        let status = match tool_name {
-            "write_file" => FileStatus::Created,
-            "edit_file" => FileStatus::Modified,
-            _ => FileStatus::Read,
+        let status = if tool.is_file_writer() {
+            FileStatus::Modified
+        } else {
+            FileStatus::Read
         };
 
         let token_estimate = self.token_counter.count(result_content);

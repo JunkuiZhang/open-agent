@@ -90,6 +90,12 @@ pub trait Tool: Send + Sync {
         false
     }
 
+    /// 从工具参数中提取操作的文件路径（用于上下文雷达跟踪）
+    fn file_path_from_args<'a>(&self, args: &'a Value) -> Option<&'a str> {
+        let _ = args;
+        None
+    }
+
     /// 转换为 ToolDefinition 供 API 请求使用
     fn to_definition(&self) -> ToolDefinition {
         ToolDefinition {
