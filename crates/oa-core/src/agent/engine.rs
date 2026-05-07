@@ -182,7 +182,13 @@ impl AgentEngine {
         emitter: &dyn EventEmitter,
     ) -> bool {
         let (tx, rx) = oneshot::channel();
-        *self.pending_approval.lock().unwrap() = Some(tx);
+        match self.pending_approval.lock() {
+            Ok(mut guard) => *guard = Some(tx),
+            Err(_) => {
+                warn!("审批通道 Mutex 已 poisoned，拒绝工具调用");
+                return false;
+            }
+        }
 
         emitter.emit_approval_needed(tool_name, _args);
 

@@ -81,8 +81,6 @@ impl TryFrom<AppConfigRaw> for AppConfig {
                 max_tool_rounds: raw.agent.max_tool_rounds,
                 tool_timeout_ms: raw.agent.tool_timeout_ms,
                 permission_mode: PermissionMode::Auto,
-                max_tokens: 4096,
-                temperature: 0.7,
             }]
         } else {
             raw.agents
@@ -147,8 +145,6 @@ pub struct AgentProfile {
     pub tool_timeout_ms: u64,
     /// 权限模式
     pub permission_mode: PermissionMode,
-    pub max_tokens: u32,
-    pub temperature: f64,
 }
 
 /// LLM 配置（向后兼容旧配置格式）
@@ -284,8 +280,6 @@ impl AgentProfile {
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
             permission_mode: PermissionMode::Auto,
-            max_tokens: 4096,
-            temperature: 0.7,
         }
     }
 }
