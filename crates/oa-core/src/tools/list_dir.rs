@@ -4,17 +4,16 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use super::trait_def::{Tool, ToolContext, ToolOutput};
+use super::walk_dir;
 use crate::tools::validate_path;
 
 pub struct ListDirTool {
-    max_depth: usize,
     max_entries: usize,
 }
 
 impl ListDirTool {
     pub fn new() -> Self {
         Self {
-            max_depth: 3,
             max_entries: 500,
         }
     }
@@ -59,63 +58,63 @@ impl Tool for ListDirTool {
             return ToolOutput::error(format!("不是目录：{path_str}"));
         }
         let mut out = format!("目录列表：{path_str}\n\n");
-        match list_entries(&path, 1, depth, self.max_entries, &mut out, &mut 0) {
-            Ok(c) => {
-                if c >= self.max_entries {
-                    out.push_str(&format!("\n--- 已达上限 {c} ---"));
-                }
-                ToolOutput::success(out)
+        let mut cnt = 0;
+        let max = self.max_entries;
+
+        // 先收集顶层条目并排序（目录优先），再用 walk_dir 递归
+        let mut top_entries: Vec<_> = std::fs::read_dir(&path)
+            .ok()
+            .into_iter()
+            .flat_map(|iter| iter.filter_map(|e| e.ok()))
+            .collect();
+        top_entries.sort_by(|a, b| {
+            b.file_type()
+                .map(|t| t.is_dir())
+                .unwrap_or(false)
+                .cmp(&a.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                .then_with(|| a.file_name().cmp(&b.file_name()))
+        });
+
+        for entry in top_entries {
+            if cnt >= max {
+                break;
             }
-            Err(e) => ToolOutput::error(e),
+            let name = entry.file_name().to_string_lossy().to_string();
+            let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            if is_dir {
+                out.push_str(&format!("  {name}/\n"));
+                cnt += 1;
+                if depth > 1 {
+                    walk_dir(&entry.path(), Some(depth - 1), &mut |e, d| {
+                        if cnt >= max {
+                            return false;
+                        }
+                        let indent = "  ".repeat(d);
+                        if e.is_dir {
+                            out.push_str(&format!("{indent}  {}/\n", e.name));
+                        } else {
+                            let size = e.path.metadata().ok().map(|m| m.len()).unwrap_or(0);
+                            out.push_str(&format!("{indent}  {}  ({})\n", e.name, format_size(size)));
+                        }
+                        cnt += 1;
+                        true
+                    });
+                }
+            } else {
+                let size = entry.metadata().ok().map(|m| m.len()).unwrap_or(0);
+                out.push_str(&format!("  {name}  ({})\n", format_size(size)));
+                cnt += 1;
+            }
         }
+
+        if cnt >= max {
+            out.push_str(&format!("\n--- 已达上限 {cnt} ---"));
+        }
+        ToolOutput::success(out)
     }
 }
 
-fn list_entries(
-    dir: &std::path::Path,
-    cur: usize,
-    max_d: usize,
-    max_n: usize,
-    out: &mut String,
-    cnt: &mut usize,
-) -> Result<usize, String> {
-    if cur > max_d {
-        return Ok(*cnt);
-    }
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(e) => {
-            out.push_str(&format!("[无法读取：{e}]\n"));
-            return Ok(*cnt);
-        }
-    };
-    let mut items: Vec<_> = entries.filter_map(|e| e.ok()).collect();
-    items.sort_by(|a, b| {
-        b.file_type()
-            .map(|t| t.is_dir())
-            .unwrap_or(false)
-            .cmp(&a.file_type().map(|t| t.is_dir()).unwrap_or(false))
-            .then_with(|| a.file_name().cmp(&b.file_name()))
-    });
-    let indent = "  ".repeat(cur);
-    for entry in items {
-        if *cnt >= max_n {
-            break;
-        }
-        let name = entry.file_name().to_string_lossy().to_string();
-        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-        if is_dir {
-            out.push_str(&format!("{indent}  {name}/\n"));
-            *cnt += 1;
-            list_entries(&entry.path(), cur + 1, max_d, max_n, out, cnt)?;
-        } else {
-            let size = entry.metadata().ok().map(|m| m.len()).unwrap_or(0);
-            out.push_str(&format!("{indent}  {name}  ({})\n", format_size(size)));
-            *cnt += 1;
-        }
-    }
-    Ok(*cnt)
-}
+// list_entries 已移除，改用共享 walk_dir
 
 fn format_size(bytes: u64) -> String {
     const U: &[&str] = &["B", "KB", "MB", "GB"];

@@ -81,6 +81,67 @@ pub fn validate_path(path_str: &str, workspace_root: &Path) -> Result<PathBuf, S
     Ok(canonical)
 }
 
+/// 目录遍历条目引用（避免每次 clone PathBuf）
+pub struct DirEntryRef<'a> {
+    pub path: &'a Path,
+    pub name: &'a str,
+    pub is_dir: bool,
+}
+
+/// 共享目录遍历器。
+///
+/// 递归遍历目录，自动跳过 `.`、`target`、`node_modules`。
+/// 通过回调处理每个条目：返回 false 停止遍历，返回 true 继续。
+///
+/// `root` - 遍历根目录
+/// `max_depth` - None 不限深度
+/// `on_entry` - 回调：(entry, depth) -> bool（false = 停止）
+pub fn walk_dir<F>(root: &Path, max_depth: Option<usize>, on_entry: &mut F)
+where
+    F: FnMut(DirEntryRef, usize) -> bool,
+{
+    walk_dir_inner(root, 1, max_depth, on_entry);
+}
+
+fn walk_dir_inner<F>(dir: &Path, depth: usize, max_depth: Option<usize>, on_entry: &mut F)
+where
+    F: FnMut(DirEntryRef, usize) -> bool,
+{
+    if let Some(max) = max_depth {
+        if depth > max {
+            return;
+        }
+    }
+    let list = match std::fs::read_dir(dir) {
+        Ok(l) => l,
+        Err(_) => return,
+    };
+    for entry in list.filter_map(|e| e.ok()) {
+        let path = entry.path();
+        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        let name_str = entry.file_name();
+        let name = name_str.to_string_lossy();
+
+        if is_dir && (name.starts_with('.') || name == "target" || name == "node_modules") {
+            continue;
+        }
+
+        let entry_ref = DirEntryRef {
+            path: &path,
+            name: &name,
+            is_dir,
+        };
+
+        if !on_entry(entry_ref, depth) {
+            return;
+        }
+
+        if is_dir {
+            walk_dir_inner(&path, depth + 1, max_depth, on_entry);
+        }
+    }
+}
+
 /// 词法路径规范化：消除 `..` 和 `.` 段，不访问文件系统
 fn normalize_path(path: &Path) -> PathBuf {
     let mut components = Vec::new();

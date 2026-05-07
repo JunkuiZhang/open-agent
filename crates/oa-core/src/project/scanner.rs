@@ -4,8 +4,9 @@
 //! README/CLAUDE.md 发现、构建配置检测。
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
+
+use crate::tools::walk_dir;
 
 /// 项目扫描结果
 #[derive(Debug, Clone)]
@@ -125,7 +126,21 @@ pub fn scan_project(root: &Path) -> ProjectInfo {
     let mut tree = String::new();
 
     // 生成文件树（深度限制 3 层）
-    build_file_tree(root, 0, 3, &mut tree, &mut dir_stats);
+    walk_dir(root, Some(3), &mut |entry, depth| {
+        let indent = "  ".repeat(depth);
+        if entry.is_dir {
+            tree.push_str(&format!("{indent}{}/\n", entry.name));
+            dir_stats.total_dirs += 1;
+        } else {
+            tree.push_str(&format!("{indent}{}\n", entry.name));
+            dir_stats.total_files += 1;
+            if let Some(ext) = Path::new(entry.name).extension() {
+                let ext = ext.to_string_lossy().to_string();
+                *dir_stats.by_extension.entry(ext).or_insert(0) += 1;
+            }
+        }
+        true
+    });
 
     ProjectInfo {
         root: root.to_path_buf(),
@@ -137,55 +152,4 @@ pub fn scan_project(root: &Path) -> ProjectInfo {
     }
 }
 
-/// 递归构建文件树
-fn build_file_tree(
-    dir: &Path,
-    depth: usize,
-    max_depth: usize,
-    output: &mut String,
-    stats: &mut DirStats,
-) {
-    if depth > max_depth {
-        return;
-    }
-
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
-    };
-
-    let indent = "  ".repeat(depth);
-    let mut items: Vec<_> = entries.filter_map(|e| e.ok()).collect();
-
-    // 排序：目录在前
-    items.sort_by(|a, b| {
-        let a_dir = a.file_type().map(|t| t.is_dir()).unwrap_or(false);
-        let b_dir = b.file_type().map(|t| t.is_dir()).unwrap_or(false);
-        b_dir
-            .cmp(&a_dir)
-            .then_with(|| a.file_name().cmp(&b.file_name()))
-    });
-
-    for item in items {
-        let name = item.file_name().to_string_lossy().to_string();
-
-        // 跳过隐藏文件和常见忽略目录
-        if name.starts_with('.') || name == "target" || name == "node_modules" {
-            continue;
-        }
-
-        if item.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            output.push_str(&format!("{indent}{name}/\n"));
-            stats.total_dirs += 1;
-            build_file_tree(&item.path(), depth + 1, max_depth, output, stats);
-        } else {
-            output.push_str(&format!("{indent}{name}\n"));
-            stats.total_files += 1;
-
-            if let Some(ext) = Path::new(&name).extension() {
-                let ext = ext.to_string_lossy().to_string();
-                *stats.by_extension.entry(ext).or_insert(0) += 1;
-            }
-        }
-    }
-}
+// build_file_tree 已移除，改用共享 walk_dir

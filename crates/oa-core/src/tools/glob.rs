@@ -62,13 +62,26 @@ impl Tool for GlobTool {
         let mut out = format!("Glob 结果：\"{pattern_str}\"\n\n");
         let mut entries = Vec::new();
         let mut cnt = 0;
-        walk(
+        super::walk_dir(
             &root,
-            &pattern,
-            &ctx.workspace_root,
-            &mut entries,
-            &mut cnt,
-            self.max_entries,
+            None,
+            &mut |entry, _depth| {
+                if cnt >= self.max_entries {
+                    return false;
+                }
+                if pattern.matches_path(entry.path) {
+                    entries.push(
+                        entry
+                            .path
+                            .strip_prefix(&ctx.workspace_root)
+                            .unwrap_or(&entry.path)
+                            .display()
+                            .to_string(),
+                    );
+                    cnt += 1;
+                }
+                true
+            },
         );
         entries.sort();
         for e in &entries {
@@ -83,35 +96,4 @@ impl Tool for GlobTool {
     }
 }
 
-fn walk(
-    dir: &std::path::Path,
-    pattern: &glob::Pattern,
-    ws: &std::path::Path,
-    entries: &mut Vec<String>,
-    cnt: &mut usize,
-    max: usize,
-) {
-    if *cnt >= max {
-        return;
-    }
-    let list = match std::fs::read_dir(dir) {
-        Ok(l) => l,
-        Err(_) => return,
-    };
-    for entry in list.filter_map(|e| e.ok()) {
-        if *cnt >= max {
-            break;
-        }
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            if name.starts_with('.') || name == "target" || name == "node_modules" {
-                continue;
-            }
-            walk(&path, pattern, ws, entries, cnt, max);
-        } else if pattern.matches_path(&path) {
-            entries.push(path.strip_prefix(ws).unwrap_or(&path).display().to_string());
-            *cnt += 1;
-        }
-    }
-}
+// walk_dir 在 super::mod.rs 中定义，此处不再重复

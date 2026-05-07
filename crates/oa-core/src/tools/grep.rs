@@ -3,10 +3,10 @@
 use async_trait::async_trait;
 use regex::Regex;
 use serde_json::Value;
-use std::path::PathBuf;
 
 use super::trait_def::{Tool, ToolContext, ToolOutput};
 use crate::tools::validate_path;
+use super::walk_dir;
 
 pub struct GrepTool {
     max_matches: usize,
@@ -69,77 +69,54 @@ impl Tool for GrepTool {
             },
             None => None,
         };
+        let workspace = ctx.workspace_root.clone();
         let mut out = format!("搜索 \"{pattern_str}\" 在 {search_path_str}：\n\n");
         let mut found = 0;
-        let res = do_search(
-            &search_path,
-            &regex,
-            glob_pat.as_ref(),
-            &ctx.workspace_root,
-            &mut found,
-            self.max_matches,
-            &mut out,
-        );
-        if found == 0 {
-            out.push_str("未找到。");
-        }
-        if found >= self.max_matches {
-            out.push_str(&format!("\n--- 已达上限 {found} ---"));
-        }
-        match res {
-            Ok(_) => ToolOutput::success(out),
-            Err(e) => ToolOutput::error(e),
-        }
-    }
-}
+        let max = self.max_matches;
 
-fn do_search(
-    dir: &std::path::Path,
-    regex: &Regex,
-    pattern: Option<&glob::Pattern>,
-    workspace: &PathBuf,
-    found: &mut usize,
-    max: usize,
-    out: &mut String,
-) -> Result<(), String> {
-    if *found >= max {
-        return Ok(());
-    }
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return Ok(()),
-    };
-    for entry in entries.filter_map(|e| e.ok()) {
-        if *found >= max {
-            break;
-        }
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-        if is_dir {
-            if name.starts_with('.') || name == "target" || name == "node_modules" {
-                continue;
+        walk_dir(&search_path, None, &mut |entry, _depth| {
+            if found >= max {
+                return false;
             }
-            do_search(&path, regex, pattern, workspace, found, max, out)?;
-        } else if pattern.map_or(true, |p| p.matches_path(&path)) {
-            if let Ok(data) = std::fs::read(&path) {
+            if entry.is_dir {
+                return true; // 目录由 walk_dir 自动递归
+            }
+            if let Some(ref pat) = glob_pat {
+                if !pat.matches_path(entry.path) {
+                    return true;
+                }
+            }
+            // 跳过二进制文件
+            if let Ok(data) = std::fs::read(entry.path) {
                 if data.iter().take(8192).any(|&b| b == 0) {
-                    continue;
-                } // skip binary
+                    return true;
+                }
             }
-            if let Ok(content) = std::fs::read_to_string(&path) {
+            if let Ok(content) = std::fs::read_to_string(entry.path) {
                 for (ln, line) in content.lines().enumerate() {
-                    if *found >= max {
+                    if found >= max {
                         break;
                     }
                     if regex.is_match(line) {
-                        let rel = path.strip_prefix(workspace).unwrap_or(&path).display();
+                        let rel = entry
+                            .path
+                            .strip_prefix(&workspace)
+                            .unwrap_or(entry.path)
+                            .display();
                         out.push_str(&format!("{rel}:{}  {}\n", ln + 1, line.trim()));
-                        *found += 1;
+                        found += 1;
                     }
                 }
             }
+            true
+        });
+
+        if found == 0 {
+            out.push_str("未找到。");
         }
+        if found >= max {
+            out.push_str(&format!("\n--- 已达上限 {found} ---"));
+        }
+        ToolOutput::success(out)
     }
-    Ok(())
 }
