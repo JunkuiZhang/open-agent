@@ -136,8 +136,10 @@ export default function MessageList({
       if (msg.role === "thinking" || msg.role === "tool") {
         currentTools.push(msg);
       } else {
-        // flush tools for the previous turn
-        flushTools(!isCurrentTurn);
+        // 工具在当前轮次结束后即折叠（进入 responding/done 状态时）
+        // 不再等到整个生成流程结束
+        const isTurnDone = !isCurrentTurn || agentState === "responding" || agentState === "done";
+        flushTools(isTurnDone);
 
         elements.push(
           <div
