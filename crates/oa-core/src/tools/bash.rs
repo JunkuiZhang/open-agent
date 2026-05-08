@@ -128,7 +128,6 @@ impl BashTool {
         #[cfg(windows)]
         {
             const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
-            use std::os::windows::process::CommandExt;
             command.creation_flags(CREATE_NEW_PROCESS_GROUP);
         }
 
