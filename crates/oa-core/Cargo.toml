@@ -58,12 +58,13 @@ tokio-util = { version = "0.7", features = ["rt"] }
 # 流处理
 futures-util = "0.3"
 
+# 日志
+tracing = "0.1"
+
 # 系统调用（进程组管理）
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# 日志
-tracing = "0.1"
 
 [dev-dependencies]
 tempfile = "3"
