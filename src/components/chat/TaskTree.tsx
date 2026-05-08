@@ -52,10 +52,10 @@ export default function TaskTree({
       {expanded && (
         <div className={`flex flex-col gap-2 border-l-2 border-black/10 dark:border-white/10 ml-1 pl-4 ${isHistorical ? 'mt-1' : 'mt-3'}`}>
 
-          {/* Intent 文本 — 模型在调用工具前的过渡输出 */}
+          {/* Intent 文本 — 模型在调用工具前的过渡输出，渲染为工具组标题 */}
           {intent && (
-            <div className="text-xs text-[var(--color-text-secondary)] italic leading-relaxed">
-              "{intent}"
+            <div className="text-xs text-[var(--color-text)] font-medium leading-relaxed mb-0.5">
+              {intent}
             </div>
           )}
 

@@ -221,8 +221,8 @@ export default function MessageList({
     <div className="flex-1 overflow-y-auto px-4 py-4">
       {renderMessages()}
 
-      {/* 流式输出 */}
-      {isGenerating && streamBuffer && (
+      {/* 流式输出 — 工具执行中不显示（过渡文本已在 TaskTree intent 中） */}
+      {isGenerating && streamBuffer && agentState !== "executing" && agentState !== "executing_tool" && (
         <div className="mb-4 flex justify-start">
           <div className="max-w-[85%] px-2 py-1 text-sm w-full">
             <MarkdownBody text={streamBuffer} />
