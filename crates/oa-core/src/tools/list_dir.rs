@@ -13,9 +13,7 @@ pub struct ListDirTool {
 
 impl ListDirTool {
     pub fn new() -> Self {
-        Self {
-            max_entries: 500,
-        }
+        Self { max_entries: 500 }
     }
 }
 
@@ -94,7 +92,11 @@ impl Tool for ListDirTool {
                             out.push_str(&format!("{indent}  {}/\n", e.name));
                         } else {
                             let size = e.path.metadata().ok().map(|m| m.len()).unwrap_or(0);
-                            out.push_str(&format!("{indent}  {}  ({})\n", e.name, format_size(size)));
+                            out.push_str(&format!(
+                                "{indent}  {}  ({})\n",
+                                e.name,
+                                format_size(size)
+                            ));
                         }
                         cnt += 1;
                         true

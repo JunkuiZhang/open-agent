@@ -62,27 +62,23 @@ impl Tool for GlobTool {
         let mut out = format!("Glob 结果：\"{pattern_str}\"\n\n");
         let mut entries = Vec::new();
         let mut cnt = 0;
-        super::walk_dir(
-            &root,
-            None,
-            &mut |entry, _depth| {
-                if cnt >= self.max_entries {
-                    return false;
-                }
-                if pattern.matches_path(entry.path) {
-                    entries.push(
-                        entry
-                            .path
-                            .strip_prefix(&ctx.workspace_root)
-                            .unwrap_or(&entry.path)
-                            .display()
-                            .to_string(),
-                    );
-                    cnt += 1;
-                }
-                true
-            },
-        );
+        super::walk_dir(&root, None, &mut |entry, _depth| {
+            if cnt >= self.max_entries {
+                return false;
+            }
+            if pattern.matches_path(entry.path) {
+                entries.push(
+                    entry
+                        .path
+                        .strip_prefix(&ctx.workspace_root)
+                        .unwrap_or(&entry.path)
+                        .display()
+                        .to_string(),
+                );
+                cnt += 1;
+            }
+            true
+        });
         entries.sort();
         for e in &entries {
             out.push_str(&format!("  {e}\n"));

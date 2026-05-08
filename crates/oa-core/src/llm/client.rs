@@ -127,7 +127,11 @@ impl LlmClient {
     }
 
     /// 发送单次请求
-    async fn send_request(&self, url: &str, request: &LlmRequest<'_>) -> Result<LlmResponse, LlmError> {
+    async fn send_request(
+        &self,
+        url: &str,
+        request: &LlmRequest<'_>,
+    ) -> Result<LlmResponse, LlmError> {
         let response = self
             .http_client
             .post(url)

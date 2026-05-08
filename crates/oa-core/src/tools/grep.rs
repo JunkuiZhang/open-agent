@@ -5,8 +5,8 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::trait_def::{Tool, ToolContext, ToolOutput};
-use crate::tools::validate_path;
 use super::walk_dir;
+use crate::tools::validate_path;
 
 pub struct GrepTool {
     max_matches: usize,
