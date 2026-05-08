@@ -102,11 +102,24 @@ impl Tool for BashTool {
 }
 
 impl BashTool {
+    /// 启动 shell 命令，平台感知 Shell 选择
     fn spawn_command(cmd: &str, cwd: &PathBuf) -> Result<tokio::process::Child, std::io::Error> {
-        let mut command = Command::new("sh");
+        #[cfg(unix)]
+        let mut command = {
+            let mut c = Command::new("sh");
+            c.arg("-c").arg(cmd);
+            c
+        };
+
+        // Windows：cmd.exe 始终可用；powershell.exe 需要额外安装
+        #[cfg(windows)]
+        let mut command = {
+            let mut c = Command::new("cmd");
+            c.arg("/c").arg(cmd);
+            c
+        };
+
         command
-            .arg("-c")
-            .arg(cmd)
             .current_dir(cwd)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -117,14 +130,13 @@ impl BashTool {
         {
             unsafe {
                 command.pre_exec(|| {
-                    // 创建新的进程组 (PGID = PID)
                     libc::setpgid(0, 0);
                     Ok(())
                 });
             }
         }
 
-        // Windows：CREATE_NEW_PROCESS_GROUP
+        // Windows：CREATE_NEW_PROCESS_GROUP，使 pid == PGID
         #[cfg(windows)]
         {
             const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
@@ -201,11 +213,24 @@ fn kill_process_group_force(pid: u32) {
     }
 }
 
-#[cfg(not(unix))]
-fn kill_process_group(_pid: u32) {}
+#[cfg(windows)]
+fn kill_process_group(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if handle != 0 {
+            TerminateProcess(handle, 1);
+            CloseHandle(handle);
+        }
+    }
+}
 
-#[cfg(not(unix))]
-fn kill_process_group_force(_pid: u32) {}
+#[cfg(windows)]
+fn kill_process_group_force(pid: u32) {
+    // Windows 只有一种终止方式（TerminateProcess 已是强制）
+    kill_process_group(pid);
+}
 
 /// 截断字符串，保留前 max_len 个字符
 fn truncate(s: &str, max_len: usize) -> String {
