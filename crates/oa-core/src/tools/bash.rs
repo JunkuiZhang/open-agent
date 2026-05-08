@@ -111,11 +111,11 @@ impl BashTool {
             c
         };
 
-        // Windows：cmd.exe 始终可用；powershell.exe 需要额外安装
+        // Windows：使用 PowerShell（Win7+ 自带），-Command 支持更好的引号处理
         #[cfg(windows)]
         let mut command = {
-            let mut c = Command::new("cmd");
-            c.arg("/c").arg(cmd);
+            let mut c = Command::new("powershell");
+            c.arg("-Command").arg(cmd);
             c
         };
 

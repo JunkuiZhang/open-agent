@@ -354,11 +354,26 @@ fn inject_no_project_hint(prompt: &mut String) {
     );
 }
 
-/// 构建系统提示词：基础提示 + 日期 + 项目文档 + 工作空间上下文
+fn inject_platform_info(prompt: &mut String) {
+    let os = std::env::consts::OS;
+    let arch = std::env::consts::ARCH;
+    let shell = if cfg!(windows) {
+        "PowerShell"
+    } else {
+        "sh (POSIX)"
+    };
+
+    prompt.push_str(&format!(
+        "\n\n<env>\nPlatform: {os}\nArchitecture: {arch}\nShell: {shell}\n</env>"
+    ));
+}
+
+/// 构建系统提示词：基础提示 + 日期 + 平台信息 + 项目文档 + 工作空间上下文
 fn build_system_prompt(base_prompt: &str, workspace: Option<&std::path::Path>) -> String {
     let mut prompt = base_prompt.to_string();
 
     inject_date(&mut prompt);
+    inject_platform_info(&mut prompt);
 
     match workspace {
         Some(ws) if ws.exists() => {
