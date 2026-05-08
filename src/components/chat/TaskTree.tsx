@@ -5,10 +5,13 @@ export default function TaskTree({
   tools,
   isHistorical,
   agentState,
+  streamingText,
 }: {
   tools: Message[];
   isHistorical: boolean;
   agentState: AgentState;
+  /** 当前正在流式输出的过渡文本（仅活跃的 TaskTree 使用） */
+  streamingText?: string;
 }) {
   const [expanded, setExpanded] = useState(!isHistorical);
 
@@ -87,8 +90,16 @@ export default function TaskTree({
             </div>
           ))}
 
+          {/* 实时流式过渡文本 — 模型正在输出下一批工具调用前的文字 */}
+          {streamingText && (
+            <div className="text-xs text-[var(--color-text)] font-medium leading-relaxed mt-1">
+              {streamingText}
+              <span className="inline-block h-3 w-1 animate-pulse bg-[var(--color-accent)] align-middle ml-0.5" />
+            </div>
+          )}
+
           {/* State: Responding */}
-          {(isHistorical || agentState === "responding" || agentState === "done") && (
+          {!streamingText && (isHistorical || agentState === "responding" || agentState === "done") && (
             <div className={`flex items-center gap-2 text-xs ${!isHistorical && agentState === "responding" ? "text-[var(--color-accent)] font-medium" : "text-[var(--color-text-secondary)]"}`}>
               {!isHistorical && agentState === "responding" ? (
                 <span className="inline-block animate-spin">⟳</span>

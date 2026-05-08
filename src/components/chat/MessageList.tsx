@@ -120,8 +120,9 @@ export default function MessageList({
   const renderMessages = () => {
     const elements: React.ReactNode[] = [];
     let currentTools: Message[] = [];
+    let activeTreeHasStreaming = false;
 
-    const flushTools = (isHistorical: boolean) => {
+    const flushTools = (isHistorical: boolean, streamText?: string) => {
       if (currentTools.length > 0) {
         const tools = currentTools.filter(m => m.role === 'tool');
         elements.push(
@@ -130,6 +131,7 @@ export default function MessageList({
             tools={tools}
             isHistorical={isHistorical}
             agentState={agentState}
+            streamingText={streamText}
           />
         );
         currentTools = [];
@@ -197,7 +199,10 @@ export default function MessageList({
     // 还有未处理的 tools（说明在生成中，或者 assistant 尚未回复）
     if (currentTools.length > 0) {
        const isHistorical = isGenerating ? (agentState === "responding" || agentState === "done") : true;
-       flushTools(isHistorical);
+       // 当前轮次有工具且正在流式输出过渡文本 → 传给 TaskTree 渲染
+       const streamText = (!isHistorical && isGenerating && streamBuffer.trim()) ? streamBuffer : undefined;
+       if (streamText) activeTreeHasStreaming = true;
+       flushTools(isHistorical, streamText);
     } else if (isGenerating && agentState !== "idle") {
        // 虽然没有 tools，但是处于生成状态，展示当前的 TaskTree 占位
        const isHistorical = (agentState === "responding" || agentState === "done");
@@ -211,15 +216,17 @@ export default function MessageList({
        );
     }
 
-    return elements;
+    return { elements, activeTreeHasStreaming };
   };
+
+  const { elements: messageElements, activeTreeHasStreaming } = renderMessages();
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-4">
-      {renderMessages()}
+      {messageElements}
 
-      {/* 流式输出 — 工具执行中不显示（过渡文本已在 TaskTree intent 中） */}
-      {isGenerating && streamBuffer && agentState !== "executing" && agentState !== "executing_tool" && (
+      {/* 流式输出 — 仅当没有活跃的 TaskTree 在处理流式文本时才在底部显示 */}
+      {isGenerating && streamBuffer && !activeTreeHasStreaming && agentState !== "executing" && agentState !== "executing_tool" && (
         <div className="mb-4 flex justify-start">
           <div className="max-w-[85%] px-2 py-1 text-sm w-full">
             <MarkdownBody text={streamBuffer} />
