@@ -114,8 +114,13 @@ export default function Sidebar() {
 
   if (!leftPanelOpen) {
     return (
-      <aside className="flex w-12 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] py-4">
-        <button onClick={() => setLeftPanelOpen(true)} className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="展开侧边栏">
+      <aside className="flex w-12 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50">
+        <div data-tauri-drag-region className="w-full h-10 flex shrink-0 justify-center items-center pointer-events-none">
+          <svg className="w-4 h-4 text-[var(--color-text-secondary)] opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <button onClick={() => setLeftPanelOpen(true)} className="mt-2 p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="展开侧边栏">
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
         </button>
       </aside>
@@ -124,8 +129,20 @@ export default function Sidebar() {
 
   return (
     <>
-      <aside className="flex w-64 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
-        <div className="flex items-center justify-between px-3 pt-3 pb-1">
+      <aside className="flex w-64 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50">
+        {/* 顶部拖拽区与 Logo (与右侧 TitleBar 高度齐平) */}
+        <div data-tauri-drag-region className="flex items-center h-10 px-4 shrink-0 pointer-events-none select-none">
+          <div className="flex items-center gap-2">
+            <svg className="w-4 h-4 text-[var(--color-text-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span className="text-xs font-semibold tracking-wider text-[var(--color-text-secondary)]">
+              OPEN AGENT
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between px-3 pt-2 pb-1">
           <div className="flex space-x-1 rounded-lg bg-black/5 dark:bg-white/5 p-1 w-full">
             <button
               onClick={() => setActiveLeftTab("context")}

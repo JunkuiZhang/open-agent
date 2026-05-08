@@ -67,14 +67,8 @@ export default function TitleBar() {
       data-tauri-drag-region
       className="relative flex items-center justify-between h-10 bg-[var(--color-bg)] border-b border-[var(--color-border)] select-none shrink-0 z-50"
     >
-      {/* 左侧：应用名与图标 */}
-      <div className="flex-1 flex items-center gap-2 pl-4 pointer-events-none" data-tauri-drag-region>
-        <svg className="w-4 h-4 text-[var(--color-text-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-        </svg>
-        <span className="text-xs font-semibold tracking-wider text-[var(--color-text-secondary)]">
-          OPEN AGENT
-        </span>
+      {/* 左侧：拖拽区 */}
+      <div className="flex-1 h-full pointer-events-none" data-tauri-drag-region>
       </div>
 
       {/* 居中：灵动状态岛 */}

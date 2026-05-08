@@ -9,23 +9,27 @@ import TitleBar from "./TitleBar";
 
 export default function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--color-bg)] text-[var(--color-text)]">
-      <TitleBar />
-      <div className="flex flex-1 overflow-hidden min-h-0">
-        {/* 左侧边栏 (包含 Radar 和 History) */}
-        <Sidebar />
-        
-        {/* 中间主内容区 (Chat Stream) */}
-        <main className="flex flex-1 flex-col min-w-0 relative">
-          {children}
-        </main>
-        
-        {/* 右侧画布区 (Diffs) */}
-        <DiffCanvas />
-      </div>
+    <div className="flex h-screen w-screen overflow-hidden bg-[var(--color-bg)] text-[var(--color-text)]">
+      {/* 左侧边栏 (包含 Radar 和 History)，贯穿全高 */}
+      <Sidebar />
       
-      {/* 底部状态栏 */}
-      <StatusBar />
+      {/* 右侧主内容容器 */}
+      <div className="flex flex-1 flex-col overflow-hidden min-w-0">
+        <TitleBar />
+        
+        <div className="flex flex-1 overflow-hidden min-h-0">
+          {/* 中间主内容区 (Chat Stream) */}
+          <main className="flex flex-1 flex-col min-w-0 relative">
+            {children}
+          </main>
+          
+          {/* 右侧画布区 (Diffs) */}
+          <DiffCanvas />
+        </div>
+        
+        {/* 底部状态栏 */}
+        <StatusBar />
+      </div>
     </div>
   );
 }
