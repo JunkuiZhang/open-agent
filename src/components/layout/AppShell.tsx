@@ -5,10 +5,12 @@ import { type ReactNode } from "react";
 import Sidebar from "./Sidebar";
 import StatusBar from "./StatusBar";
 import DiffCanvas from "./DiffCanvas";
+import TitleBar from "./TitleBar";
 
 export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--color-bg)] text-[var(--color-text)]">
+      <TitleBar />
       <div className="flex flex-1 overflow-hidden min-h-0">
         {/* 左侧边栏 (包含 Radar 和 History) */}
         <Sidebar />
