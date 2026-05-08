@@ -20,10 +20,10 @@ import ContextRadar from "./ContextRadar";
 
 export default function Sidebar() {
   const {
+    conversations, setConversations,
     activeId, setActiveId, setMessages, setStreamBuffer, setAgentState, setIsGenerating, setWorkspacePath,
     leftPanelOpen, setLeftPanelOpen, activeLeftTab, setActiveLeftTab, sidebarVersion
   } = useChatStore();
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -115,8 +115,8 @@ export default function Sidebar() {
   if (!leftPanelOpen) {
     return (
       <aside className="flex w-12 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50">
-        <div data-tauri-drag-region className="w-full h-10 flex shrink-0 justify-center items-center pointer-events-none">
-          <svg className="w-4 h-4 text-[var(--color-text-secondary)] opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <div data-tauri-drag-region className="w-full h-10 flex shrink-0 justify-center items-center">
+          <svg className="w-4 h-4 text-[var(--color-text-secondary)] opacity-50 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
           </svg>
         </div>
@@ -131,8 +131,8 @@ export default function Sidebar() {
     <>
       <aside className="flex w-64 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50">
         {/* 顶部拖拽区与 Logo (与右侧 TitleBar 高度齐平) */}
-        <div data-tauri-drag-region className="flex items-center h-10 px-4 shrink-0 pointer-events-none select-none">
-          <div className="flex items-center gap-2">
+        <div data-tauri-drag-region className="flex items-center h-10 px-4 shrink-0 select-none">
+          <div className="flex items-center gap-2 pointer-events-none">
             <svg className="w-4 h-4 text-[var(--color-text-secondary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>

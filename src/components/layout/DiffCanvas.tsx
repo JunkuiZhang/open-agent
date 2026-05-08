@@ -1,12 +1,53 @@
 import { useChatStore } from "../../stores/chatStore";
 import { approveTool, denyTool } from "../../lib/api";
 import { DiffEditor } from "@monaco-editor/react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+
+const DIFF_PANEL_WIDTH = 500;
 
 export default function DiffCanvas() {
   const { rightPanelOpen, setRightPanelOpen, pendingApprovals, removePendingApproval, theme } = useChatStore();
   const [isDark, setIsDark] = useState(false);
   const [renderSideBySide, setRenderSideBySide] = useState(false); // Default to unified for smaller screens
+
+  const diffApprovals = pendingApprovals.filter(a => a.diff);
+  const isVisible = rightPanelOpen && diffApprovals.length > 0;
+  
+  const wasVisible = useRef(false);
+
+  // 窗口自动扩展逻辑
+  useEffect(() => {
+    async function handleResize() {
+      const win = getCurrentWindow();
+      const maximized = await win.isMaximized();
+      
+      if (maximized) {
+        wasVisible.current = isVisible;
+        return;
+      }
+
+      if (isVisible && !wasVisible.current) {
+        // 展开面板，窗口向外扩展
+        const factor = await win.scaleFactor();
+        const physical = await win.outerSize();
+        const logical = physical.toLogical(factor);
+        await win.setSize(new LogicalSize(logical.width + DIFF_PANEL_WIDTH, logical.height));
+        wasVisible.current = true;
+      } else if (!isVisible && wasVisible.current) {
+        // 关闭面板，窗口向内收缩
+        const factor = await win.scaleFactor();
+        const physical = await win.outerSize();
+        const logical = physical.toLogical(factor);
+        // 保证窗口不至于太小
+        const newWidth = Math.max(800, logical.width - DIFF_PANEL_WIDTH);
+        await win.setSize(new LogicalSize(newWidth, logical.height));
+        wasVisible.current = false;
+      }
+    }
+    
+    handleResize().catch(console.error);
+  }, [isVisible]);
 
   useEffect(() => {
     const updateTheme = () => {
@@ -15,7 +56,6 @@ export default function DiffCanvas() {
     };
     updateTheme();
     
-    // Add listener for system theme changes if needed
     if (theme === "system") {
       const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
       const listener = (e: MediaQueryListEvent) => setIsDark(e.matches);
@@ -24,9 +64,7 @@ export default function DiffCanvas() {
     }
   }, [theme]);
 
-  const diffApprovals = pendingApprovals.filter(a => a.diff);
-
-  if (!rightPanelOpen || diffApprovals.length === 0) {
+  if (!isVisible) {
     return null;
   }
 
@@ -64,7 +102,7 @@ export default function DiffCanvas() {
                  : "plaintext";
 
   return (
-    <aside className="flex w-[50vw] flex-col border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-2xl z-20 transition-all duration-300">
+    <aside className="flex w-[500px] shrink-0 flex-col border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-2xl z-20 transition-all duration-300">
       <div className="flex items-center justify-between border-b border-[var(--color-border)] p-3">
         <h3 className="text-sm font-bold flex items-center gap-2">
           提议的修改
