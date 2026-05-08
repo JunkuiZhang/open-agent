@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
+import { oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type { Components } from "react-markdown";
 import { useChatStore } from "../../stores/chatStore";
 import type { Message } from "../../types/chat";
@@ -18,43 +19,48 @@ import {
   getWorkspace,
 } from "../../lib/api";
 
-const CodeBlock: Components["code"] = ({ className, children, ...props }) => {
-  const match = /language-(\w+)/.exec(className || "");
-  const codeStr = String(children).replace(/\n$/, "");
-  if (match) {
-    return (
-      <div className="my-2 overflow-hidden rounded-lg border border-[var(--color-border)]">
-        <div className="flex items-center justify-between bg-[var(--color-bg-secondary)] px-3 py-1 text-xs text-[var(--color-text-secondary)]">
-          <span>{match[1]}</span>
-          <button
-            onClick={() => navigator.clipboard.writeText(codeStr)}
-            className="hover:text-[var(--color-accent)] transition-colors"
-          >
-            复制
-          </button>
-        </div>
-        <SyntaxHighlighter
-          style={oneDark}
-          language={match[1]}
-          PreTag="div"
-          customStyle={{ margin: 0, borderRadius: 0, fontSize: "0.8rem" }}
-        >
-          {codeStr}
-        </SyntaxHighlighter>
-      </div>
-    );
-  }
-  return (
-    <code className="rounded bg-[var(--color-bg-secondary)] px-1 py-0.5 text-xs font-mono text-[var(--color-accent)]" {...props}>
-      {children}
-    </code>
-  );
-};
-
 function MarkdownBody({ text }: { text: string }) {
+  const theme = useChatStore((s) => s.theme);
+  const resolvedDark =
+    theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const syntaxStyle = resolvedDark ? oneDark : oneLight;
+
+  const codeBlock: Components["code"] = ({ className, children, ...props }) => {
+    const match = /language-(\w+)/.exec(className || "");
+    const codeStr = String(children).replace(/\n$/, "");
+    if (match) {
+      return (
+        <div className="my-2 overflow-hidden rounded-lg border border-[var(--color-border)]">
+          <div className="flex items-center justify-between bg-[var(--color-bg-secondary)] px-3 py-1 text-xs text-[var(--color-text-secondary)]">
+            <span>{match[1]}</span>
+            <button
+              onClick={() => navigator.clipboard.writeText(codeStr)}
+              className="hover:text-[var(--color-accent)] transition-colors"
+            >
+              复制
+            </button>
+          </div>
+          <SyntaxHighlighter
+            style={syntaxStyle}
+            language={match[1]}
+            PreTag="div"
+            customStyle={{ margin: 0, borderRadius: 0, fontSize: "0.8rem" }}
+          >
+            {codeStr}
+          </SyntaxHighlighter>
+        </div>
+      );
+    }
+    return (
+      <code className="rounded bg-[var(--color-bg-secondary)] px-1 py-0.5 text-xs font-mono text-[var(--color-accent)]" {...props}>
+        {children}
+      </code>
+    );
+  };
+
   return (
     <div className="prose prose-sm max-w-none prose-headings:text-[var(--color-text)] prose-p:text-[var(--color-text)] prose-strong:text-[var(--color-text)] prose-a:text-[var(--color-accent)] prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code: CodeBlock }}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ code: codeBlock }}>
         {text}
       </ReactMarkdown>
     </div>
