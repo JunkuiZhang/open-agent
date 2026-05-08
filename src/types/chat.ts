@@ -37,6 +37,8 @@ export interface Message {
   thinkingDurationMs?: number;
   /** 工具执行状态（仅在 role=tool 时有效） */
   toolStatus?: "running" | "success" | "error";
+  /** 模型过渡文本（工具调用前的意图描述），每组工具的第一条 tool 消息携带 */
+  intent?: string;
 }
 
 /** 对话摘要 */

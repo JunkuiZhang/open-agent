@@ -123,12 +123,15 @@ export default function MessageList({
 
     const flushTools = (isHistorical: boolean) => {
       if (currentTools.length > 0) {
+        const tools = currentTools.filter(m => m.role === 'tool');
+        const intent = tools.find(t => t.intent)?.intent;
         elements.push(
           <TaskTree
             key={`tools-${currentTools[0].id}`}
-            tools={currentTools.filter(m => m.role === 'tool')}
+            tools={tools}
             isHistorical={isHistorical}
             agentState={agentState}
+            intent={intent}
           />
         );
         currentTools = [];
@@ -201,11 +204,12 @@ export default function MessageList({
        // 虽然没有 tools，但是处于生成状态，展示当前的 TaskTree 占位
        const isHistorical = (agentState === "responding" || agentState === "done");
        elements.push(
-          <TaskTree 
-             key="current-tree-empty" 
-             tools={[]} 
-             isHistorical={isHistorical} 
-             agentState={agentState} 
+          <TaskTree
+             key="current-tree-empty"
+             tools={[]}
+             isHistorical={isHistorical}
+             agentState={agentState}
+             intent={undefined}
           />
        );
     }

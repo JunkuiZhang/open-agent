@@ -5,10 +5,12 @@ export default function TaskTree({
   tools,
   isHistorical,
   agentState,
+  intent,
 }: {
   tools: Message[];
   isHistorical: boolean;
   agentState: AgentState;
+  intent?: string;
 }) {
   const [expanded, setExpanded] = useState(!isHistorical);
 
@@ -49,7 +51,14 @@ export default function TaskTree({
       
       {expanded && (
         <div className={`flex flex-col gap-2 border-l-2 border-black/10 dark:border-white/10 ml-1 pl-4 ${isHistorical ? 'mt-1' : 'mt-3'}`}>
-          
+
+          {/* Intent 文本 — 模型在调用工具前的过渡输出 */}
+          {intent && (
+            <div className="text-xs text-[var(--color-text-secondary)] italic leading-relaxed">
+              "{intent}"
+            </div>
+          )}
+
           {/* State: Thinking */}
           <div className={`flex items-center gap-2 text-xs ${!isHistorical && agentState === "thinking" ? "text-[var(--color-accent)] font-medium" : "text-[var(--color-text-secondary)]"}`}>
             {!isHistorical && agentState === "thinking" ? (
