@@ -15,10 +15,8 @@ import type {
   AgentDoneEvent,
   AgentErrorEvent,
 } from "../types/events";
-import { toolLabel, toolDetail } from "../lib/toolLabels";
+import { toolDetail } from "../lib/toolLabels";
 import type {
-  ConversationSummary,
-  Message,
   AgentState,
   ContextFile,
   ApprovalRequest,
@@ -26,8 +24,6 @@ import type {
 
 export function useChat() {
   const {
-    messages,
-    isGenerating,
     agentState,
     setIsGenerating,
     setAgentState,
@@ -42,19 +38,19 @@ export function useChat() {
     setActiveContext,
   } = useChatStore();
 
-  // 当前活跃的 thinking 消息 ID（用于流式更新）
+  // ── Refs ──
   const thinkingMsgId = useRef<string | null>(null);
   const thinkingStart = useRef<number>(0);
+  /** 当前工具组的 intent（streamBuffer 中累积的过渡文本） */
+  const pendingIntent = useRef<string | null>(null);
+  /** 本轮是否已经捕获过 intent（每组工具只捕获一次） */
+  const intentCaptured = useRef(false);
 
-  // 监听上下文压缩
-  useTauriEvent("agent:compacting", () => {
-    setIsCompacting(true);
-  });
-  useTauriEvent("agent:compacted", () => {
-    setIsCompacting(false);
-  });
+  // ── 上下文压缩 ──
+  useTauriEvent("agent:compacting", () => { setIsCompacting(true); });
+  useTauriEvent("agent:compacted", () => { setIsCompacting(false); });
 
-  // 新增：监听 Agent 状态变更 — 新一轮思考时重置 intent 捕获
+  // ── 状态变更 — 新一轮思考时重置 intent 捕获 ──
   useTauriEvent<{ state: AgentState }>("agent:state_changed", (event) => {
     setAgentState(event.state);
     if (event.state === "thinking") {
@@ -63,18 +59,17 @@ export function useChat() {
     }
   });
 
-  // 新增：监听需要审批的工具
+  // ── 审批 ──
   useTauriEvent<ApprovalRequest>("agent:approval_needed", (event) => {
     addPendingApproval(event);
   });
 
-  // 新增：监听上下文更新
+  // ── 上下文文件更新 ──
   useTauriEvent<{ files: ContextFile[] }>("context:updated", (event) => {
     setActiveContext(event.files);
   });
 
-  // 监听推理/思考内容（DeepSeek thinking mode）
-  // 思考内容以 role="thinking" 消息内联在消息流中
+  // ── reasoning（DeepSeek thinking mode）──
   useTauriEvent<{ delta: string }>("agent:reasoning", (event) => {
     if (!thinkingMsgId.current) {
       thinkingStart.current = Date.now();
@@ -95,8 +90,13 @@ export function useChat() {
     }
   });
 
-  // 监听流式 Token（首 token 时记录思考耗时，冻结 thinking 消息）
+  // ── Token 流 — 新一轮思考开始时重置 intent 捕获 ──
   useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
+    // 新一轮思考的第一个 token 重置 intent 捕获标志
+    if (useChatStore.getState().agentState === "thinking") {
+      intentCaptured.current = false;
+      pendingIntent.current = null;
+    }
     if (thinkingMsgId.current && thinkingStart.current > 0) {
       updateMessage(thinkingMsgId.current, {
         thinkingDurationMs: Date.now() - thinkingStart.current,
@@ -106,32 +106,15 @@ export function useChat() {
     appendToken(event.delta);
   });
 
-  // 当前工具组的 intent（streamBuffer 中累积的上一轮过渡文本）
-  const pendingIntent = useRef<string | null>(null);
-  // 本轮是否已经捕获过 intent（一组工具只捕获一次）
-  const intentCaptured = useRef(false);
-
-  // 监听流式 Token（首 token 时记录思考耗时，冻结 thinking 消息）
-  useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
-    if (thinkingMsgId.current && thinkingStart.current > 0) {
-      updateMessage(thinkingMsgId.current, {
-        thinkingDurationMs: Date.now() - thinkingStart.current,
-      });
-      thinkingStart.current = 0;
-    }
-    appendToken(event.delta);
-  });
-
-  // 监听工具调用 — 捕获 streamBuffer 中的过渡文本作为该组工具的 intent
+  // ── 工具调用 — 捕获 streamBuffer 作为该组工具的 intent ──
   useTauriEvent<AgentToolCallEvent>("agent:tool_call", (event) => {
     setAgentState("executing_tool");
 
-    // 每组工具的第一个 tool_call 捕获当前 streamBuffer 作为 intent
     if (!intentCaptured.current) {
       const buf = useChatStore.getState().streamBuffer.trim();
       if (buf) {
         pendingIntent.current = buf;
-        setStreamBuffer(""); // 清空，让下一轮重新累积
+        setStreamBuffer("");
       }
       intentCaptured.current = true;
     }
@@ -147,7 +130,7 @@ export function useChat() {
     });
   });
 
-  // 监听工具结果
+  // ── 工具结果 ──
   useTauriEvent<AgentToolResultEvent>("agent:tool_result", (event) => {
     const msgs = useChatStore.getState().messages;
     const match = msgs.find(
@@ -164,7 +147,7 @@ export function useChat() {
     setAgentState("responding");
   });
 
-  // 监听助手消息 — 清除 intent 状态（进入最终回复阶段）
+  // ── 最终回复 ──
   useTauriEvent<AgentMessageEvent>("agent:message", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
@@ -179,7 +162,7 @@ export function useChat() {
     setStreamBuffer("");
   });
 
-  // 监听生成完成
+  // ── 生成完成 ──
   useTauriEvent<AgentDoneEvent>("agent:done", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
@@ -195,7 +178,7 @@ export function useChat() {
     setAgentState("done");
   });
 
-  // 监听错误 — 追加为内联消息而非仅改状态
+  // ── 错误 ──
   useTauriEvent<AgentErrorEvent>("agent:error", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
@@ -210,12 +193,14 @@ export function useChat() {
     console.error("Agent 错误：", event.message);
   });
 
-  // 发送消息
+  // ── 发送消息 ──
   const sendMessage = useCallback(
     async (content: string) => {
       const { activeId } = useChatStore.getState();
       thinkingMsgId.current = null;
       thinkingStart.current = 0;
+      intentCaptured.current = false;
+      pendingIntent.current = null;
       setIsGenerating(true);
       setAgentState("thinking");
 
@@ -250,7 +235,7 @@ export function useChat() {
     [setIsGenerating, setAgentState, setActiveId, appendMessage],
   );
 
-  // 取消生成
+  // ── 取消生成 ──
   const cancel = useCallback(async () => {
     try {
       thinkingMsgId.current = null;
@@ -264,6 +249,5 @@ export function useChat() {
     }
   }, [setIsGenerating, setAgentState, setStreamBuffer]);
 
-  return { messages, sendMessage, cancel, isGenerating, agentState };
+  return { messages: useChatStore((s) => s.messages), sendMessage, cancel, isGenerating: useChatStore((s) => s.isGenerating), agentState };
 }
-
