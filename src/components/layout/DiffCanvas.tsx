@@ -1,8 +1,28 @@
 import { useChatStore } from "../../stores/chatStore";
 import { approveTool, denyTool } from "../../lib/api";
+import { DiffEditor } from "@monaco-editor/react";
+import { useState, useEffect } from "react";
 
 export default function DiffCanvas() {
-  const { rightPanelOpen, setRightPanelOpen, pendingApprovals, removePendingApproval } = useChatStore();
+  const { rightPanelOpen, setRightPanelOpen, pendingApprovals, removePendingApproval, theme } = useChatStore();
+  const [isDark, setIsDark] = useState(false);
+  const [renderSideBySide, setRenderSideBySide] = useState(false); // Default to unified for smaller screens
+
+  useEffect(() => {
+    const updateTheme = () => {
+      const dark = theme === "dark" || (theme === "system" && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      setIsDark(dark);
+    };
+    updateTheme();
+    
+    // Add listener for system theme changes if needed
+    if (theme === "system") {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      const listener = (e: MediaQueryListEvent) => setIsDark(e.matches);
+      mediaQuery.addEventListener('change', listener);
+      return () => mediaQuery.removeEventListener('change', listener);
+    }
+  }, [theme]);
 
   const diffApprovals = pendingApprovals.filter(a => a.diff);
 
@@ -31,41 +51,86 @@ export default function DiffCanvas() {
       console.error("Failed to reject edit:", e);
     }
   };
+  
+  // 简单推断语言（可以根据文件后缀扩展，默认 typescript）
+  const filePath = edit.args.path as string || "未知文件";
+  const language = filePath.endsWith(".tsx") || filePath.endsWith(".ts") ? "typescript" 
+                 : filePath.endsWith(".js") || filePath.endsWith(".jsx") ? "javascript"
+                 : filePath.endsWith(".rs") ? "rust"
+                 : filePath.endsWith(".json") ? "json"
+                 : filePath.endsWith(".md") ? "markdown"
+                 : filePath.endsWith(".css") ? "css"
+                 : filePath.endsWith(".html") ? "html"
+                 : "plaintext";
 
   return (
-    <aside className="flex w-96 flex-col border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-xl z-20">
+    <aside className="flex w-[50vw] flex-col border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-2xl z-20 transition-all duration-300">
       <div className="flex items-center justify-between border-b border-[var(--color-border)] p-3">
-        <h3 className="text-sm font-bold">提议的修改</h3>
-        <button
-          onClick={() => setRightPanelOpen(false)}
-          className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-        >
-          ✕
-        </button>
+        <h3 className="text-sm font-bold flex items-center gap-2">
+          提议的修改
+          <span className="text-xs font-normal text-[var(--color-text-secondary)] px-2 py-0.5 rounded bg-[var(--color-bg-secondary)] border border-[var(--color-border)]">
+            {filePath}
+          </span>
+        </h3>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-1 cursor-pointer text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors">
+            <input 
+              type="checkbox" 
+              checked={renderSideBySide} 
+              onChange={(e) => setRenderSideBySide(e.target.checked)}
+              className="rounded border-[var(--color-border)] bg-transparent"
+            />
+            分屏模式 (Split)
+          </label>
+          <button
+            onClick={() => setRightPanelOpen(false)}
+            className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+          >
+            ✕
+          </button>
+        </div>
       </div>
       
-      <div className="flex-1 overflow-y-auto p-4 text-sm font-mono whitespace-pre-wrap">
-        <div className="mb-2 text-xs text-[var(--color-text-secondary)]">
-          {edit.args.path as string || "未知文件"}
-        </div>
-        
-        {/* TODO: 替换为真实的 react-diff-viewer */}
-        <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-2">
-          <div className="text-red-500 line-through opacity-70 mb-2">{edit.diff?.original}</div>
-          <div className="text-green-600 dark:text-green-400">{edit.diff?.new}</div>
-        </div>
+      <div className="flex-1 overflow-hidden">
+        <DiffEditor
+          height="100%"
+          language={language}
+          original={edit.diff?.original || ""}
+          modified={edit.diff?.new || ""}
+          theme={isDark ? "vs-dark" : "light"}
+          options={{
+            renderSideBySide,
+            readOnly: true,
+            minimap: { enabled: false },
+            scrollBeyondLastLine: false,
+            wordWrap: "on",
+            fontSize: 13,
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+            lineNumbersMinChars: 4,
+            folding: true,
+            scrollbar: {
+              verticalScrollbarSize: 10,
+              horizontalScrollbarSize: 10,
+            }
+          }}
+          loading={
+            <div className="flex h-full items-center justify-center text-sm text-[var(--color-text-secondary)]">
+              加载 Diff 引擎中<span className="animate-pulse">...</span>
+            </div>
+          }
+        />
       </div>
 
       <div className="flex gap-2 border-t border-[var(--color-border)] p-4 bg-[var(--color-bg-secondary)]">
         <button
           onClick={handleReject}
-          className="flex-1 rounded-lg border border-red-500/50 bg-red-500/10 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-500/20"
+          className="flex-1 rounded-lg border border-red-500/50 bg-red-500/10 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-500/20"
         >
           拒绝 (Reject)
         </button>
         <button
           onClick={handleAccept}
-          className="flex-1 rounded-lg bg-[var(--color-accent)] py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+          className="flex-1 rounded-lg bg-[var(--color-accent)] py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 shadow-sm"
         >
           接受 (Accept)
         </button>
