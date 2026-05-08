@@ -90,10 +90,10 @@ export function useChat() {
     }
   });
 
-  // ── Token 流 — 新一轮思考开始时重置 intent 捕获 ──
+  // ── Token 流 — streamBuffer 从空变非空时为新轮次，重置 intent 捕获 ──
   useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
-    // 新一轮思考的第一个 token 重置 intent 捕获标志
-    if (useChatStore.getState().agentState === "thinking") {
+    // 不依赖 agentState（可能因事件顺序延迟），直接用 buffer 空满判断新轮次
+    if (useChatStore.getState().streamBuffer === "") {
       intentCaptured.current = false;
       pendingIntent.current = null;
     }
