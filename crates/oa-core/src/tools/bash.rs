@@ -216,10 +216,10 @@ fn kill_process_group_force(pid: u32) {
 #[cfg(windows)]
 fn kill_process_group(pid: u32) {
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
     unsafe {
         let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
-        if handle != 0 {
+        if handle != std::ptr::null_mut() {
             TerminateProcess(handle, 1);
             CloseHandle(handle);
         }
