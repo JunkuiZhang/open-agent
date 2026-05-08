@@ -124,14 +124,12 @@ export default function MessageList({
     const flushTools = (isHistorical: boolean) => {
       if (currentTools.length > 0) {
         const tools = currentTools.filter(m => m.role === 'tool');
-        const intent = tools.find(t => t.intent)?.intent;
         elements.push(
           <TaskTree
             key={`tools-${currentTools[0].id}`}
             tools={tools}
             isHistorical={isHistorical}
             agentState={agentState}
-            intent={intent}
           />
         );
         currentTools = [];
@@ -209,7 +207,6 @@ export default function MessageList({
              tools={[]}
              isHistorical={isHistorical}
              agentState={agentState}
-             intent={undefined}
           />
        );
     }

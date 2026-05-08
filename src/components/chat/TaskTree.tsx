@@ -5,12 +5,10 @@ export default function TaskTree({
   tools,
   isHistorical,
   agentState,
-  intent,
 }: {
   tools: Message[];
   isHistorical: boolean;
   agentState: AgentState;
-  intent?: string;
 }) {
   const [expanded, setExpanded] = useState(!isHistorical);
 
@@ -52,13 +50,6 @@ export default function TaskTree({
       {expanded && (
         <div className={`flex flex-col gap-2 border-l-2 border-black/10 dark:border-white/10 ml-1 pl-4 ${isHistorical ? 'mt-1' : 'mt-3'}`}>
 
-          {/* Intent 文本 — 模型在调用工具前的过渡输出，渲染为工具组标题 */}
-          {intent && (
-            <div className="text-xs text-[var(--color-text)] font-medium leading-relaxed mb-0.5">
-              {intent}
-            </div>
-          )}
-
           {/* State: Thinking */}
           <div className={`flex items-center gap-2 text-xs ${!isHistorical && agentState === "thinking" ? "text-[var(--color-accent)] font-medium" : "text-[var(--color-text-secondary)]"}`}>
             {!isHistorical && agentState === "thinking" ? (
@@ -69,9 +60,15 @@ export default function TaskTree({
             <span>正在分析上下文并规划...</span>
           </div>
 
-          {/* Tools Executed */}
-          {tools.map((tool, idx) => (
+          {/* Tools Executed — 每个工具前如果有 intent 就渲染过渡文本 */}
+          {tools.map((tool) => (
             <div key={tool.id} className="flex flex-col gap-1 text-xs">
+              {/* 过渡文本：模型在调用该工具之前输出的意图文字 */}
+              {tool.intent && (
+                <div className="text-xs text-[var(--color-text)] font-medium leading-relaxed mt-1 mb-0.5">
+                  {tool.intent}
+                </div>
+              )}
               <div className={`flex items-center gap-2 ${!isHistorical && tool.toolStatus === "running" ? "text-[var(--color-accent)] font-medium" : "text-[var(--color-text-secondary)]"}`}>
                 {!isHistorical && tool.toolStatus === "running" ? (
                   <span className="inline-block animate-spin">⟳</span>

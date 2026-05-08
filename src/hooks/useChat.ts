@@ -41,22 +41,14 @@ export function useChat() {
   // ── Refs ──
   const thinkingMsgId = useRef<string | null>(null);
   const thinkingStart = useRef<number>(0);
-  /** 当前工具组的 intent（streamBuffer 中累积的过渡文本） */
-  const pendingIntent = useRef<string | null>(null);
-  /** 本轮是否已经捕获过 intent（每组工具只捕获一次） */
-  const intentCaptured = useRef(false);
 
   // ── 上下文压缩 ──
   useTauriEvent("agent:compacting", () => { setIsCompacting(true); });
   useTauriEvent("agent:compacted", () => { setIsCompacting(false); });
 
-  // ── 状态变更 — 新一轮思考时重置 intent 捕获 ──
+  // ── 状态变更 ──
   useTauriEvent<{ state: AgentState }>("agent:state_changed", (event) => {
     setAgentState(event.state);
-    if (event.state === "thinking") {
-      intentCaptured.current = false;
-      pendingIntent.current = null;
-    }
   });
 
   // ── 审批 ──
@@ -90,13 +82,8 @@ export function useChat() {
     }
   });
 
-  // ── Token 流 — streamBuffer 从空变非空时为新轮次，重置 intent 捕获 ──
+  // ── Token 流 ──
   useTauriEvent<AgentTokenEvent>("agent:token", (event) => {
-    // 不依赖 agentState（可能因事件顺序延迟），直接用 buffer 空满判断新轮次
-    if (useChatStore.getState().streamBuffer === "") {
-      intentCaptured.current = false;
-      pendingIntent.current = null;
-    }
     if (thinkingMsgId.current && thinkingStart.current > 0) {
       updateMessage(thinkingMsgId.current, {
         thinkingDurationMs: Date.now() - thinkingStart.current,
@@ -106,17 +93,14 @@ export function useChat() {
     appendToken(event.delta);
   });
 
-  // ── 工具调用 — 捕获 streamBuffer 作为该组工具的 intent ──
+  // ── 工具调用 — 直接捕获 streamBuffer 作为本工具的 intent ──
   useTauriEvent<AgentToolCallEvent>("agent:tool_call", (event) => {
     setAgentState("executing_tool");
 
-    if (!intentCaptured.current) {
-      const buf = useChatStore.getState().streamBuffer.trim();
-      if (buf) {
-        pendingIntent.current = buf;
-        setStreamBuffer("");
-      }
-      intentCaptured.current = true;
+    // 读取并清空当前流式缓冲区作为过渡文本
+    const buf = useChatStore.getState().streamBuffer.trim();
+    if (buf) {
+      setStreamBuffer("");
     }
 
     appendMessage({
@@ -126,7 +110,7 @@ export function useChat() {
       toolCallId: event.id,
       toolStatus: "running",
       timestamp: Date.now(),
-      intent: pendingIntent.current ?? undefined,
+      intent: buf || undefined,
     });
   });
 
@@ -151,8 +135,6 @@ export function useChat() {
   useTauriEvent<AgentMessageEvent>("agent:message", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
-    intentCaptured.current = false;
-    pendingIntent.current = null;
     appendMessage({
       id: crypto.randomUUID(),
       role: "assistant",
@@ -166,8 +148,6 @@ export function useChat() {
   useTauriEvent<AgentDoneEvent>("agent:done", (event) => {
     thinkingMsgId.current = null;
     thinkingStart.current = 0;
-    intentCaptured.current = false;
-    pendingIntent.current = null;
     setLastUsage({
       usage: event.usage,
       contextTokens: event.contextTokens,
@@ -199,8 +179,6 @@ export function useChat() {
       const { activeId } = useChatStore.getState();
       thinkingMsgId.current = null;
       thinkingStart.current = 0;
-      intentCaptured.current = false;
-      pendingIntent.current = null;
       setIsGenerating(true);
       setAgentState("thinking");
 
