@@ -14,7 +14,8 @@ export default function DiffCanvas() {
   const diffApprovals = pendingApprovals.filter(a => a.diff);
   const isVisible = rightPanelOpen && diffApprovals.length > 0;
   
-  const wasVisible = useRef(false);
+  const [actualRender, setActualRender] = useState(isVisible);
+  const wasVisible = useRef(isVisible);
 
   // 窗口自动扩展逻辑
   useEffect(() => {
@@ -23,26 +24,33 @@ export default function DiffCanvas() {
       const maximized = await win.isMaximized();
       
       if (maximized) {
+        setActualRender(isVisible);
         wasVisible.current = isVisible;
         return;
       }
 
       if (isVisible && !wasVisible.current) {
-        // 展开面板，窗口向外扩展
+        // 展开面板：先向外扩展原生窗口，再渲染 DOM 面板
         const factor = await win.scaleFactor();
-        const physical = await win.outerSize();
+        const physical = await win.innerSize();
         const logical = physical.toLogical(factor);
         await win.setSize(new LogicalSize(logical.width + DIFF_PANEL_WIDTH, logical.height));
         wasVisible.current = true;
+        
+        requestAnimationFrame(() => setActualRender(true));
       } else if (!isVisible && wasVisible.current) {
-        // 关闭面板，窗口向内收缩
-        const factor = await win.scaleFactor();
-        const physical = await win.outerSize();
-        const logical = physical.toLogical(factor);
-        // 保证窗口不至于太小
-        const newWidth = Math.max(800, logical.width - DIFF_PANEL_WIDTH);
-        await win.setSize(new LogicalSize(newWidth, logical.height));
-        wasVisible.current = false;
+        // 关闭面板：先从 DOM 移除面板，再向内收缩原生窗口
+        setActualRender(false);
+        
+        setTimeout(async () => {
+          const factor = await win.scaleFactor();
+          const physical = await win.innerSize();
+          const logical = physical.toLogical(factor);
+          // 保证窗口不至于太小
+          const newWidth = Math.max(800, logical.width - DIFF_PANEL_WIDTH);
+          await win.setSize(new LogicalSize(newWidth, logical.height));
+          wasVisible.current = false;
+        }, 50); // 稍微延迟等待 React 完成 DOM 渲染卸载
       }
     }
     
@@ -64,12 +72,17 @@ export default function DiffCanvas() {
     }
   }, [theme]);
 
-  if (!isVisible) {
+  if (!actualRender) {
     return null;
   }
 
   // 目前仅展示第一个 pending 的 diff
   const edit = diffApprovals[0];
+
+  // 防止在关闭面板的渲染周期中，因为没有待审批项而解构 undefined 导致白屏崩溃
+  if (!edit) {
+    return null;
+  }
 
   const handleAccept = async () => {
     try {
