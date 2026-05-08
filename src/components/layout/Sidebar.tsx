@@ -19,9 +19,9 @@ import SettingsPanel from "../settings/SettingsPanel";
 import ContextRadar from "./ContextRadar";
 
 export default function Sidebar() {
-  const { 
+  const {
     activeId, setActiveId, setMessages, setStreamBuffer, setAgentState, setIsGenerating, setWorkspacePath,
-    leftPanelOpen, setLeftPanelOpen, activeLeftTab, setActiveLeftTab 
+    leftPanelOpen, setLeftPanelOpen, activeLeftTab, setActiveLeftTab, sidebarVersion
   } = useChatStore();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [showSettings, setShowSettings] = useState(false);
@@ -35,6 +35,11 @@ export default function Sidebar() {
   useEffect(() => {
     loadList();
   }, []);
+
+  // 分支等操作触发刷新
+  useEffect(() => {
+    loadList();
+  }, [sidebarVersion]);
 
   // 每次生成完成后刷新消息数
   useTauriEvent<AgentDoneEvent>("agent:done", () => {

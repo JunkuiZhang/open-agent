@@ -78,6 +78,14 @@ export async function getActiveContext(): Promise<
   return invoke("get_active_context");
 }
 
+/** 基于历史消息创建对话分支 */
+export async function branchConversation(
+  originalId: string,
+  messageIndex: number,
+): Promise<{ conversationId: string; title: string }> {
+  return invoke("branch_conversation", { originalId, messageIndex });
+}
+
 // ── 配置命令 ────────────────────────────────────────────────
 
 /** 获取配置 */

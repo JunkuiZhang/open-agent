@@ -419,3 +419,21 @@ pub async fn get_active_context(
         .collect();
     Ok(result)
 }
+
+/// 基于历史消息创建对话分支
+#[tauri::command]
+pub async fn branch_conversation(
+    state: State<'_, AppState>,
+    original_id: String,
+    message_index: usize,
+) -> Result<serde_json::Value, String> {
+    let original = Uuid::try_parse(&original_id).map_err(|e| e.to_string())?;
+    let mut store = state.conversation_store.write();
+    let branch = store
+        .branch(original, message_index)
+        .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "conversationId": branch.id.to_string(),
+        "title": branch.title,
+    }))
+}

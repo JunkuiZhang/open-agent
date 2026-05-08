@@ -52,6 +52,9 @@ interface ChatState {
   setLeftPanelOpen: (open: boolean) => void;
   setRightPanelOpen: (open: boolean) => void;
   setActiveLeftTab: (tab: "context" | "history") => void;
+  /** 侧边栏刷新版本号，分支等操作时递增以触发列表刷新 */
+  sidebarVersion: number;
+  refreshSidebar: () => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -141,4 +144,7 @@ export const useChatStore = create<ChatState>((set) => ({
   setLeftPanelOpen: (leftPanelOpen) => set({ leftPanelOpen }),
   setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
   setActiveLeftTab: (activeLeftTab) => set({ activeLeftTab }),
+
+  sidebarVersion: 0,
+  refreshSidebar: () => set((state) => ({ sidebarVersion: state.sidebarVersion + 1 })),
 }));

@@ -46,6 +46,7 @@ pub fn run() {
             commands::chat::approve_tool,
             commands::chat::deny_tool,
             commands::chat::get_active_context,
+            commands::chat::branch_conversation,
             commands::config::get_config,
             commands::config::update_config,
             commands::project::get_project_context,

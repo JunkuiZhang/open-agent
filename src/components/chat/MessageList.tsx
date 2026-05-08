@@ -2,7 +2,7 @@
  * 消息列表 — 可滚动的消息容器。
  * 助手消息使用 Markdown 渲染，thinking 消息显示可折叠思考过程。
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -11,6 +11,12 @@ import type { Components } from "react-markdown";
 import { useChatStore } from "../../stores/chatStore";
 import type { Message } from "../../types/chat";
 import TaskTree from "./TaskTree";
+import {
+  branchConversation,
+  getConversationHistory,
+  listConversations,
+  getWorkspace,
+} from "../../lib/api";
 
 const CodeBlock: Components["code"] = ({ className, children, ...props }) => {
   const match = /language-(\w+)/.exec(className || "");
@@ -67,10 +73,43 @@ export default function MessageList({
   const bottomRef = useRef<HTMLDivElement>(null);
   const streamBuffer = useChatStore((s) => s.streamBuffer);
   const agentState = useChatStore((s) => s.agentState);
+  const activeId = useChatStore((s) => s.activeId);
+  const setActiveId = useChatStore((s) => s.setActiveId);
+  const setMessages = useChatStore((s) => s.setMessages);
+  const setWorkspacePath = useChatStore((s) => s.setWorkspacePath);
+  const setStreamBuffer = useChatStore((s) => s.setStreamBuffer);
+  const setAgentState = useChatStore((s) => s.setAgentState);
+  const setIsGenerating = useChatStore((s) => s.setIsGenerating);
+  const refreshSidebar = useChatStore((s) => s.refreshSidebar);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamBuffer]);
+
+  const handleBranch = useCallback(
+    async (index: number) => {
+      if (!activeId) return;
+      try {
+        const { conversationId } = await branchConversation(activeId, index);
+        // 加载新分支的消息
+        const history = await getConversationHistory(conversationId);
+        // 加载新分支的工作空间
+        const ws = await getWorkspace(conversationId);
+        setWorkspacePath(ws);
+        // 切换到新分支
+        setStreamBuffer("");
+        setAgentState("idle");
+        setIsGenerating(false);
+        setMessages(history);
+        setActiveId(conversationId);
+        // 刷新侧边栏
+        refreshSidebar();
+      } catch (e) {
+        console.error("创建分支失败：", e);
+      }
+    },
+    [activeId, setActiveId, setMessages, setWorkspacePath, setStreamBuffer, setAgentState, setIsGenerating, refreshSidebar],
+  );
 
   const renderMessages = () => {
     const elements: React.ReactNode[] = [];
@@ -92,20 +131,21 @@ export default function MessageList({
 
     messages.forEach((msg, index) => {
       const isCurrentTurn = isGenerating && index >= messages.map(m => m.role).lastIndexOf("user");
+      const isLastMessage = index === messages.length - 1;
 
       if (msg.role === "thinking" || msg.role === "tool") {
         currentTools.push(msg);
       } else {
         // flush tools for the previous turn
         flushTools(!isCurrentTurn);
-        
+
         elements.push(
           <div
             key={msg.id}
             className={`mb-4 flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
           >
             <div
-              className={`max-w-[85%] text-sm ${
+              className={`group relative max-w-[85%] text-sm ${
                 msg.role === "user"
                   ? "rounded-2xl bg-[var(--color-user-msg)] px-5 py-3 text-[var(--color-text)] border border-[var(--color-border)]/50 shadow-sm"
                   : "px-2 py-1 text-[var(--color-text)] w-full"
@@ -115,6 +155,29 @@ export default function MessageList({
                 <div className="whitespace-pre-wrap">{msg.content}</div>
               ) : (
                 <MarkdownBody text={msg.content} />
+              )}
+
+              {/* 分支按钮：悬停显示，当前正在生成的消息不显示 */}
+              {!isCurrentTurn && !isLastMessage && (msg.role === "user" || msg.role === "assistant") && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleBranch(index);
+                  }}
+                  className={`absolute opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 text-[var(--color-text-secondary)] hover:text-[var(--color-accent)] ${
+                    msg.role === "user" ? "-left-8 top-1/2 -translate-y-1/2" : "-right-8 top-1"
+                  }`}
+                  title="从此处创建分支"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+                    <circle cx="6" cy="6" r="2" />
+                    <circle cx="18" cy="12" r="2" />
+                    <circle cx="6" cy="18" r="2" />
+                    <path d="M6 8v8" />
+                    <path d="M16 12H8" strokeLinecap="round" />
+                    <path d="M16 12a4 4 0 0 1 4-4" strokeLinecap="round" />
+                  </svg>
+                </button>
               )}
             </div>
           </div>

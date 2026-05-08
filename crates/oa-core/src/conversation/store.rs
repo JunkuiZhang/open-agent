@@ -182,6 +182,42 @@ impl ConversationStore {
         Ok(self.conversations.get(&conv_id).unwrap())
     }
 
+    /// 基于已有对话创建分支（截断消息到指定索引，生成新 UUID）
+    pub fn branch(
+        &mut self,
+        original_id: Uuid,
+        message_index: usize,
+    ) -> Result<&Conversation, StoreError> {
+        let original = self
+            .conversations
+            .get(&original_id)
+            .ok_or(StoreError::NotFound(original_id))?;
+
+        let truncated: Vec<Message> = original
+            .messages
+            .iter()
+            .take(message_index + 1)
+            .cloned()
+            .collect();
+
+        let new_title = format!("{} (分支)", original.title);
+        let now = chrono::Utc::now();
+        let branch = Conversation {
+            id: Uuid::new_v4(),
+            title: new_title,
+            created_at: now,
+            updated_at: now,
+            messages: truncated,
+            metadata: original.metadata.clone(),
+        };
+
+        let id = branch.id;
+        self.conversations.insert(id, branch);
+        self.save_index()?;
+        self.save_conversation(id)?;
+        Ok(self.conversations.get(&id).unwrap())
+    }
+
     /// 保存对话到磁盘
     fn save_conversation(&self, conv_id: Uuid) -> Result<(), StoreError> {
         let conv = self
