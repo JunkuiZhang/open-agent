@@ -212,7 +212,7 @@ export default function Sidebar() {
                     e.stopPropagation();
                     handleDelete(conv.id);
                   }}
-                  className="ml-1 hidden rounded px-1 text-xs opacity-60 hover:opacity-100 group-hover:inline-block"
+                  className="ml-1 rounded px-1 text-xs opacity-40 hover:opacity-100 group-hover:opacity-60 transition-opacity"
                 >
                   ✕
                 </button>

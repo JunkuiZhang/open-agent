@@ -2,7 +2,7 @@
  * 聊天输入区 — 自适应高度的输入框 + 发送/取消按钮。
  * 支持 Slash 命令：输入 "/" 显示命令列表。
  */
-import { useState, useRef, useCallback, useEffect, type KeyboardEvent } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo, type KeyboardEvent } from "react";
 import { getCommandNames, getCommand } from "../../lib/slashCommands";
 import { useChatStore } from "../../stores/chatStore";
 
@@ -19,11 +19,10 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const appendMessage = useChatStore((s) => s.appendMessage);
-  const activeId = useChatStore((s) => s.activeId);
+  const commands = useMemo(() => getCommandNames(), []);
 
   // 检测 / 前缀，显示命令列表
   const [slashMatch, setSlashMatch] = useState<string>("");
-  const commands = getCommandNames();
 
   useEffect(() => {
     const trimmed = input.trimStart();
@@ -48,7 +47,9 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
       if (!handler) return;
 
       try {
-        const result = await handler(activeId ?? undefined);
+        // 从 store 读 activeId 而非闭包捕获，避免 stale closure
+        const id = useChatStore.getState().activeId;
+        const result = await handler(id ?? undefined);
         if (result) {
           // 将命令结果显示为系统消息
           appendMessage({

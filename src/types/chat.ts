@@ -56,15 +56,6 @@ export interface ConversationSummary {
   messageCount: number;
 }
 
-/** 对话 */
-export interface Conversation {
-  id: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  messages: Message[];
-}
-
 /** Token 用量（字段名匹配 Rust serde 的 snake_case 序列化） */
 export interface TokenUsage {
   prompt_tokens: number;

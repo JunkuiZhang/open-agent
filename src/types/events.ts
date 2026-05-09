@@ -4,13 +4,6 @@
 
 import type { TokenUsage, ToolCallInfo } from "./chat";
 
-/** 思考状态事件 */
-export interface AgentThinkingEvent {
-  requestId: string;
-  messageCount: number;
-  toolCount: number;
-}
-
 /** 流式 Token 事件 */
 export interface AgentTokenEvent {
   delta: string;

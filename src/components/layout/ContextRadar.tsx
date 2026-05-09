@@ -10,9 +10,9 @@ export default function ContextRadar() {
           暂无上下文信息
         </div>
       ) : (
-        activeContext.map((file, i) => (
+        activeContext.map((file) => (
           <div
-            key={i}
+            key={file.path}
             className="group mb-1 cursor-default rounded-lg px-3 py-2 text-sm transition-colors hover:bg-black/5 dark:hover:bg-white/5"
           >
             <div className="flex items-center justify-between">

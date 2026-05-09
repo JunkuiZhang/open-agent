@@ -15,7 +15,6 @@ import TaskTree from "./TaskTree";
 import {
   branchConversation,
   getConversationHistory,
-  listConversations,
   getWorkspace,
 } from "../../lib/api";
 
@@ -152,8 +151,11 @@ export default function MessageList({
       currentTools = [];
     };
 
+    // 只算一次，不在 forEach 里重复执行 O(n) 查找
+    const lastUserIndex = messages.map(m => m.role).lastIndexOf("user");
+
     messages.forEach((msg, index) => {
-      const isCurrentTurn = isGenerating && index >= messages.map(m => m.role).lastIndexOf("user");
+      const isCurrentTurn = isGenerating && index >= lastUserIndex;
       const isLastMessage = index === messages.length - 1;
 
       if (msg.role === "thinking" || msg.role === "tool") {

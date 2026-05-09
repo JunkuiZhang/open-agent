@@ -13,14 +13,20 @@ export default function ApprovalDialog() {
 
   const handleApprove = async () => {
     if (!pending) return;
-    removePendingApproval(pending.tool, pending.args);
-    await approveTool();
+    try {
+      await approveTool();
+    } finally {
+      removePendingApproval(pending.tool, pending.args);
+    }
   };
 
   const handleDeny = async () => {
     if (!pending) return;
-    removePendingApproval(pending.tool, pending.args);
-    await denyTool();
+    try {
+      await denyTool();
+    } finally {
+      removePendingApproval(pending.tool, pending.args);
+    }
   };
 
   if (!pending) return null;

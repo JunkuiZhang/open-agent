@@ -15,7 +15,7 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 export default function StatusBar() {
-  const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, activeAgentName, permissionMode, setPermissionMode } =
+  const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, permissionMode, setPermissionMode } =
     useChatStore();
   const [showStats, setShowStats] = useState(false);
 
