@@ -99,7 +99,20 @@ pub async fn send_message(
         let config = state.config.read();
         let agent_profile = config.active_agent();
         let model = config.active_model();
-        let system_prompt = build_system_prompt(&agent_profile.system_prompt, workspace.as_deref());
+
+        // 解析权限模式（先计算，供 system prompt 和 AgentConfig 共用）
+        let resolved_permission_mode = match permission_mode.as_deref() {
+            Some("edit") => PermissionMode::Edit,
+            Some("auto") => PermissionMode::Auto,
+            Some("plan") => PermissionMode::Plan,
+            _ => agent_profile.permission_mode.clone(),
+        };
+
+        let system_prompt = build_system_prompt(
+            &agent_profile.system_prompt,
+            workspace.as_deref(),
+            &resolved_permission_mode,
+        );
 
         let ac = AgentConfig {
             system_prompt,
@@ -107,11 +120,7 @@ pub async fn send_message(
             tool_timeout_ms: agent_profile.tool_timeout_ms,
             max_tokens: model.max_tokens,
             temperature: model.temperature,
-            permission_mode: match permission_mode.as_deref() {
-                Some("edit") => PermissionMode::Edit,
-                Some("auto") => PermissionMode::Auto,
-                _ => agent_profile.permission_mode.clone(),
-            },
+            permission_mode: resolved_permission_mode,
         };
         let cc = ContextConfig {
             window_size: model.context_window,
@@ -416,8 +425,29 @@ fn inject_platform_info(prompt: &mut String) {
 }
 
 /// 构建系统提示词：基础提示 + 日期 + 平台信息 + 项目文档 + 工作空间上下文
-fn build_system_prompt(base_prompt: &str, workspace: Option<&std::path::Path>) -> String {
+fn build_system_prompt(
+    base_prompt: &str,
+    workspace: Option<&std::path::Path>,
+    permission_mode: &oa_core::config::settings::PermissionMode,
+) -> String {
     let mut prompt = base_prompt.to_string();
+
+    // Plan 模式：注入计划模式指令和计划文件路径
+    if *permission_mode == PermissionMode::Plan {
+        let plan_prompt = include_str!("../../../../crates/oa-core/src/prompts/plan.md");
+        prompt.push_str("\n\n");
+        prompt.push_str(plan_prompt);
+        // 补充计划文件路径
+        if let Some(ws) = workspace {
+            let plan_path = ws.join(".open-agent-plan.md");
+            let exists = plan_path.exists();
+            prompt.push_str(&format!(
+                "\n- 计划文件路径：{}\n- 计划文件{}存在",
+                plan_path.display(),
+                if exists { "" } else { "不" }
+            ));
+        }
+    }
 
     inject_date(&mut prompt);
     inject_platform_info(&mut prompt);
