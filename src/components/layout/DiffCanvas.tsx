@@ -6,45 +6,53 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 
 const DIFF_PANEL_WIDTH = 500;
-type RightTab = "diff" | "plan";
 
 export default function DiffCanvas() {
   const { rightPanelOpen, setRightPanelOpen, pendingApprovals, removePendingApproval, theme, permissionMode } = useChatStore();
   const [isDark, setIsDark] = useState(false);
   const [renderSideBySide, setRenderSideBySide] = useState(false);
-  const [activeTab, setActiveTab] = useState<RightTab>("plan");
   const [planContent, setPlanContent] = useState<string | null>(null);
+  const planShownRef = useRef<string | null>(null);
 
   const diffApprovals = pendingApprovals.filter(a => a.diff);
+  const hasDiff = diffApprovals.length > 0;
 
+  // 加载计划文件
   const loadPlan = useCallback(async () => {
     try { const c = await readPlanFile(); setPlanContent(c); } catch { setPlanContent(null); }
   }, []);
 
+  // 首次加载 + 模式切换刷新
   useEffect(() => { loadPlan(); }, [permissionMode, loadPlan]);
 
-  // 监听 agent:done — 模型可能刚写完计划文件
+  // 监听 agent:done — 模型写完计划后自动展开面板
   useEffect(() => {
     const unlisten: (() => void)[] = [];
     import("@tauri-apps/api/event").then(({ listen }) => {
-      listen("agent:done", () => { loadPlan(); }).then(fn => unlisten.push(fn));
+      listen("agent:done", async () => {
+        const content = await readPlanFile();
+        setPlanContent(content);
+        // 计划内容变化且非空 → 自动打开面板
+        if (content && content !== planShownRef.current) {
+          planShownRef.current = content;
+          setRightPanelOpen(true);
+        }
+      }).then(fn => unlisten.push(fn));
     });
     return () => { unlisten.forEach(fn => fn()); };
-  }, [loadPlan]);
+  }, [loadPlan, setRightPanelOpen]);
 
-  // 有 diff → 切换到 Diff Tab
+  // 决定显示什么：diff 优先（需要用户操作），其次计划
+  const showDiff = hasDiff;
+  const showPlan = !showDiff && planContent !== null;
+  const isVisible = rightPanelOpen && (hasDiff || (showPlan && permissionMode === "plan"));
+
+  // 有 diff 自动打开，Plan 模式有内容也打开
   useEffect(() => {
-    if (diffApprovals.length > 0) { setActiveTab("diff"); setRightPanelOpen(true); }
-  }, [diffApprovals.length > 0]);
+    if (hasDiff) setRightPanelOpen(true);
+  }, [hasDiff, setRightPanelOpen]);
 
-  // Plan 模式 → 默认打开右面板
-  useEffect(() => {
-    if (permissionMode === "plan") { setActiveTab("plan"); setRightPanelOpen(true); }
-  }, [permissionMode]);
-
-  const isVisible = rightPanelOpen && (activeTab === "diff" ? diffApprovals.length > 0 : true);
-
-  // ── 窗口缩放逻辑 ──
+  // ── 窗口缩放 ──
   const [actualRender, setActualRender] = useState(isVisible);
   const toggleId = useRef(0);
   useEffect(() => {
@@ -90,19 +98,14 @@ export default function DiffCanvas() {
 
   if (!actualRender) return null;
 
-  // ── Diff Tab 内容 ──
   const edit = diffApprovals[0];
-  if (activeTab === "diff" && !edit) return null;
-
   const filePath = (edit?.args?.path as string) || "未知文件";
   const language = filePath.endsWith(".tsx") || filePath.endsWith(".ts") ? "typescript"
     : filePath.endsWith(".js") || filePath.endsWith(".jsx") ? "javascript"
     : filePath.endsWith(".rs") ? "rust"
     : filePath.endsWith(".json") ? "json"
     : filePath.endsWith(".md") ? "markdown"
-    : filePath.endsWith(".css") ? "css"
-    : filePath.endsWith(".html") ? "html"
-    : "plaintext";
+    : filePath.endsWith(".css") ? "css" : filePath.endsWith(".html") ? "html" : "plaintext";
 
   const handleAccept = async () => {
     if (!edit) return;
@@ -115,54 +118,33 @@ export default function DiffCanvas() {
 
   return (
     <aside className="flex w-[500px] shrink-0 flex-col border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-2xl z-20 transition-all duration-300">
-      {/* Tab 切换 */}
-      <div className="flex items-center border-b border-[var(--color-border)]">
-        <button
-          onClick={() => setActiveTab("plan")}
-          className={`flex-1 py-2.5 text-xs font-medium transition-colors ${activeTab === "plan" ? "text-[var(--color-accent)] border-b-2 border-[var(--color-accent)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}
-        >
-          计划 (Plan)
-        </button>
-        <button
-          onClick={() => { if (diffApprovals.length > 0) setActiveTab("diff"); }}
-          className={`flex-1 py-2.5 text-xs font-medium transition-colors ${activeTab === "diff" ? "text-[var(--color-accent)] border-b-2 border-[var(--color-accent)]" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"} ${diffApprovals.length === 0 ? "opacity-50 cursor-not-allowed" : ""}`}
-        >
-          Diff {diffApprovals.length > 0 && `(${diffApprovals.length})`}
-        </button>
-        <button onClick={() => setRightPanelOpen(false)} className="px-3 py-2.5 text-xs hover:bg-black/5 dark:hover:bg-white/5">✕</button>
-      </div>
-
-      {/* Plan Tab */}
-      {activeTab === "plan" && (
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs text-[var(--color-text-secondary)]">.open-agent-plan.md</span>
-            <button onClick={loadPlan} className="text-xs text-[var(--color-accent)] hover:underline">刷新</button>
-          </div>
-          {planContent ? (
-            <div className="prose prose-sm max-w-none prose-headings:text-[var(--color-text)] prose-p:text-[var(--color-text)] prose-strong:text-[var(--color-text)] prose-a:text-[var(--color-accent)] prose-code:before:content-none prose-code:after:content-none">
-              <ReactMarkdown>{planContent}</ReactMarkdown>
-            </div>
-          ) : (
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {permissionMode === "plan" ? "等待模型写入计划..." : "无计划文件。切换到 Plan 模式开始制定计划。"}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Diff Tab */}
-      {activeTab === "diff" && edit && (
-        <>
-          <div className="flex items-center justify-between border-b border-[var(--color-border)] p-3">
-            <h3 className="text-sm font-bold flex items-center gap-2">
-              提议的修改
-              <span className="text-xs font-normal text-[var(--color-text-secondary)] px-2 py-0.5 rounded bg-[var(--color-bg-secondary)] border border-[var(--color-border)]">{filePath}</span>
-            </h3>
+      <div className="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-2.5">
+        <span className="text-xs font-medium text-[var(--color-text)]">
+          {showDiff ? `提议的修改 — ${filePath}` : "计划文件 — .open-agent-plan.md"}
+        </span>
+        <div className="flex items-center gap-2">
+          {showPlan && <button onClick={loadPlan} className="text-xs text-[var(--color-accent)] hover:underline">刷新</button>}
+          {showDiff && (
             <label className="flex items-center gap-1 cursor-pointer text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)]">
               <input type="checkbox" checked={renderSideBySide} onChange={(e) => setRenderSideBySide(e.target.checked)} className="rounded border-[var(--color-border)] bg-transparent" /> 分屏
             </label>
+          )}
+          <button onClick={() => setRightPanelOpen(false)} className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/5 text-xs">✕</button>
+        </div>
+      </div>
+
+      {/* Plan */}
+      {showPlan && (
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="prose prose-sm max-w-none prose-headings:text-[var(--color-text)] prose-p:text-[var(--color-text)] prose-strong:text-[var(--color-text)] prose-a:text-[var(--color-accent)] prose-code:before:content-none prose-code:after:content-none">
+            <ReactMarkdown>{planContent}</ReactMarkdown>
           </div>
+        </div>
+      )}
+
+      {/* Diff */}
+      {showDiff && edit && (
+        <>
           <div className="flex-1 overflow-hidden">
             <DiffEditor
               height="100%" language={language}
