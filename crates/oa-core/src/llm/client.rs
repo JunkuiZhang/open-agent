@@ -184,7 +184,7 @@ impl LlmClient {
         Ok(llm_response)
     }
 
-    /// 发送流式聊天补全请求
+    /// 发送流式聊天补全请求（带重试）
     ///
     /// 返回 SSE 流，每个元素为一个增量块。
     /// 调用者需要自行拼接 token 和工具调用。
@@ -212,18 +212,53 @@ impl LlmClient {
         };
 
         let url = format!("{}{CHAT_COMPLETIONS_PATH}", self.base_url);
-        debug!("发送流式请求到 {url}");
 
+        let mut last_error = None;
+
+        for attempt in 0..=self.max_retries {
+            if attempt > 0 {
+                let delay = 2u64.pow(attempt) as f64;
+                debug!("流式请求第 {attempt} 次重试，等待 {delay}s");
+                tokio::time::sleep(Duration::from_secs_f64(delay)).await;
+            }
+
+            match self.try_stream(&url, &request).await {
+                Ok(stream) => return Ok(stream),
+                Err(LlmError::RateLimited { retry_after }) => {
+                    warn!("流式请求被限流，等待 {retry_after}s 后重试");
+                    tokio::time::sleep(Duration::from_secs(retry_after)).await;
+                    last_error = Some(LlmError::RateLimited { retry_after });
+                }
+                Err(e) => {
+                    warn!(
+                        "流式请求失败（尝试 {attempt}/{}）：{e}",
+                        self.max_retries
+                    );
+                    last_error = Some(e);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or(LlmError::Stream("流式请求超过最大重试次数".into())))
+    }
+
+    /// 发送单次流式请求并返回 SSE 流
+    async fn try_stream(
+        &self,
+        url: &str,
+        request: &LlmRequest<'_>,
+    ) -> Result<impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>, LlmError>
+    {
         let response = self
             .http_client
-            .post(&url)
+            .post(url)
             .header(
                 "Authorization",
                 format!("Bearer {}", self.api_key.expose_secret()),
             )
             .header("Content-Type", "application/json")
             .header("Accept", "text/event-stream")
-            .json(&request)
+            .json(request)
             .send()
             .await
             .map_err(|e| {
@@ -257,7 +292,6 @@ impl LlmClient {
         }
 
         // 将 SSE 字节流转换为解析后的 StreamChunk 流
-        // 使用缓冲区累积跨 TCP 分段的 SSE 帧
         let stream = {
             let mut buffer = String::new();
 
