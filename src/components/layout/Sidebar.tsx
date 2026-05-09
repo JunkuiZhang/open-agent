@@ -174,11 +174,14 @@ export default function Sidebar() {
         className={`flex flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50 shrink-0 relative transition-[width] duration-200 ease-in-out overflow-hidden ${collapsed ? "items-center" : ""}`}
         style={{ width: collapsed ? 48 : sidebarWidth }}
       >
+        {/* 拖拽区（窗口移动用，贴顶） */}
+        {collapsed && <div data-tauri-drag-region className="w-full h-2 shrink-0" />}
+
         {/* 顶部 Logo + 折叠/展开 */}
         <div data-tauri-drag-region className="flex items-center shrink-0 select-none"
-          style={{ height: collapsed ? 56 : 40, paddingLeft: collapsed ? 0 : 16, paddingRight: collapsed ? 0 : 16, justifyContent: collapsed ? "center" : "space-between", paddingTop: collapsed ? 4 : 0 }}>
+          style={{ height: 40, paddingLeft: collapsed ? 0 : 16, paddingRight: collapsed ? 0 : 16, justifyContent: collapsed ? "center" : "space-between" }}>
           {collapsed ? (
-            <div className="flex flex-col items-center w-full gap-1 pb-1">
+            <div className="flex flex-col items-center w-full gap-1">
               <svg className="w-5 h-5 text-[var(--color-text-secondary)] opacity-40 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
