@@ -149,7 +149,7 @@ function ModelsSection({
   return (
     <div>
       {models.map((m, i) => (
-        <div key={i} className="mb-3 rounded-lg border border-[var(--color-border)] p-3">
+        <div key={m.id} className="mb-3 rounded-lg border border-[var(--color-border)] p-3">
           <div className="mb-2 flex items-center justify-between">
             <input
               value={m.name}
@@ -243,7 +243,7 @@ function AgentSection({
   return (
     <div>
       {agents.map((a, i) => (
-        <div key={i} className="mb-3 rounded-lg border border-[var(--color-border)] p-3">
+        <div key={a.id} className="mb-3 rounded-lg border border-[var(--color-border)] p-3">
           <input
             value={a.name}
             onChange={(e) => update(i, { name: e.target.value })}
