@@ -524,6 +524,15 @@ fn build_system_prompt(
                     info!("已注入计划文件：{}", plan_path.display());
                 }
             }
+
+            // 注入跨会话记忆文件
+            let memory_path = ws.join(".open-agent/memory/MEMORY.md");
+            if memory_path.exists() {
+                if let Ok(content) = std::fs::read_to_string(&memory_path) {
+                    prompt.push_str(&format!("\n\n<memory>\n{content}\n</memory>"));
+                    info!("已注入记忆文件：{}", memory_path.display());
+                }
+            }
         }
         _ => inject_no_project_hint(&mut prompt),
     }
