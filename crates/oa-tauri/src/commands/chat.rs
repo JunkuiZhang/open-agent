@@ -154,11 +154,19 @@ pub async fn send_message(
                     summary.tool_calls_count, summary.round_usage.total_tokens, summary.elapsed_ms
                 );
 
-                if let Err(e) = conversation_store
-                    .write()
-                    .append_message(conv_id, Message::assistant_text(&summary.final_message))
-                {
-                    error!("保存助手消息失败：{e}");
+                // 保存引擎历史中的所有消息（跳过 System 和已存的 User）
+                let mut store = conversation_store.write();
+                for m in engine.history() {
+                    if let Some(msg) = Message::from_chat_message(m) {
+                        let role = msg.role();
+                        // 跳过已在 send_message 开始时追加的 user 消息
+                        if role == "user" {
+                            continue;
+                        }
+                        if let Err(e) = store.append_message(conv_id, msg) {
+                            error!("保存历史消息失败：{e}");
+                        }
+                    }
                 }
             }
             Err(oa_core::error::AgentError::Cancelled) => {
@@ -222,11 +230,50 @@ pub async fn get_conversation_history(
         .messages
         .iter()
         .map(|m| {
-            serde_json::json!({
+            let mut json = serde_json::json!({
                 "id": m.id().to_string(),
                 "role": m.role(),
                 "content": m.content(),
-            })
+                "timestamp": 0_i64,
+            });
+            match m {
+                Message::Assistant {
+                    tool_calls,
+                    reasoning_content,
+                    ..
+                } => {
+                    if !tool_calls.is_empty() {
+                        let tc_json: Vec<_> = tool_calls
+                            .iter()
+                            .map(|tc| {
+                                serde_json::json!({
+                                    "id": tc.id,
+                                    "name": tc.function.name,
+                                    "arguments": serde_json::from_str::<serde_json::Value>(
+                                        &tc.function.arguments,
+                                    )
+                                    .unwrap_or_default(),
+                                    "status": "success",
+                                })
+                            })
+                            .collect();
+                        json["toolCalls"] = serde_json::json!(tc_json);
+                    }
+                    if let Some(rc) = reasoning_content {
+                        json["reasoningContent"] = serde_json::json!(rc);
+                    }
+                }
+                Message::Tool {
+                    tool_call_id,
+                    is_error,
+                    ..
+                } => {
+                    json["toolCallId"] = serde_json::json!(tool_call_id);
+                    json["isError"] = serde_json::json!(is_error);
+                }
+                _ => {}
+            }
+            json
         })
         .collect();
 

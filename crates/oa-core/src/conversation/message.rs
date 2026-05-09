@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::llm::types::{ChatMessage, ToolCall};
+use crate::llm::types::{ChatMessage, Role, ToolCall};
 
 /// 对话中的消息
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,6 +182,36 @@ impl Message {
             Message::User { .. } => "user",
             Message::Assistant { .. } => "assistant",
             Message::Tool { .. } => "tool",
+        }
+    }
+
+    /// 从引擎的 ChatMessage 转换为可持久化的 Message
+    pub fn from_chat_message(msg: &ChatMessage) -> Option<Self> {
+        match msg.role {
+            Role::System => None,
+            Role::User => Some(Message::User {
+                id: Uuid::new_v4(),
+                content: msg.content.clone().unwrap_or_default(),
+                timestamp: Utc::now(),
+            }),
+            Role::Assistant => Some(Message::Assistant {
+                id: Uuid::new_v4(),
+                content: msg.content.clone(),
+                reasoning_content: msg.reasoning_content.clone(),
+                tool_calls: msg.tool_calls.clone().unwrap_or_default(),
+                timestamp: Utc::now(),
+            }),
+            Role::Tool => {
+                let content = msg.content.clone().unwrap_or_default();
+                let is_error = content.starts_with("[工具执行错误]");
+                Some(Message::Tool {
+                    id: Uuid::new_v4(),
+                    tool_call_id: msg.tool_call_id.clone().unwrap_or_default(),
+                    content,
+                    is_error,
+                    timestamp: Utc::now(),
+                })
+            }
         }
     }
 

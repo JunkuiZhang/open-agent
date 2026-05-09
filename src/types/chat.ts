@@ -35,6 +35,8 @@ export interface Message {
   timestamp: number;
   /** thinking 消息的思考耗时（毫秒），仅在 role=thinking 且思考完成时设置 */
   thinkingDurationMs?: number;
+  /** 助手消息中的思考内容（DeepSeek reasoning，从历史恢复） */
+  reasoningContent?: string;
   /** 工具执行状态（仅在 role=tool 时有效） */
   toolStatus?: "running" | "success" | "error";
   /** 原始工具名称（如 read_file, write_file），用于结构化展示 */
