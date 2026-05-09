@@ -46,9 +46,27 @@ export function useChat() {
   useTauriEvent("agent:compacting", () => { setIsCompacting(true); });
   useTauriEvent("agent:compacted", () => { setIsCompacting(false); });
 
+  /** 当前工具组的 intent（在 executing 阶段提前捕获，或由 tool_call 兜底捕获） */
+  const pendingIntent = useRef<string | null>(null);
+  /** 是否已为当前执行阶段捕获 intent */
+  const intentCaptured = useRef(false);
+
   // ── 状态变更 ──
   useTauriEvent<{ state: AgentState }>("agent:state_changed", (event) => {
     setAgentState(event.state);
+    if (event.state === "thinking") {
+      intentCaptured.current = false;
+      pendingIntent.current = null;
+    }
+    // 进入 executing 时提前捕获 intent（审批弹窗在 tool_call 之前，此时就需保存文本）
+    if (event.state === "executing" && !intentCaptured.current) {
+      const buf = useChatStore.getState().streamBuffer.trim();
+      if (buf) {
+        pendingIntent.current = buf;
+        setStreamBuffer("");
+      }
+      intentCaptured.current = true;
+    }
   });
 
   // ── 审批 ──
@@ -93,15 +111,21 @@ export function useChat() {
     appendToken(event.delta);
   });
 
-  // ── 工具调用 — 直接捕获 streamBuffer 作为本工具的 intent ──
+  // ── 工具调用 — 使用预捕获的 pendingIntent 或从 streamBuffer 兜底捕获 ──
   useTauriEvent<AgentToolCallEvent>("agent:tool_call", (event) => {
     setAgentState("executing_tool");
 
-    // 读取并清空当前流式缓冲区作为过渡文本
-    const buf = useChatStore.getState().streamBuffer.trim();
-    if (buf) {
-      setStreamBuffer("");
+    // 优先使用 executing 阶段预捕获的 intent，否则从 streamBuffer 兜底
+    let intentText = pendingIntent.current;
+    if (!intentText) {
+      const buf = useChatStore.getState().streamBuffer.trim();
+      if (buf) {
+        intentText = buf;
+        setStreamBuffer("");
+      }
     }
+    // 消费后清空，后续同一组的工具不带 intent
+    pendingIntent.current = null;
 
     // 提取工具目标参数
     const args = event.arguments as Record<string, unknown>;
@@ -114,7 +138,7 @@ export function useChat() {
       toolCallId: event.id,
       toolStatus: "running",
       timestamp: Date.now(),
-      intent: buf || undefined,
+      intent: intentText || undefined,
       toolName: event.name,
       toolTarget: target,
     });
