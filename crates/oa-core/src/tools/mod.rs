@@ -158,9 +158,13 @@ fn normalize_path(path: &Path) -> PathBuf {
 
     if components.is_empty() {
         #[cfg(unix)]
-        { PathBuf::from("/") }
+        {
+            PathBuf::from("/")
+        }
         #[cfg(windows)]
-        { PathBuf::from("\\") }
+        {
+            PathBuf::from("\\")
+        }
     } else {
         components.iter().collect()
     }

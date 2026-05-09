@@ -225,7 +225,7 @@ impl AgentEngine {
 
     /// Plan 模式下检查工具是否仅操作计划文件（允许放行）
     fn is_plan_file_write(&self, args: &Value) -> bool {
-        let plan_path = self.workspace_root.join(".open-agent-plan.md");
+        let plan_path = self.workspace_root.join(crate::prompts::PLAN_FILENAME);
         if let Some(path) = args.get("path").and_then(|v| v.as_str()) {
             let resolved = if std::path::Path::new(path).is_absolute() {
                 std::path::PathBuf::from(path)
@@ -671,7 +671,7 @@ impl AgentEngine {
                             format!(
                                 "Plan 模式：不允许执行此工具（{}）。当前只能读取文件或写入计划文件 {}",
                                 call.function.name,
-                                self.workspace_root.join(".open-agent-plan.md").display()
+                                self.workspace_root.join(crate::prompts::PLAN_FILENAME).display()
                             ),
                             true,
                         ));

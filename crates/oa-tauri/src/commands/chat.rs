@@ -438,7 +438,7 @@ fn build_system_prompt(
         prompt.push_str(oa_core::prompts::PLAN_PROMPT);
         // 补充计划文件路径
         if let Some(ws) = workspace {
-            let plan_path = ws.join(".open-agent-plan.md");
+            let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
             let exists = plan_path.exists();
             prompt.push_str(&format!(
                 "\n- 计划文件路径：{}\n- 计划文件{}存在",
@@ -457,7 +457,7 @@ fn build_system_prompt(
             inject_project_context(&mut prompt, ws);
 
             // 注入计划文件内容（Plan 模式下让模型知道当前计划，退出后延续上下文）
-            let plan_path = ws.join(".open-agent-plan.md");
+            let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
             if plan_path.exists() {
                 if let Ok(content) = std::fs::read_to_string(&plan_path) {
                     prompt.push_str(&format!("\n\n<plan>\n{content}\n</plan>"));
