@@ -156,9 +156,8 @@ export default function MessageList({
       if (msg.role === "thinking" || msg.role === "tool") {
         currentTools.push(msg);
       } else {
-        // 工具在当前轮次结束后即折叠（进入 responding/done 状态时）
-        // 不再等到整个生成流程结束
-        const isTurnDone = !isCurrentTurn || agentState === "responding" || agentState === "done";
+        // 生成中始终展开，生成结束才折叠
+        const isTurnDone = !isCurrentTurn || !isGenerating;
         flushTools(isTurnDone);
 
         elements.push(
@@ -209,16 +208,15 @@ export default function MessageList({
 
     // 还有未处理的 tools（说明在生成中，或者 assistant 尚未回复）
     if (currentTools.length > 0) {
-       const isHistorical = isGenerating ? (agentState === "responding" || agentState === "done") : true;
+       const isHistorical = !isGenerating;
        flushTools(isHistorical);
-    } else if (isGenerating && agentState !== "idle") {
+    } else if (isGenerating) {
        // 虽然没有 tools，但是处于生成状态，展示当前的 TaskTree 占位
-       const isHistorical = (agentState === "responding" || agentState === "done");
        elements.push(
           <TaskTree
              key="current-tree-empty"
              tools={[]}
-             isHistorical={isHistorical}
+             isHistorical={false}
              agentState={agentState}
           />
        );
