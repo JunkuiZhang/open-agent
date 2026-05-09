@@ -684,7 +684,10 @@ impl AgentEngine {
                         let args = Self::parse_tool_args(call);
                         let question = args.get("question").and_then(|v| v.as_str()).unwrap_or("");
                         let options = args.get("options").unwrap_or(&Value::Null);
-                        let multi_select = args.get("multiSelect").and_then(|v| v.as_bool()).unwrap_or(false);
+                        let multi_select = args
+                            .get("multiSelect")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
 
                         let (tx, rx) = oneshot::channel();
                         if let Ok(mut guard) = self.pending_question.lock() {
@@ -709,12 +712,10 @@ impl AgentEngine {
                             }
                         };
 
-                        let answer_text = serde_json::to_string(&answer).unwrap_or_else(|_| answer.to_string());
-                        self.history.push(ChatMessage::tool(
-                            call.id.clone(),
-                            answer_text,
-                            false,
-                        ));
+                        let answer_text =
+                            serde_json::to_string(&answer).unwrap_or_else(|_| answer.to_string());
+                        self.history
+                            .push(ChatMessage::tool(call.id.clone(), answer_text, false));
                         tool_calls_count += 1;
                         continue;
                     }
