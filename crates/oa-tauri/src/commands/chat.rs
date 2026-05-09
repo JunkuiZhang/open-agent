@@ -456,6 +456,15 @@ fn build_system_prompt(
         Some(ws) if ws.exists() => {
             inject_project_docs(&mut prompt, ws);
             inject_project_context(&mut prompt, ws);
+
+            // 注入计划文件内容（Plan 模式下让模型知道当前计划，退出后延续上下文）
+            let plan_path = ws.join(".open-agent-plan.md");
+            if plan_path.exists() {
+                if let Ok(content) = std::fs::read_to_string(&plan_path) {
+                    prompt.push_str(&format!("\n\n<plan>\n{content}\n</plan>"));
+                    info!("已注入计划文件：{}", plan_path.display());
+                }
+            }
         }
         _ => inject_no_project_hint(&mut prompt),
     }
