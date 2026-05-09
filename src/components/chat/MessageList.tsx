@@ -225,12 +225,12 @@ export default function MessageList({
     <div className="flex-1 overflow-y-auto px-4 py-4">
       {messageElements}
 
-      {/* 流式输出 — 工具调用到达时 buffer 已固化为消息，这里正常显示剩余 tokens */}
+      {/* 流式输出 — 光标紧跟在文字末尾 */}
       {isGenerating && streamBuffer && (
         <div className="mb-4 flex justify-start">
           <div className="max-w-[85%] px-2 py-1 text-sm w-full">
-            <MarkdownBody text={streamBuffer} />
-            <span className="inline-block h-4 w-1.5 animate-pulse bg-[var(--color-accent)] align-middle ml-1" />
+            <span className="whitespace-pre-wrap">{streamBuffer}</span>
+            <span className="inline-block h-4 w-1.5 animate-pulse bg-[var(--color-accent)] align-middle ml-0.5" />
           </div>
         </div>
       )}
