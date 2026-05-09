@@ -210,6 +210,11 @@ impl AgentEngine {
         }
     }
 
+    /// 解析工具调用参数，失败时返回空对象
+    fn parse_tool_args(call: &crate::llm::types::ToolCall) -> Value {
+        serde_json::from_str(&call.function.arguments).unwrap_or_default()
+    }
+
     /// 判断工具是否需要用户审批
     fn needs_approval(&self, tool_name: &str) -> bool {
         if self.agent_config.permission_mode == PermissionMode::Auto {
@@ -656,8 +661,7 @@ impl AgentEngine {
                             continue;
                         }
                         // 文件写入工具：仅允许写 .open-agent-plan.md
-                        let args: Value =
-                            serde_json::from_str(&call.function.arguments).unwrap_or_default();
+                        let args = Self::parse_tool_args(call);
                         if tool.map(|t| t.is_file_writer()).unwrap_or(false)
                             && self.is_plan_file_write(&args)
                         {
@@ -755,8 +759,7 @@ impl AgentEngine {
                             ));
                         }
                     } else if self.needs_approval(&call.function.name) {
-                        let args: Value =
-                            serde_json::from_str(&call.function.arguments).unwrap_or_default();
+                        let args = Self::parse_tool_args(call);
                         if !self
                             .request_approval(&call.function.name, &args, None, emitter)
                             .await
@@ -842,8 +845,7 @@ impl AgentEngine {
                     match outcome {
                         Ok(result) => {
                             // 跟踪上下文文件
-                            let args: Value =
-                                serde_json::from_str(&call.function.arguments).unwrap_or_default();
+                            let args = Self::parse_tool_args(&call);
                             self.track_context_file(
                                 &call.function.name,
                                 &args,
