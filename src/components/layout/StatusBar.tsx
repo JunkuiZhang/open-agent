@@ -9,6 +9,7 @@ import { useShallow } from "zustand/react/shallow";
 const STATE_LABELS: Record<string, string> = {
   idle: "就绪",
   thinking: "思考中...",
+  executing: "执行工具中...",
   executing_tool: "执行工具中...",
   responding: "生成回复中...",
   done: "完成",
