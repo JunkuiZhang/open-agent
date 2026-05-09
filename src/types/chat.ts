@@ -37,8 +37,6 @@ export interface Message {
   thinkingDurationMs?: number;
   /** 工具执行状态（仅在 role=tool 时有效） */
   toolStatus?: "running" | "success" | "error";
-  /** 模型过渡文本（工具调用前的意图描述），每组工具的第一条 tool 消息携带 */
-  intent?: string;
   /** 原始工具名称（如 read_file, write_file），用于结构化展示 */
   toolName?: string;
   /** 工具操作目标（文件路径或命令），用于结构化展示 */
