@@ -100,6 +100,14 @@ export default function MessageList({
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
+  // 自动滚动 — 用户处于底部时才滚，不抢夺阅读中的用户
+  useEffect(() => {
+    if (isNearBottom.current) {
+      const el = scrollContainerRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    }
+  }, [messages, streamBuffer]);
+
   const handleBranch = useCallback(
     async (index: number) => {
       if (!activeId) return;
@@ -241,8 +249,6 @@ export default function MessageList({
         </div>
       )}
 
-      {/* 滚动锚点 — 浏览器 CSS overflow-anchor 自动保持此元素在视口内 */}
-      <div style={{ overflowAnchor: "auto", height: 1 }} />
     </div>
   );
 }
