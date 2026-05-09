@@ -25,8 +25,14 @@ export default function DiffCanvas() {
   // 初始加载 + 模式切换刷新
   useEffect(() => { loadPlan(); }, [permissionMode, loadPlan]);
 
-  // plan:updated — 模型写完计划，实时展示
-  useTauriEvent("plan:updated", () => { loadPlan(); });
+  // plan:updated — 模型写完计划，实时加载并自动展开面板
+  useTauriEvent("plan:updated", async () => {
+    const content = await readPlanFile();
+    setPlanContent(content);
+    if (content) {
+      setRightPanelOpen(true);
+    }
+  });
 
   // agent:done — 刷新 + 有内容时自动展开
   useTauriEvent("agent:done", async () => {

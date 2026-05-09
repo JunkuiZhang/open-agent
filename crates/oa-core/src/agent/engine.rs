@@ -234,6 +234,10 @@ impl AgentEngine {
         if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
+        // plan_write 总是自动通过（不修改项目文件）
+        if tool_name == "plan_write" {
+            return false;
+        }
         // Plan 模式的分发在预审批循环中处理（直接 approve/reject），不走到此处
         // Edit 模式：只读工具自动通过，写入/执行需审批
         self.tool_registry
