@@ -174,16 +174,16 @@ export default function Sidebar() {
         className="flex flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50 shrink-0 relative transition-[width] duration-200 ease-in-out overflow-hidden"
         style={{ width: collapsed ? 48 : sidebarWidth }}
       >
-        {/* 顶部 Logo + 折叠/展开 */}
-        <div data-tauri-drag-region className="flex items-center h-10 shrink-0 select-none"
-          style={{ paddingLeft: collapsed ? 0 : 16, paddingRight: collapsed ? 0 : 16, justifyContent: collapsed ? "center" : "space-between" }}>
+        {/* 顶部 Logo + 折叠/展开 — 折叠态留拖拽区域供窗口移动 */}
+        <div data-tauri-drag-region className="flex items-end shrink-0 select-none"
+          style={{ height: collapsed ? 52 : 40, paddingLeft: collapsed ? 0 : 16, paddingRight: collapsed ? 0 : 16, justifyContent: collapsed ? "center" : "space-between" }}>
           {collapsed ? (
-            <div className="flex flex-col items-center w-full gap-0.5">
-              <svg className="w-4 h-4 text-[var(--color-text-secondary)] opacity-50 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <div className="flex flex-col items-center w-full gap-1 pb-1">
+              <svg className="w-5 h-5 text-[var(--color-text-secondary)] opacity-40 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
               <button onClick={() => setLeftPanelOpen(true)} className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="展开侧边栏">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
               </button>
             </div>
           ) : (
@@ -224,7 +224,7 @@ export default function Sidebar() {
               )}
             </div>
             <button onClick={handleNew} className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-accent)] transition-colors" title="新建对话">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m-7-7h14" /></svg>
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m-7-7h14" /></svg>
             </button>
           </>
         ) : (
@@ -286,7 +286,7 @@ export default function Sidebar() {
         {/* 折叠态底部设置 */}
         {collapsed && (
           <button onClick={() => setShowSettings(true)} className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="设置">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
           </button>
         )}
 
