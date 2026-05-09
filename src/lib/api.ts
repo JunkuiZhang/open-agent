@@ -163,6 +163,14 @@ export async function readPlanFile(): Promise<string | null> {
   return invoke("read_plan_file");
 }
 
+/** 提交计划审查反馈（批准/修改/拒绝） */
+export async function reviewPlan(feedback: {
+  action: "approve" | "modify" | "reject";
+  comment?: string;
+}): Promise<void> {
+  return invoke("review_plan", { feedback });
+}
+
 /** 获取系统信息 */
 export async function getSystemInfo(): Promise<{
   os: string;

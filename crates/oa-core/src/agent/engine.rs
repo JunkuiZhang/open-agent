@@ -68,6 +68,10 @@ pub enum AgentEvent<'a> {
     ContextUpdated(&'a [ContextFileEntry]),
     /// 计划文件已更新（Plan 模式前端实时展示）
     PlanUpdated,
+    /// 计划待审查 — 模型写完计划，等待用户反馈
+    PlanReviewRequested {
+        plan_content: &'a str,
+    },
     /// 模型向用户提问
     QuestionAsked {
         question: &'a str,
@@ -159,6 +163,8 @@ pub struct AgentEngine {
     pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
     /// 待处理的用户提问通道（共享给 Tauri 命令层）
     pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
+    /// 待处理的计划审查通道（plan_write 完成后等待用户反馈）
+    pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
     /// 已读/已修改的文件列表（与 AppState 共享，供 get_active_context 查询）
     context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
 }
@@ -174,6 +180,7 @@ impl AgentEngine {
         workspace_root: PathBuf,
         pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
         pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
+        pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
@@ -189,6 +196,7 @@ impl AgentEngine {
             workspace_root,
             pending_approval,
             pending_question,
+            pending_plan_review,
             context_files,
         }
     }
@@ -205,6 +213,7 @@ impl AgentEngine {
         workspace_root: PathBuf,
         pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
         pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
+        pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
@@ -220,6 +229,7 @@ impl AgentEngine {
             workspace_root,
             pending_approval,
             pending_question,
+            pending_plan_review,
             context_files,
         }
     }
@@ -711,6 +721,56 @@ impl AgentEngine {
                         continue;
                     }
 
+                    // ── plan_write：写完计划后阻塞，等用户审查反馈 ──
+                    if call.function.name == "plan_write" {
+                        let args = Self::parse_tool_args(call);
+                        let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+
+                        // 写入计划文件
+                        let plan_path = self.workspace_root.join(crate::prompts::PLAN_FILENAME);
+                        if let Err(e) = std::fs::write(&plan_path, content) {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                format!("写入计划文件失败：{e}"),
+                                true,
+                            ));
+                            continue;
+                        }
+
+                        // 通知前端刷新
+                        emitter.emit(AgentEvent::PlanUpdated);
+                        emitter.emit(AgentEvent::PlanReviewRequested {
+                            plan_content: content,
+                        });
+
+                        // 阻塞等待用户反馈
+                        let (tx, rx) = oneshot::channel();
+                        if let Ok(mut guard) = self.pending_plan_review.lock() {
+                            *guard = Some(tx);
+                        }
+                        let feedback = match rx.await {
+                            Ok(f) => f,
+                            Err(_) => {
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    "用户取消了计划审查".into(),
+                                    true,
+                                ));
+                                continue;
+                            }
+                        };
+
+                        let fb_text = serde_json::to_string(&feedback)
+                            .unwrap_or_else(|_| feedback.to_string());
+                        self.history.push(ChatMessage::tool(
+                            call.id.clone(),
+                            fb_text,
+                            feedback.get("action").and_then(|v| v.as_str()) == Some("reject"),
+                        ));
+                        tool_calls_count += 1;
+                        continue;
+                    }
+
                     // Plan 模式：工具放行由系统提示词约束（与 cc-haha 一致）
                     let is_fw = self
                         .tool_registry
@@ -890,11 +950,6 @@ impl AgentEngine {
                                 result.is_error,
                             ));
                             tool_calls_count += 1;
-
-                            // plan_write 工具执行成功 → 通知前端刷新展示
-                            if call.function.name == "plan_write" && !result.is_error {
-                                emitter.emit(AgentEvent::PlanUpdated);
-                            }
                         }
                         Err(err) => {
                             self.history.push(ChatMessage::tool(call.id, err, true));

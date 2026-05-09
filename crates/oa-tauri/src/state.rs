@@ -42,6 +42,9 @@ pub struct AppState {
     /// 待处理的用户提问通道（engine 等待，前端通过 Tauri 命令响应）
     pub pending_question:
         Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
+    /// 待处理的计划审查通道（plan_write 后等待用户反馈）
+    pub pending_plan_review:
+        Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
 }
 
 impl AppState {
@@ -96,6 +99,7 @@ impl AppState {
             pending_approval: Arc::new(std::sync::Mutex::new(None)),
             context_files: Arc::new(std::sync::RwLock::new(Vec::new())),
             pending_question: Arc::new(std::sync::Mutex::new(None)),
+            pending_plan_review: Arc::new(std::sync::Mutex::new(None)),
         })
     }
 
@@ -249,6 +253,10 @@ impl EventEmitter for TauriEventEmitter {
                 (EVENT_CONTEXT_UPDATED, serde_json::json!({ "files": files }))
             }
             AgentEvent::PlanUpdated => ("plan:updated", serde_json::json!({})),
+            AgentEvent::PlanReviewRequested { plan_content } => (
+                "plan:review",
+                serde_json::json!({ "content": plan_content }),
+            ),
             AgentEvent::QuestionAsked {
                 question,
                 options,

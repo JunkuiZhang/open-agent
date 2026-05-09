@@ -145,6 +145,7 @@ pub async fn send_message(
 
     let approval_channel = state.pending_approval.clone();
     let question_channel = state.pending_question.clone();
+    let plan_review_channel = state.pending_plan_review.clone();
     let context_files = state.context_files.clone();
 
     // 从 store 加载对话历史，使模型在后续消息中保持记忆
@@ -167,6 +168,7 @@ pub async fn send_message(
                 cwd,
                 approval_channel,
                 question_channel,
+                plan_review_channel,
                 context_files,
             )
         } else {
@@ -181,6 +183,7 @@ pub async fn send_message(
                 cwd,
                 approval_channel,
                 question_channel,
+                plan_review_channel,
                 context_files,
             )
         };
@@ -601,6 +604,26 @@ pub async fn answer_question(
             .map_err(|_| "提问通道已关闭".to_string())
     } else {
         Err("没有待处理的提问".to_string())
+    }
+}
+
+/// 审查计划反馈（批准/修改/拒绝）
+#[tauri::command]
+pub async fn review_plan(
+    state: State<'_, AppState>,
+    feedback: serde_json::Value,
+) -> Result<(), String> {
+    if let Some(sender) = state
+        .pending_plan_review
+        .lock()
+        .ok()
+        .and_then(|mut g| g.take())
+    {
+        sender
+            .send(feedback)
+            .map_err(|_| "审查通道已关闭".to_string())
+    } else {
+        Err("没有待处理的计划审查".to_string())
     }
 }
 

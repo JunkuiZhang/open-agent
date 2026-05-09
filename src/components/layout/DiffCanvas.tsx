@@ -1,5 +1,5 @@
 import { useChatStore } from "../../stores/chatStore";
-import { approveTool, denyTool, readPlanFile } from "../../lib/api";
+import { approveTool, denyTool, readPlanFile, reviewPlan } from "../../lib/api";
 import { DiffEditor } from "@monaco-editor/react";
 import ReactMarkdown from "react-markdown";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -13,6 +13,8 @@ export default function DiffCanvas() {
   const [isDark, setIsDark] = useState(false);
   const [renderSideBySide, setRenderSideBySide] = useState(false);
   const [planContent, setPlanContent] = useState<string | null>(null);
+  const [inReview, setInReview] = useState(false);
+  const [reviewComment, setReviewComment] = useState("");
   const planShownRef = useRef<string | null>(null);
 
   const diffApprovals = pendingApprovals.filter(a => a.diff);
@@ -29,10 +31,24 @@ export default function DiffCanvas() {
   useTauriEvent("plan:updated", async () => {
     const content = await readPlanFile();
     setPlanContent(content);
-    if (content) {
-      setRightPanelOpen(true);
-    }
+    if (content) setRightPanelOpen(true);
   });
+
+  // plan:review — 模型写完计划，等待用户审查
+  useTauriEvent<{ content: string }>("plan:review", (event) => {
+    setPlanContent(event.content);
+    setInReview(true);
+    setRightPanelOpen(true);
+  });
+
+  const handleReview = async (action: "approve" | "modify" | "reject") => {
+    await reviewPlan({
+      action,
+      ...(action === "modify" ? { comment: reviewComment } : {}),
+    });
+    setInReview(false);
+    setReviewComment("");
+  };
 
   // agent:done — 刷新 + 有内容时自动展开
   useTauriEvent("agent:done", async () => {
@@ -126,11 +142,44 @@ export default function DiffCanvas() {
       </div>
 
       {showPlan && (
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="prose prose-sm max-w-none prose-headings:text-[var(--color-text)] prose-p:text-[var(--color-text)] prose-strong:text-[var(--color-text)] prose-a:text-[var(--color-accent)] prose-code:before:content-none prose-code:after:content-none">
-            <ReactMarkdown>{planContent}</ReactMarkdown>
+        <>
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="prose prose-sm max-w-none prose-headings:text-[var(--color-text)] prose-p:text-[var(--color-text)] prose-strong:text-[var(--color-text)] prose-a:text-[var(--color-accent)] prose-code:before:content-none prose-code:after:content-none">
+              <ReactMarkdown>{planContent}</ReactMarkdown>
+            </div>
           </div>
-        </div>
+          {inReview && (
+            <div className="border-t border-[var(--color-border)] p-4 bg-[var(--color-bg-secondary)] space-y-3">
+              <textarea
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="修改意见（可选）..."
+                className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs outline-none resize-none"
+                rows={2}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleReview("reject")}
+                  className="flex-1 rounded-lg border border-red-500/50 bg-red-500/10 py-2 text-xs font-medium text-red-600 hover:bg-red-500/20"
+                >
+                  拒绝，重写
+                </button>
+                <button
+                  onClick={() => handleReview("modify")}
+                  className="flex-1 rounded-lg border border-yellow-500/50 bg-yellow-500/10 py-2 text-xs font-medium text-yellow-600 hover:bg-yellow-500/20"
+                >
+                  修改意见
+                </button>
+                <button
+                  onClick={() => handleReview("approve")}
+                  className="flex-1 rounded-lg bg-[var(--color-accent)] py-2 text-xs font-medium text-white hover:opacity-90"
+                >
+                  批准，开始执行
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {showDiff && edit && (
