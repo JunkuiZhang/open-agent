@@ -9,6 +9,7 @@ import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type { Components } from "react-markdown";
+import { useShallow } from "zustand/react/shallow";
 import { useChatStore } from "../../stores/chatStore";
 import type { Message } from "../../types/chat";
 import TaskTree from "./TaskTree";
@@ -77,15 +78,30 @@ export default function MessageList({
 }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isNearBottom = useRef(true);
-  const streamBuffer = useChatStore((s) => s.streamBuffer);
-  const activeId = useChatStore((s) => s.activeId);
-  const setActiveId = useChatStore((s) => s.setActiveId);
-  const setMessages = useChatStore((s) => s.setMessages);
-  const setWorkspacePath = useChatStore((s) => s.setWorkspacePath);
-  const setStreamBuffer = useChatStore((s) => s.setStreamBuffer);
-  const setAgentState = useChatStore((s) => s.setAgentState);
-  const setIsGenerating = useChatStore((s) => s.setIsGenerating);
-  const refreshSidebar = useChatStore((s) => s.refreshSidebar);
+
+  const {
+    streamBuffer,
+    activeId,
+    setActiveId,
+    setMessages,
+    setWorkspacePath,
+    setStreamBuffer,
+    setAgentState,
+    setIsGenerating,
+    refreshSidebar,
+  } = useChatStore(
+    useShallow((s) => ({
+      streamBuffer: s.streamBuffer,
+      activeId: s.activeId,
+      setActiveId: s.setActiveId,
+      setMessages: s.setMessages,
+      setWorkspacePath: s.setWorkspacePath,
+      setStreamBuffer: s.setStreamBuffer,
+      setAgentState: s.setAgentState,
+      setIsGenerating: s.setIsGenerating,
+      refreshSidebar: s.refreshSidebar,
+    })),
+  );
 
   // 监听用户滚动位置
   useEffect(() => {

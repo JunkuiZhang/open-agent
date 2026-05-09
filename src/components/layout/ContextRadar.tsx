@@ -1,7 +1,7 @@
 import { useChatStore } from "../../stores/chatStore";
 
 export default function ContextRadar() {
-  const { activeContext } = useChatStore();
+  const activeContext = useChatStore((s) => s.activeContext);
 
   return (
     <div className="flex-1 overflow-y-auto px-2 py-2">

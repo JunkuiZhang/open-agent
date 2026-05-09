@@ -23,20 +23,18 @@ import type {
 } from "../types/chat";
 
 export function useChat() {
-  const {
-    agentState,
-    setIsGenerating,
-    setAgentState,
-    setStreamBuffer,
-    appendToken,
-    appendMessage,
-    updateMessage,
-    setActiveId,
-    setLastUsage,
-    setIsCompacting,
-    addPendingApproval,
-    setActiveContext,
-  } = useChatStore();
+  const agentState = useChatStore((s) => s.agentState);
+  const setIsGenerating = useChatStore((s) => s.setIsGenerating);
+  const setAgentState = useChatStore((s) => s.setAgentState);
+  const setStreamBuffer = useChatStore((s) => s.setStreamBuffer);
+  const appendToken = useChatStore((s) => s.appendToken);
+  const appendMessage = useChatStore((s) => s.appendMessage);
+  const updateMessage = useChatStore((s) => s.updateMessage);
+  const setActiveId = useChatStore((s) => s.setActiveId);
+  const setLastUsage = useChatStore((s) => s.setLastUsage);
+  const setIsCompacting = useChatStore((s) => s.setIsCompacting);
+  const addPendingApproval = useChatStore((s) => s.addPendingApproval);
+  const setActiveContext = useChatStore((s) => s.setActiveContext);
 
   // ── Refs ──
   const thinkingMsgId = useRef<string | null>(null);
