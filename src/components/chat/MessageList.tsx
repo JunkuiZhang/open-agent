@@ -77,6 +77,8 @@ export default function MessageList({
   isGenerating: boolean;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const isNearBottom = useRef(true);
   const streamBuffer = useChatStore((s) => s.streamBuffer);
   const agentState = useChatStore((s) => s.agentState);
   const activeId = useChatStore((s) => s.activeId);
@@ -89,8 +91,22 @@ export default function MessageList({
   const refreshSidebar = useChatStore((s) => s.refreshSidebar);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // 只有用户在底部时才自动滚动，避免阅读历史时被强制拉走
+    if (isNearBottom.current) {
+      bottomRef.current?.scrollIntoView({ behavior: "instant" as ScrollBehavior });
+    }
   }, [messages, streamBuffer]);
+
+  // 监听用户滚动位置
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      isNearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
 
   const handleBranch = useCallback(
     async (index: number) => {
@@ -222,7 +238,7 @@ export default function MessageList({
   const messageElements = renderMessages();
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-4">
+    <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 py-4">
       {messageElements}
 
       {/* 流式输出 — 光标紧跟在文字末尾 */}
