@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { useChatStore } from "../../stores/chatStore";
+import { useShallow } from "zustand/react/shallow";
 
 const STATE_LABELS: Record<string, string> = {
   idle: "就绪",
@@ -16,7 +17,18 @@ const STATE_LABELS: Record<string, string> = {
 
 export default function StatusBar() {
   const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, permissionMode, setPermissionMode } =
-    useChatStore();
+    useChatStore(
+      useShallow((s) => ({
+        agentState: s.agentState,
+        isGenerating: s.isGenerating,
+        workspacePath: s.workspacePath,
+        lastUsage: s.lastUsage,
+        messages: s.messages,
+        activeModelName: s.activeModelName,
+        permissionMode: s.permissionMode,
+        setPermissionMode: s.setPermissionMode,
+      }))
+    );
   const [showStats, setShowStats] = useState(false);
 
   // 使用后端 TokenCounter 计算的真实上下文用量和窗口大小

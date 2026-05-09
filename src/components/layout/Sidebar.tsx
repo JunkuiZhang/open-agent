@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import { useChatStore } from "../../stores/chatStore";
+import { useShallow } from "zustand/react/shallow";
 import {
   listConversations,
   newConversation,
@@ -23,7 +24,24 @@ export default function Sidebar() {
     conversations, setConversations,
     activeId, setActiveId, setMessages, setStreamBuffer, setAgentState, setIsGenerating, setWorkspacePath,
     leftPanelOpen, setLeftPanelOpen, activeLeftTab, setActiveLeftTab, sidebarVersion
-  } = useChatStore();
+  } = useChatStore(
+    useShallow((s) => ({
+      conversations: s.conversations,
+      setConversations: s.setConversations,
+      activeId: s.activeId,
+      setActiveId: s.setActiveId,
+      setMessages: s.setMessages,
+      setStreamBuffer: s.setStreamBuffer,
+      setAgentState: s.setAgentState,
+      setIsGenerating: s.setIsGenerating,
+      setWorkspacePath: s.setWorkspacePath,
+      leftPanelOpen: s.leftPanelOpen,
+      setLeftPanelOpen: s.setLeftPanelOpen,
+      activeLeftTab: s.activeLeftTab,
+      setActiveLeftTab: s.setActiveLeftTab,
+      sidebarVersion: s.sidebarVersion,
+    }))
+  );
   const [showSettings, setShowSettings] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
