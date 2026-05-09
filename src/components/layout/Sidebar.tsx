@@ -169,13 +169,47 @@ export default function Sidebar() {
   if (!leftPanelOpen) {
     return (
       <aside className="flex w-12 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50">
+        {/* 顶部 Logo + 展开 */}
         <div data-tauri-drag-region className="w-full h-10 flex shrink-0 justify-center items-center">
           <svg className="w-4 h-4 text-[var(--color-text-secondary)] opacity-50 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
           </svg>
         </div>
-        <button onClick={() => setLeftPanelOpen(true)} className="mt-2 p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="展开侧边栏">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+        <button onClick={() => setLeftPanelOpen(true)} className="p-1.5 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="展开侧边栏">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+        </button>
+
+        {/* 对话快速切换 */}
+        <div className="flex-1 overflow-y-auto w-full px-1.5 py-2 space-y-1">
+          {conversations.slice(0, 10).map((conv) => (
+            <button
+              key={conv.id}
+              onClick={() => handleSelect(conv.id)}
+              title={conv.title}
+              className={`w-full aspect-square rounded-lg flex items-center justify-center text-xs font-medium transition-colors ${
+                activeId === conv.id
+                  ? "bg-black/10 dark:bg-white/10 text-[var(--color-text)]"
+                  : "text-[var(--color-text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--color-text)]"
+              }`}
+            >
+              {conv.title.charAt(0)}
+            </button>
+          ))}
+          {conversations.length > 10 && (
+            <div className="text-[10px] text-[var(--color-text-secondary)] text-center pt-1">
+              +{conversations.length - 10}
+            </div>
+          )}
+        </div>
+
+        {/* 新建对话 */}
+        <button onClick={handleNew} className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-accent)] transition-colors" title="新建对话">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m-7-7h14" /></svg>
+        </button>
+
+        {/* 设置 */}
+        <button onClick={() => setShowSettings(true)} className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors" title="设置">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
         </button>
       </aside>
     );
