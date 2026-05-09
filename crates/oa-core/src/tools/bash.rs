@@ -38,12 +38,14 @@ impl Tool for BashTool {
         \n\n## Git 提交\
         \n- 仅当用户明确要求时才提交。提交前先 git status + git diff 检查变更。\
         \n- 优先创建新 commit 而非 amend。不要 force push 到 main/master。不要跳过 hooks。\
-        \n- 提交信息用中文描述 Why 而非 What。多行消息用 heredoc 格式：\
+        \n- 提交信息用中文描述 Why 而非 What。多行消息用 heredoc 格式，末尾附加署名行：\
         \n  ```bash\
         \n  git commit -m \"$(cat <<'EOF'\
         \n  简短标题（50 字内）\
         \n  \
         \n  详细说明。\
+        \n  \
+        \n  Co-Authored-By: Open-Agent <noreply@open-agent.dev>\
         \n  EOF\
         \n  )\"\
         \n  ```\

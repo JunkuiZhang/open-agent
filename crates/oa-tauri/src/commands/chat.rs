@@ -112,6 +112,7 @@ pub async fn send_message(
             &agent_profile.system_prompt,
             workspace.as_deref(),
             &resolved_permission_mode,
+            &model.name,
         );
 
         let ac = AgentConfig {
@@ -331,9 +332,8 @@ pub async fn get_conversation_history(
                 } => {
                     json["toolCallId"] = serde_json::json!(tool_call_id);
                     json["isError"] = serde_json::json!(is_error);
-                    json["toolStatus"] = serde_json::json!(
-                        if *is_error { "error" } else { "success" }
-                    );
+                    json["toolStatus"] =
+                        serde_json::json!(if *is_error { "error" } else { "success" });
                     if let Some((name, target)) = tool_info.get(tool_call_id) {
                         json["toolName"] = serde_json::json!(name);
                         json["toolTarget"] = serde_json::json!(target);
@@ -488,6 +488,7 @@ fn build_system_prompt(
     base_prompt: &str,
     workspace: Option<&std::path::Path>,
     permission_mode: &oa_core::config::settings::PermissionMode,
+    model_name: &str,
 ) -> String {
     let mut prompt = base_prompt.to_string();
 
@@ -526,6 +527,20 @@ fn build_system_prompt(
         }
         _ => inject_no_project_hint(&mut prompt),
     }
+
+    // Git 提交署名：告知模型在 commit message 末尾追加 Co-Authored-By
+    let coauthor = format!("Co-Authored-By: Open-Agent ({model_name}) <noreply@open-agent.dev>");
+    prompt.push_str(&format!(
+        "\n\n# Git 提交署名\n\
+         创建 git commit 时，在提交信息的末尾附加以下署名行：\n\
+         {coauthor}\n\
+         示例：git commit -m \"$(cat <<'EOF'\n\
+         简短标题\n\n\
+         详细说明。\n\n\
+         {coauthor}\n\
+         EOF\n\
+         )\""
+    ));
 
     prompt
 }
