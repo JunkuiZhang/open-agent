@@ -38,6 +38,8 @@ impl ToolRegistry {
         reg.register(super::grep::GrepTool::new());
         reg.register(super::glob::GlobTool::new());
         reg.register(super::project_context::ProjectContextTool::new());
+        reg.register(super::web_search::WebSearchTool::new());
+        reg.register(super::web_fetch::WebFetchTool::new());
         reg
     }
 
@@ -52,6 +54,8 @@ impl ToolRegistry {
         reg.register(super::bash::BashTool::new());
         reg.register(super::grep::GrepTool::new());
         reg.register(super::glob::GlobTool::new());
+        reg.register(super::web_search::WebSearchTool::new());
+        reg.register(super::web_fetch::WebFetchTool::new());
         reg
     }
 

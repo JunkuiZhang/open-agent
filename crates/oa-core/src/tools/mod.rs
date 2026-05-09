@@ -11,6 +11,8 @@ pub mod grep;
 pub mod list_dir;
 pub mod project_context;
 pub mod read_file;
+pub mod web_fetch;
+pub mod web_search;
 pub mod write_file;
 
 mod registry;
