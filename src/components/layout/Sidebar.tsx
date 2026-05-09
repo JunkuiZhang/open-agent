@@ -93,8 +93,8 @@ export default function Sidebar() {
     try {
       await deleteConversation(id);
       if (activeId === id) {
+        resetSession();
         setActiveId(null);
-        setMessages([]);
       }
       loadList();
     } catch (e) {

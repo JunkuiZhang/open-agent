@@ -186,8 +186,7 @@ export function useChat() {
   const sendMessage = useCallback(
     async (content: string) => {
       const { activeId } = useChatStore.getState();
-      thinkingMsgId.current = null;
-      thinkingStart.current = 0;
+      resetThinking();
       setIsGenerating(true);
       setAgentState("thinking");
 
@@ -225,8 +224,7 @@ export function useChat() {
   // ── 取消生成 ──
   const cancel = useCallback(async () => {
     try {
-      thinkingMsgId.current = null;
-      thinkingStart.current = 0;
+      resetThinking();
       await cancelGeneration();
       setIsGenerating(false);
       setAgentState("idle");
