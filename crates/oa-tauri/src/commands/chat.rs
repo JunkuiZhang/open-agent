@@ -144,17 +144,42 @@ pub async fn send_message(
 
     let approval_channel = state.pending_approval.clone();
     let context_files = state.context_files.clone();
+
+    // 从 store 加载对话历史，使模型在后续消息中保持记忆
+    let conv_history = {
+        let store = state.conversation_store.read();
+        store
+            .get(conv_id)
+            .map(|c| c.to_chat_messages())
+            .unwrap_or_default()
+    };
+
     let task_handle = tokio::spawn(async move {
-        let mut engine = oa_core::agent::engine::AgentEngine::new(
-            llm_client,
-            tool_registry,
-            agent_config,
-            context_config,
-            engine_cancel,
-            cwd,
-            approval_channel,
-            context_files,
-        );
+        let mut engine = if conv_history.is_empty() {
+            oa_core::agent::engine::AgentEngine::new(
+                llm_client,
+                tool_registry,
+                agent_config,
+                context_config,
+                engine_cancel,
+                cwd,
+                approval_channel,
+                context_files,
+            )
+        } else {
+            oa_core::agent::engine::AgentEngine::with_conversation(
+                llm_client,
+                tool_registry,
+                agent_config,
+                context_config,
+                conv_id,
+                conv_history,
+                engine_cancel,
+                cwd,
+                approval_channel,
+                context_files,
+            )
+        };
 
         match engine.run(msg, emitter.as_ref()).await {
             Ok(summary) => {
