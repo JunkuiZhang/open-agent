@@ -71,7 +71,7 @@ export const useChatStore = create<ChatState>((set) => ({
   activeModelName: "deepseek-chat",
   activeAgentName: "编程助手",
   isCompacting: false,
-  permissionMode: "edit",
+  permissionMode: "auto",
   theme: (localStorage.getItem("theme") as "light" | "dark" | "system") || "light",
   
   activeContext: [],
