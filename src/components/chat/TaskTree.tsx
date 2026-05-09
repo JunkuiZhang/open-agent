@@ -7,7 +7,7 @@
  * - 历史状态可折叠，带操作计数摘要
  */
 import { useState, useEffect, useMemo } from "react";
-import type { Message, AgentState } from "../../types/chat";
+import type { Message } from "../../types/chat";
 import { toolLabel } from "../../lib/toolLabels";
 
 /** 工具类别图标与配色 */
@@ -46,13 +46,9 @@ function summarizeTools(tools: Message[]): string {
 export default function TaskTree({
   tools,
   isHistorical,
-  agentState,
-  thinkingDurationMs,
 }: {
   tools: Message[];
   isHistorical: boolean;
-  agentState: AgentState;
-  thinkingDurationMs?: number;
 }) {
   const [expanded, setExpanded] = useState(!isHistorical);
   /** 各工具的错误详情是否展开（默认折叠） */
@@ -73,18 +69,6 @@ export default function TaskTree({
 
   return (
     <div className="mx-2 my-3">
-      {/* 思考耗时标签 */}
-      {(thinkingDurationMs || (!isHistorical && agentState === "thinking")) && (
-        <div className="flex items-center gap-1.5 mb-2 px-1">
-          <span className="text-xs text-[var(--color-text-secondary)]">
-            {agentState === "thinking" && !thinkingDurationMs
-              ? "思考中..."
-              : `思考 ${((thinkingDurationMs || 0) / 1000).toFixed(0)}s`
-            }
-          </span>
-        </div>
-      )}
-
       {/* 工具操作区域 */}
       {tools.length > 0 && (
         <div className="rounded-lg border border-[var(--color-border)] overflow-hidden">

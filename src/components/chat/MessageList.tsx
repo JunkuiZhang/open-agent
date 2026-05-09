@@ -79,7 +79,6 @@ export default function MessageList({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isNearBottom = useRef(true);
   const streamBuffer = useChatStore((s) => s.streamBuffer);
-  const agentState = useChatStore((s) => s.agentState);
   const activeId = useChatStore((s) => s.activeId);
   const setActiveId = useChatStore((s) => s.setActiveId);
   const setMessages = useChatStore((s) => s.setMessages);
@@ -141,16 +140,12 @@ export default function MessageList({
       if (currentTools.length === 0) return;
 
       const allTools = currentTools.filter(m => m.role === 'tool');
-      const thinkingMsg = currentTools.find(m => m.role === 'thinking');
-      const thinkingMs = thinkingMsg?.thinkingDurationMs;
 
       elements.push(
         <TaskTree
           key={`tools-${currentTools[0].id}`}
           tools={allTools}
           isHistorical={isHistorical}
-          agentState={agentState}
-          thinkingDurationMs={thinkingMs}
         />
       );
 
@@ -225,7 +220,6 @@ export default function MessageList({
              key="current-tree-empty"
              tools={[]}
              isHistorical={false}
-             agentState={agentState}
           />
        );
     }
