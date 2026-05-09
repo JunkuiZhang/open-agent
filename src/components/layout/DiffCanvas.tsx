@@ -25,14 +25,21 @@ export default function DiffCanvas() {
   // 首次加载 + 模式切换刷新
   useEffect(() => { loadPlan(); }, [permissionMode, loadPlan]);
 
-  // 监听 agent:done — 模型写完计划后自动展开面板
+  // 监听工具执行完成 → 实时刷新计划（模型写文件后立刻展示）
   useEffect(() => {
     const unlisten: (() => void)[] = [];
     import("@tauri-apps/api/event").then(({ listen }) => {
+      // 每次工具执行完都检查计划文件是否更新
+      listen("agent:tool_result", () => {
+        if (permissionMode === "plan") loadPlan();
+      }).then(fn => unlisten.push(fn));
+      listen("context:updated", () => {
+        if (permissionMode === "plan") loadPlan();
+      }).then(fn => unlisten.push(fn));
+      // agent:done 时刷新 + 自动展开
       listen("agent:done", async () => {
         const content = await readPlanFile();
         setPlanContent(content);
-        // 计划内容变化且非空 → 自动打开面板
         if (content && content !== planShownRef.current) {
           planShownRef.current = content;
           setRightPanelOpen(true);
@@ -40,7 +47,7 @@ export default function DiffCanvas() {
       }).then(fn => unlisten.push(fn));
     });
     return () => { unlisten.forEach(fn => fn()); };
-  }, [loadPlan, setRightPanelOpen]);
+  }, [loadPlan, setRightPanelOpen, permissionMode]);
 
   // 决定显示什么：diff 优先（需要用户操作），其次计划
   const showDiff = hasDiff;
