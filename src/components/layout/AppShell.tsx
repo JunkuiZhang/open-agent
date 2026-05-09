@@ -6,6 +6,7 @@ import Sidebar from "./Sidebar";
 import StatusBar from "./StatusBar";
 import DiffCanvas from "./DiffCanvas";
 import TitleBar from "./TitleBar";
+import ErrorBoundary from "./ErrorBoundary";
 
 export default function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -20,7 +21,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <div className="flex flex-1 overflow-hidden min-h-0">
           {/* 中间主内容区 (Chat Stream) */}
           <main className="flex flex-1 flex-col min-w-0 relative">
-            {children}
+            <ErrorBoundary>{children}</ErrorBoundary>
           </main>
           
           {/* 右侧画布区 (Diffs) */}
