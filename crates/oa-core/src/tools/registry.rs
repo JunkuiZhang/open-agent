@@ -43,6 +43,7 @@ impl ToolRegistry {
         reg.register(super::task_tracker::TaskCreateTool::new());
         reg.register(super::task_tracker::TaskUpdateTool::new());
         reg.register(super::task_tracker::TaskListTool::new());
+        reg.register(super::plan_write::PlanWriteTool::new());
         reg
     }
 
@@ -62,6 +63,7 @@ impl ToolRegistry {
         reg.register(super::task_tracker::TaskCreateTool::new());
         reg.register(super::task_tracker::TaskUpdateTool::new());
         reg.register(super::task_tracker::TaskListTool::new());
+        reg.register(super::plan_write::PlanWriteTool::new());
         reg
     }
 

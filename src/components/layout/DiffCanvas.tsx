@@ -3,6 +3,7 @@ import { approveTool, denyTool, readPlanFile } from "../../lib/api";
 import { DiffEditor } from "@monaco-editor/react";
 import ReactMarkdown from "react-markdown";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useTauriEvent } from "../../hooks/useTauriEvent";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 
 const DIFF_PANEL_WIDTH = 500;
@@ -17,44 +18,31 @@ export default function DiffCanvas() {
   const diffApprovals = pendingApprovals.filter(a => a.diff);
   const hasDiff = diffApprovals.length > 0;
 
-  // 加载计划文件
   const loadPlan = useCallback(async () => {
     try { const c = await readPlanFile(); setPlanContent(c); } catch { setPlanContent(null); }
   }, []);
 
-  // 首次加载 + 模式切换刷新
+  // 初始加载 + 模式切换刷新
   useEffect(() => { loadPlan(); }, [permissionMode, loadPlan]);
 
-  // 监听工具执行完成 → 实时刷新计划（模型写文件后立刻展示）
-  useEffect(() => {
-    const unlisten: (() => void)[] = [];
-    import("@tauri-apps/api/event").then(({ listen }) => {
-      // 每次工具执行完都检查计划文件是否更新
-      listen("agent:tool_result", () => {
-        if (permissionMode === "plan") loadPlan();
-      }).then(fn => unlisten.push(fn));
-      listen("context:updated", () => {
-        if (permissionMode === "plan") loadPlan();
-      }).then(fn => unlisten.push(fn));
-      // agent:done 时刷新 + 自动展开
-      listen("agent:done", async () => {
-        const content = await readPlanFile();
-        setPlanContent(content);
-        if (content && content !== planShownRef.current) {
-          planShownRef.current = content;
-          setRightPanelOpen(true);
-        }
-      }).then(fn => unlisten.push(fn));
-    });
-    return () => { unlisten.forEach(fn => fn()); };
-  }, [loadPlan, setRightPanelOpen, permissionMode]);
+  // plan:updated — 模型写完计划，实时展示
+  useTauriEvent("plan:updated", () => { loadPlan(); });
 
-  // 决定显示什么：diff 优先（需要用户操作），其次计划
+  // agent:done — 刷新 + 有内容时自动展开
+  useTauriEvent("agent:done", async () => {
+    const content = await readPlanFile();
+    setPlanContent(content);
+    if (content && content !== planShownRef.current) {
+      planShownRef.current = content;
+      setRightPanelOpen(true);
+    }
+  });
+
   const showDiff = hasDiff;
   const showPlan = !showDiff && planContent !== null;
-  const isVisible = rightPanelOpen && (hasDiff || (showPlan && permissionMode === "plan"));
+  const isVisible = rightPanelOpen && (showDiff || (showPlan && permissionMode === "plan"));
 
-  // 有 diff 自动打开，Plan 模式有内容也打开
+  // 有 diff 自动打开
   useEffect(() => {
     if (hasDiff) setRightPanelOpen(true);
   }, [hasDiff, setRightPanelOpen]);
@@ -114,33 +102,23 @@ export default function DiffCanvas() {
     : filePath.endsWith(".md") ? "markdown"
     : filePath.endsWith(".css") ? "css" : filePath.endsWith(".html") ? "html" : "plaintext";
 
-  const handleAccept = async () => {
-    if (!edit) return;
-    try { removePendingApproval(edit.tool, edit.args); await approveTool(); } catch (e) { console.error(e); }
-  };
-  const handleReject = async () => {
-    if (!edit) return;
-    try { removePendingApproval(edit.tool, edit.args); await denyTool(); } catch (e) { console.error(e); }
-  };
-
   return (
     <aside className="flex w-[500px] shrink-0 flex-col border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-2xl z-20 transition-all duration-300">
       <div className="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-2.5">
         <span className="text-xs font-medium text-[var(--color-text)]">
-          {showDiff ? `提议的修改 — ${filePath}` : "计划文件 — .open-agent-plan.md"}
+          {showDiff ? `提议的修改 — ${filePath}` : ".open-agent-plan.md"}
         </span>
         <div className="flex items-center gap-2">
           {showPlan && <button onClick={loadPlan} className="text-xs text-[var(--color-accent)] hover:underline">刷新</button>}
           {showDiff && (
-            <label className="flex items-center gap-1 cursor-pointer text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)]">
-              <input type="checkbox" checked={renderSideBySide} onChange={(e) => setRenderSideBySide(e.target.checked)} className="rounded border-[var(--color-border)] bg-transparent" /> 分屏
+            <label className="flex items-center gap-1 cursor-pointer text-xs text-[var(--color-text-secondary)]">
+              <input type="checkbox" checked={renderSideBySide} onChange={(e) => setRenderSideBySide(e.target.checked)} /> 分屏
             </label>
           )}
           <button onClick={() => setRightPanelOpen(false)} className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/5 text-xs">✕</button>
         </div>
       </div>
 
-      {/* Plan */}
       {showPlan && (
         <div className="flex-1 overflow-y-auto p-4">
           <div className="prose prose-sm max-w-none prose-headings:text-[var(--color-text)] prose-p:text-[var(--color-text)] prose-strong:text-[var(--color-text)] prose-a:text-[var(--color-accent)] prose-code:before:content-none prose-code:after:content-none">
@@ -149,21 +127,19 @@ export default function DiffCanvas() {
         </div>
       )}
 
-      {/* Diff */}
       {showDiff && edit && (
         <>
           <div className="flex-1 overflow-hidden">
-            <DiffEditor
-              height="100%" language={language}
+            <DiffEditor height="100%" language={language}
               original={edit.diff?.original || ""} modified={edit.diff?.new || ""}
               theme={isDark ? "vs-dark" : "light"}
-              options={{ renderSideBySide, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 13, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace", lineNumbersMinChars: 4, folding: true, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 } }}
+              options={{ renderSideBySide, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 13 }}
               loading={<div className="flex h-full items-center justify-center text-sm text-[var(--color-text-secondary)]">加载 Diff 引擎中<span className="animate-pulse">...</span></div>}
             />
           </div>
           <div className="flex gap-2 border-t border-[var(--color-border)] p-4 bg-[var(--color-bg-secondary)]">
-            <button onClick={handleReject} className="flex-1 rounded-lg border border-red-500/50 bg-red-500/10 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-500/20">拒绝</button>
-            <button onClick={handleAccept} className="flex-1 rounded-lg bg-[var(--color-accent)] py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 shadow-sm">接受</button>
+            <button onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); await denyTool(); } catch (e) { console.error(e); } }} className="flex-1 rounded-lg border border-red-500/50 bg-red-500/10 py-2.5 text-sm font-medium text-red-600 hover:bg-red-500/20">拒绝</button>
+            <button onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); await approveTool(); } catch (e) { console.error(e); } }} className="flex-1 rounded-lg bg-[var(--color-accent)] py-2.5 text-sm font-medium text-white hover:opacity-90 shadow-sm">接受</button>
           </div>
         </>
       )}

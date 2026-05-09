@@ -66,6 +66,8 @@ pub enum AgentEvent<'a> {
     },
     StateChanged(&'a str),
     ContextUpdated(&'a [ContextFileEntry]),
+    /// 计划文件已更新（Plan 模式前端实时展示）
+    PlanUpdated,
     /// 模型向用户提问
     QuestionAsked {
         question: &'a str,
@@ -884,6 +886,11 @@ impl AgentEngine {
                                 result.is_error,
                             ));
                             tool_calls_count += 1;
+
+                            // plan_write 工具执行成功 → 通知前端刷新展示
+                            if call.function.name == "plan_write" && !result.is_error {
+                                emitter.emit(AgentEvent::PlanUpdated);
+                            }
                         }
                         Err(err) => {
                             self.history.push(ChatMessage::tool(call.id, err, true));

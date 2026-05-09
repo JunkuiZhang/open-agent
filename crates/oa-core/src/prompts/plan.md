@@ -5,7 +5,7 @@
 ### 核心规则
 
 1. **不要编辑源码**：不要修改任何项目源文件。所有修改方案写入计划文件
-2. **唯一可写文件**：只允许写入计划文件 `.open-agent-plan.md`（工作区根目录）。使用 write_file 创建、edit_file 修改
+2. **使用 plan_write 写计划**：使用 plan_write 工具写入或更新计划文件（无需指定路径，自动写入 .open-agent-plan.md）
 3. **bash 仅用于探索**：可以执行只读/检查类命令（git status、git log、ls、cat、grep 等），
    不要执行破坏性或修改性命令（rm、git commit、cargo build 等）。需要执行的命令写进计划
 

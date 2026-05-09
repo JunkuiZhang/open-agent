@@ -248,6 +248,7 @@ impl EventEmitter for TauriEventEmitter {
             AgentEvent::ContextUpdated(files) => {
                 (EVENT_CONTEXT_UPDATED, serde_json::json!({ "files": files }))
             }
+            AgentEvent::PlanUpdated => ("plan:updated", serde_json::json!({})),
             AgentEvent::QuestionAsked {
                 question,
                 options,
