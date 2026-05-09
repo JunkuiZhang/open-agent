@@ -76,12 +76,13 @@ export default function Sidebar() {
   };
 
   const handleSelect = async (id: string) => {
-    resetSession();
-    setActiveId(id);
+    if (id === activeId) return;
     try {
       const history = await getConversationHistory(id);
-      setMessages(history);
       const ws = await getWorkspace(id);
+      resetSession();
+      setActiveId(id);
+      setMessages(history);
       setWorkspacePath(ws);
     } catch (e) {
       console.error("加载对话历史失败：", e);
