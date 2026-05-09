@@ -22,8 +22,9 @@ import ContextRadar from "./ContextRadar";
 export default function Sidebar() {
   const {
     conversations, setConversations,
-    activeId, setActiveId, setMessages, setStreamBuffer, setAgentState, setIsGenerating, setWorkspacePath,
-    leftPanelOpen, setLeftPanelOpen, activeLeftTab, setActiveLeftTab, sidebarVersion
+    activeId, setActiveId, setMessages, setWorkspacePath,
+    leftPanelOpen, setLeftPanelOpen, activeLeftTab, setActiveLeftTab, sidebarVersion,
+    resetSession,
   } = useChatStore(
     useShallow((s) => ({
       conversations: s.conversations,
@@ -31,15 +32,13 @@ export default function Sidebar() {
       activeId: s.activeId,
       setActiveId: s.setActiveId,
       setMessages: s.setMessages,
-      setStreamBuffer: s.setStreamBuffer,
-      setAgentState: s.setAgentState,
-      setIsGenerating: s.setIsGenerating,
       setWorkspacePath: s.setWorkspacePath,
       leftPanelOpen: s.leftPanelOpen,
       setLeftPanelOpen: s.setLeftPanelOpen,
       activeLeftTab: s.activeLeftTab,
       setActiveLeftTab: s.setActiveLeftTab,
       sidebarVersion: s.sidebarVersion,
+      resetSession: s.resetSession,
     }))
   );
   const [showSettings, setShowSettings] = useState(false);
@@ -67,11 +66,8 @@ export default function Sidebar() {
   const handleNew = async () => {
     try {
       const { conversationId } = await newConversation();
+      resetSession();
       setActiveId(conversationId);
-      setMessages([]);
-      setStreamBuffer("");
-      setAgentState("idle");
-      setIsGenerating(false);
       setWorkspacePath(null);
       loadList();
     } catch (e) {
@@ -80,14 +76,11 @@ export default function Sidebar() {
   };
 
   const handleSelect = async (id: string) => {
+    resetSession();
     setActiveId(id);
-    setStreamBuffer("");
-    setAgentState("idle");
-    setIsGenerating(false);
     try {
       const history = await getConversationHistory(id);
       setMessages(history);
-      // 加载对话绑定的工作空间
       const ws = await getWorkspace(id);
       setWorkspacePath(ws);
     } catch (e) {

@@ -55,6 +55,8 @@ interface ChatState {
   /** 侧边栏刷新版本号，分支等操作时递增以触发列表刷新 */
   sidebarVersion: number;
   refreshSidebar: () => void;
+  /** 批量重置会话相关字段（新建/切换对话时使用） */
+  resetSession: () => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -135,4 +137,16 @@ export const useChatStore = create<ChatState>((set) => ({
 
   sidebarVersion: 0,
   refreshSidebar: () => set((state) => ({ sidebarVersion: state.sidebarVersion + 1 })),
+
+  resetSession: () =>
+    set({
+      messages: [],
+      streamBuffer: "",
+      agentState: "idle",
+      isGenerating: false,
+      lastUsage: null,
+      isCompacting: false,
+      activeContext: [],
+      pendingApprovals: [],
+    }),
 }));
