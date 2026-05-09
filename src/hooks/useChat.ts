@@ -103,6 +103,10 @@ export function useChat() {
       setStreamBuffer("");
     }
 
+    // 提取工具目标参数
+    const args = event.arguments as Record<string, unknown>;
+    const target = (args.path ?? args.command ?? args.pattern ?? "") as string;
+
     appendMessage({
       id: `tool-${event.id}`,
       role: "tool",
@@ -111,6 +115,8 @@ export function useChat() {
       toolStatus: "running",
       timestamp: Date.now(),
       intent: buf || undefined,
+      toolName: event.name,
+      toolTarget: target,
     });
   });
 
@@ -121,11 +127,9 @@ export function useChat() {
       (m) => m.role === "tool" && m.toolCallId === event.id,
     );
     if (match) {
-      const status = event.isError ? "失败" : "完成";
-      const detail = event.isError ? `\n${event.content.slice(0, 200)}` : "";
       updateMessage(match.id, {
-        content: `${match.content} — ${status} (${event.durationMs}ms)${detail}`,
         toolStatus: event.isError ? "error" : "success",
+        toolDurationMs: event.durationMs,
       });
     }
     setAgentState("responding");

@@ -39,6 +39,12 @@ export interface Message {
   toolStatus?: "running" | "success" | "error";
   /** 模型过渡文本（工具调用前的意图描述），每组工具的第一条 tool 消息携带 */
   intent?: string;
+  /** 原始工具名称（如 read_file, write_file），用于结构化展示 */
+  toolName?: string;
+  /** 工具操作目标（文件路径或命令），用于结构化展示 */
+  toolTarget?: string;
+  /** 工具执行耗时（毫秒） */
+  toolDurationMs?: number;
 }
 
 /** 对话摘要 */

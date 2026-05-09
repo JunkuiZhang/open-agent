@@ -120,22 +120,58 @@ export default function MessageList({
   const renderMessages = () => {
     const elements: React.ReactNode[] = [];
     let currentTools: Message[] = [];
-    let activeTreeHasStreaming = false;
 
-    const flushTools = (isHistorical: boolean, streamText?: string) => {
-      if (currentTools.length > 0) {
-        const tools = currentTools.filter(m => m.role === 'tool');
+    const flushTools = (isHistorical: boolean) => {
+      if (currentTools.length === 0) return;
+
+      const allTools = currentTools.filter(m => m.role === 'tool');
+      const thinkingMsg = currentTools.find(m => m.role === 'thinking');
+      const thinkingMs = thinkingMsg?.thinkingDurationMs;
+
+      // 按 intent 边界将工具切成子组：
+      // 每当一个工具带有 intent，它标志着一个新的"意图段落 + 工具组"
+      type ToolGroup = { intent?: string; tools: Message[] };
+      const groups: ToolGroup[] = [];
+
+      for (const tool of allTools) {
+        if (tool.intent) {
+          // 新段落：先输出意图文本，再开始新的工具组
+          groups.push({ intent: tool.intent, tools: [tool] });
+        } else if (groups.length > 0) {
+          // 追加到当前组
+          groups[groups.length - 1].tools.push(tool);
+        } else {
+          // 首批没有 intent 的工具
+          groups.push({ tools: [tool] });
+        }
+      }
+
+      // 渲染：思考标签只在第一组之前显示
+      groups.forEach((group, gIdx) => {
+        // 意图文本 → 作为独立的对话段落
+        if (group.intent) {
+          elements.push(
+            <div key={`intent-${group.tools[0].id}`} className="mb-2 flex justify-start">
+              <div className="max-w-[85%] px-2 py-1 text-sm w-full">
+                <MarkdownBody text={group.intent} />
+              </div>
+            </div>
+          );
+        }
+
+        // 工具卡片组
         elements.push(
           <TaskTree
-            key={`tools-${currentTools[0].id}`}
-            tools={tools}
+            key={`tools-${group.tools[0].id}`}
+            tools={group.tools}
             isHistorical={isHistorical}
             agentState={agentState}
-            streamingText={streamText}
+            thinkingDurationMs={gIdx === 0 ? thinkingMs : undefined}
           />
         );
-        currentTools = [];
-      }
+      });
+
+      currentTools = [];
     };
 
     messages.forEach((msg, index) => {
@@ -199,10 +235,7 @@ export default function MessageList({
     // 还有未处理的 tools（说明在生成中，或者 assistant 尚未回复）
     if (currentTools.length > 0) {
        const isHistorical = isGenerating ? (agentState === "responding" || agentState === "done") : true;
-       // 当前轮次有工具且正在流式输出过渡文本 → 传给 TaskTree 渲染
-       const streamText = (!isHistorical && isGenerating && streamBuffer.trim()) ? streamBuffer : undefined;
-       if (streamText) activeTreeHasStreaming = true;
-       flushTools(isHistorical, streamText);
+       flushTools(isHistorical);
     } else if (isGenerating && agentState !== "idle") {
        // 虽然没有 tools，但是处于生成状态，展示当前的 TaskTree 占位
        const isHistorical = (agentState === "responding" || agentState === "done");
@@ -216,17 +249,17 @@ export default function MessageList({
        );
     }
 
-    return { elements, activeTreeHasStreaming };
+    return elements;
   };
 
-  const { elements: messageElements, activeTreeHasStreaming } = renderMessages();
+  const messageElements = renderMessages();
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-4">
       {messageElements}
 
-      {/* 流式输出 — 仅当没有活跃的 TaskTree 在处理流式文本时才在底部显示 */}
-      {isGenerating && streamBuffer && !activeTreeHasStreaming && agentState !== "executing" && agentState !== "executing_tool" && (
+      {/* 流式输出 — 工具执行中不显示（过渡文本会被 tool_call 捕获进 TaskTree） */}
+      {isGenerating && streamBuffer && agentState !== "executing" && agentState !== "executing_tool" && (
         <div className="mb-4 flex justify-start">
           <div className="max-w-[85%] px-2 py-1 text-sm w-full">
             <MarkdownBody text={streamBuffer} />
