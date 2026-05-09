@@ -493,6 +493,7 @@ impl AgentEngine {
             tool_call_deltas.clear();
             let mut final_usage: Option<TokenUsage> = None;
             let mut token_count = 0u32;
+            let mut was_truncated = false;
 
             use futures_util::StreamExt;
             tokio::pin!(stream);
@@ -527,7 +528,6 @@ impl AgentEngine {
                             // 处理工具调用增量
                             if let Some(ref tc_deltas) = choice.delta.tool_calls {
                                 for delta in tc_deltas {
-                                    // 根据 index 合并到 tool_call_deltas
                                     let idx = delta.index.unwrap_or(0) as usize;
                                     if idx >= tool_call_deltas.len() {
                                         tool_call_deltas.resize(
@@ -568,6 +568,11 @@ impl AgentEngine {
                                     }
                                 }
                             }
+
+                            // 检测 max_tokens 截断
+                            if choice.finish_reason.as_deref() == Some("length") {
+                                was_truncated = true;
+                            }
                         }
                     }
                     Err(e) => {
@@ -583,6 +588,16 @@ impl AgentEngine {
                         break;
                     }
                 }
+            }
+
+            // max_tokens 截断检测：告知用户回复不完整
+            if was_truncated && !full_text.is_empty() {
+                warn!(
+                    "LLM 回复因 max_tokens({}) 被截断，{} 字符",
+                    self.agent_config.max_tokens,
+                    full_text.len()
+                );
+                full_text.push_str("\n\n*[回复因 token 限制被截断，可能不完整]*");
             }
 
             // 累计 token 用量
