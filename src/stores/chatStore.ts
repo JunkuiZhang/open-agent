@@ -19,7 +19,7 @@ interface ChatState {
   activeModelName: string;
   activeAgentName: string;
   isCompacting: boolean;
-  permissionMode: "auto" | "edit";
+  permissionMode: "auto" | "edit" | "plan";
   theme: "light" | "dark" | "system";
   
   // 3-Panel Layout States
@@ -42,7 +42,7 @@ interface ChatState {
   setActiveModelName: (name: string) => void;
   setActiveAgentName: (name: string) => void;
   setIsCompacting: (v: boolean) => void;
-  setPermissionMode: (mode: "auto" | "edit") => void;
+  setPermissionMode: (mode: "auto" | "edit" | "plan") => void;
   setWorkspacePath: (path: string | null) => void;
   setTheme: (theme: "light" | "dark" | "system") => void;
   

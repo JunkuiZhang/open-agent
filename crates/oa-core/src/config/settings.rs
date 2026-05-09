@@ -126,6 +126,8 @@ pub enum PermissionMode {
     Auto,
     /// 只读工具自动通过，写入/执行需用户确认
     Edit,
+    /// 计划模式：只能读取文件和写入计划文件，不可执行命令
+    Plan,
 }
 
 /// Agent 配置

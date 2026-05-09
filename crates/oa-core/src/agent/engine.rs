@@ -215,11 +215,33 @@ impl AgentEngine {
         if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
-        // edit 模式：只读工具自动通过，写入/执行需审批
+        // Plan 模式：只读工具自动通过，写入工具仅允许写计划文件
+        if self.agent_config.permission_mode == PermissionMode::Plan {
+            return self
+                .tool_registry
+                .get(tool_name)
+                .map(|t| !t.is_read_only())
+                .unwrap_or(true);
+        }
+        // Edit 模式：只读工具自动通过，写入/执行需审批
         self.tool_registry
             .get(tool_name)
             .map(|t| !t.is_read_only())
             .unwrap_or(true) // 未知工具默认需要审批
+    }
+
+    /// Plan 模式下检查工具是否仅操作计划文件（允许放行）
+    fn is_plan_file_write(&self, args: &Value) -> bool {
+        let plan_path = self.workspace_root.join(".open-agent-plan.md");
+        if let Some(path) = args.get("path").and_then(|v| v.as_str()) {
+            let resolved = if std::path::Path::new(path).is_absolute() {
+                std::path::PathBuf::from(path)
+            } else {
+                self.workspace_root.join(path)
+            };
+            return resolved == plan_path;
+        }
+        false
     }
 
     /// 请求用户审批工具调用，返回 true 表示批准
@@ -627,11 +649,42 @@ impl AgentEngine {
                 let registry = self.tool_registry.clone();
 
                 // 预检查和审批（对需要用户确认的工具）
-                // 文件写入工具在 Edit 模式下走 propose-then-apply 流程
                 let mut approved_calls: Vec<crate::llm::types::ToolCall> = Vec::new();
                 let is_edit_mode = self.agent_config.permission_mode == PermissionMode::Edit;
+                let is_plan_mode = self.agent_config.permission_mode == PermissionMode::Plan;
 
                 for call in &tool_calls {
+                    // Plan 模式：只读工具 + 写计划文件放行，其余拒绝
+                    if is_plan_mode {
+                        let tool = self.tool_registry.get(&call.function.name);
+                        let is_read_only = tool.map(|t| t.is_read_only()).unwrap_or(false);
+                        if is_read_only {
+                            approved_calls.push(call.clone());
+                            continue;
+                        }
+                        // 文件写入工具：仅允许写 .open-agent-plan.md
+                        let args: Value =
+                            serde_json::from_str(&call.function.arguments).unwrap_or_default();
+                        if tool.map(|t| t.is_file_writer()).unwrap_or(false)
+                            && self.is_plan_file_write(&args)
+                        {
+                            approved_calls.push(call.clone());
+                            continue;
+                        }
+                        // 拒绝非只读工具
+                        info!("Plan 模式：拒绝工具调用 {}", call.function.name);
+                        self.history.push(ChatMessage::tool(
+                            call.id.clone(),
+                            format!(
+                                "Plan 模式：不允许执行此工具（{}）。当前只能读取文件或写入计划文件 {}",
+                                call.function.name,
+                                self.workspace_root.join(".open-agent-plan.md").display()
+                            ),
+                            true,
+                        ));
+                        continue;
+                    }
+
                     let is_fw = self
                         .tool_registry
                         .get(&call.function.name)
