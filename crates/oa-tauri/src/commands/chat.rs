@@ -631,3 +631,19 @@ pub async fn branch_conversation(
         "title": branch.title,
     }))
 }
+
+/// 读取计划文件内容（Plan 模式下前端展示用）
+#[tauri::command]
+pub async fn read_plan_file(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let ws = state.workspace_path.read().clone();
+    let Some(ws) = ws else {
+        return Ok(None);
+    };
+    let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
+    if !plan_path.exists() {
+        return Ok(None);
+    }
+    std::fs::read_to_string(&plan_path)
+        .map(Some)
+        .map_err(|e| format!("读取计划文件失败：{e}"))
+}

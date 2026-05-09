@@ -158,6 +158,11 @@ export async function answerQuestion(answer: Record<string, unknown>): Promise<v
   return invoke("answer_question", { answer });
 }
 
+/** 读取计划文件内容（Plan 模式右面板展示） */
+export async function readPlanFile(): Promise<string | null> {
+  return invoke("read_plan_file");
+}
+
 /** 获取系统信息 */
 export async function getSystemInfo(): Promise<{
   os: string;
