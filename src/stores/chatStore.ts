@@ -116,30 +116,18 @@ export const useChatStore = create<ChatState>((set) => ({
   
   addPendingApproval: (approval) =>
     set((state) => {
-      // 避免重复的 pending approval
       const others = state.pendingApprovals.filter(
         (a) => a.tool !== approval.tool || JSON.stringify(a.args) !== JSON.stringify(approval.args)
       );
-      // 如果带有 diff（文件修改），自动打开右侧面板
-      return { 
-        pendingApprovals: [...others, approval],
-        ...(approval.diff ? { rightPanelOpen: true } : {})
-      };
+      return { pendingApprovals: [...others, approval] };
     }),
-    
+
   removePendingApproval: (tool, args) =>
-    set((state) => {
-      const remaining = state.pendingApprovals.filter(
+    set((state) => ({
+      pendingApprovals: state.pendingApprovals.filter(
         (a) => a.tool !== tool || JSON.stringify(a.args) !== JSON.stringify(args)
-      );
-      // 如果没有剩下的文件修改，可以选择关闭右侧面板，但也可以保留让用户看 diff 记录。
-      // 这里为了简便，如果没有任何 pending approval 且面板之前是被自动打开的，可以考虑不强制关闭，或者只有当关闭最后一个 diff 时关闭。
-      const hasDiff = remaining.some(a => a.diff);
-      return { 
-        pendingApprovals: remaining,
-        ...(!hasDiff && state.pendingApprovals.some(a => a.diff) ? { rightPanelOpen: false } : {})
-      };
-    }),
+      ),
+    })),
 
   setLeftPanelOpen: (leftPanelOpen) => set({ leftPanelOpen }),
   setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),

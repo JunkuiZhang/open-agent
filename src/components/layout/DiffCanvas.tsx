@@ -12,8 +12,18 @@ export default function DiffCanvas() {
   const [renderSideBySide, setRenderSideBySide] = useState(false); // Default to unified for smaller screens
 
   const diffApprovals = pendingApprovals.filter(a => a.diff);
+
+  // UI 层管理面板开关：有 diff 时自动打开，无 diff 时自动关闭
+  useEffect(() => {
+    if (diffApprovals.length > 0) {
+      setRightPanelOpen(true);
+    } else if (rightPanelOpen) {
+      setRightPanelOpen(false);
+    }
+  }, [diffApprovals.length > 0]);
+
   const isVisible = rightPanelOpen && diffApprovals.length > 0;
-  
+
   const [actualRender, setActualRender] = useState(isVisible);
   const wasVisible = useRef(isVisible);
 
