@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 /* 极简高级浅色主题 (参考 Claude Code/Codex) */
 :root {
