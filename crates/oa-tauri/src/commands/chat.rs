@@ -434,9 +434,8 @@ fn build_system_prompt(
 
     // Plan 模式：注入计划模式指令和计划文件路径
     if *permission_mode == PermissionMode::Plan {
-        let plan_prompt = include_str!("../../../../crates/oa-core/src/prompts/plan.md");
         prompt.push_str("\n\n");
-        prompt.push_str(plan_prompt);
+        prompt.push_str(oa_core::prompts::PLAN_PROMPT);
         // 补充计划文件路径
         if let Some(ws) = workspace {
             let plan_path = ws.join(".open-agent-plan.md");

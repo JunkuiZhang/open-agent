@@ -6,6 +6,7 @@
 
 pub mod agent;
 pub mod config;
+pub mod prompts;
 pub mod conversation;
 pub mod error;
 pub mod llm;
