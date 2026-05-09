@@ -281,7 +281,7 @@ impl AgentProfile {
             system_prompt: include_str!("../prompts/system.md").to_string(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
-            permission_mode: PermissionMode::Auto,
+            permission_mode: PermissionMode::Edit,
         }
     }
 }
