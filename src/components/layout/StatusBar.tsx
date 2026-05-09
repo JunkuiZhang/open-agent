@@ -83,7 +83,7 @@ export default function StatusBar() {
         {/* 权限模式三态切换：Auto → Edit → Plan → Auto */}
         <button
           onClick={() => {
-            const next: Record<string, "auto" | "edit" | "plan"> = {
+            const next: Record<"auto" | "edit" | "plan", "auto" | "edit" | "plan"> = {
               auto: "edit",
               edit: "plan",
               plan: "auto",

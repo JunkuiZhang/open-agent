@@ -7,6 +7,14 @@
 import { create } from "zustand";
 import type { ConversationSummary, Message, AgentState, ContextStats, ContextFile, ApprovalRequest } from "../types/chat";
 
+/** 浅层比较两个 record 的键值对，替代不可靠的 JSON.stringify */
+function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((k) => a[k] === b[k]);
+}
+
 interface ChatState {
   conversations: ConversationSummary[];
   activeId: string | null;
@@ -119,7 +127,7 @@ export const useChatStore = create<ChatState>((set) => ({
   addPendingApproval: (approval) =>
     set((state) => {
       const others = state.pendingApprovals.filter(
-        (a) => a.tool !== approval.tool || JSON.stringify(a.args) !== JSON.stringify(approval.args)
+        (a) => a.tool !== approval.tool || !shallowEqual(a.args, approval.args)
       );
       return { pendingApprovals: [...others, approval] };
     }),
@@ -127,7 +135,7 @@ export const useChatStore = create<ChatState>((set) => ({
   removePendingApproval: (tool, args) =>
     set((state) => ({
       pendingApprovals: state.pendingApprovals.filter(
-        (a) => a.tool !== tool || JSON.stringify(a.args) !== JSON.stringify(args)
+        (a) => a.tool !== tool || !shallowEqual(a.args, args)
       ),
     })),
 
