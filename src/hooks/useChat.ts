@@ -41,6 +41,10 @@ export function useChat() {
   // ── Refs ──
   const thinkingMsgId = useRef<string | null>(null);
   const thinkingStart = useRef<number>(0);
+  const resetThinking = () => {
+    thinkingMsgId.current = null;
+    thinkingStart.current = 0;
+  };
 
   // ── 上下文压缩 ──
   useTauriEvent("agent:compacting", () => { setIsCompacting(true); });
@@ -143,8 +147,7 @@ export function useChat() {
 
   // ── 最终回复 ──
   useTauriEvent<AgentMessageEvent>("agent:message", (event) => {
-    thinkingMsgId.current = null;
-    thinkingStart.current = 0;
+    resetThinking();
     appendMessage({
       id: crypto.randomUUID(),
       role: "assistant",
@@ -156,8 +159,7 @@ export function useChat() {
 
   // ── 生成完成 ──
   useTauriEvent<AgentDoneEvent>("agent:done", (event) => {
-    thinkingMsgId.current = null;
-    thinkingStart.current = 0;
+    resetThinking();
     setLastUsage({
       usage: event.usage,
       contextTokens: event.contextTokens,
@@ -170,8 +172,7 @@ export function useChat() {
 
   // ── 错误 ──
   useTauriEvent<AgentErrorEvent>("agent:error", (event) => {
-    thinkingMsgId.current = null;
-    thinkingStart.current = 0;
+    resetThinking();
     setIsGenerating(false);
     setAgentState("error");
     appendMessage({
