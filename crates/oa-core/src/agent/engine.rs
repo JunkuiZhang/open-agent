@@ -215,14 +215,7 @@ impl AgentEngine {
         if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
-        // Plan 模式：只读工具自动通过，写入工具仅允许写计划文件
-        if self.agent_config.permission_mode == PermissionMode::Plan {
-            return self
-                .tool_registry
-                .get(tool_name)
-                .map(|t| !t.is_read_only())
-                .unwrap_or(true);
-        }
+        // Plan 模式的分发在预审批循环中处理（直接 approve/reject），不走到此处
         // Edit 模式：只读工具自动通过，写入/执行需审批
         self.tool_registry
             .get(tool_name)
