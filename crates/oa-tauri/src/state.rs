@@ -39,6 +39,8 @@ pub struct AppState {
     pub pending_approval: Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<bool>>>>,
     /// Agent 已读/已修改的文件列表（engine 写入，get_active_context 命令读取）
     pub context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
+    /// 待处理的用户提问通道（engine 等待，前端通过 Tauri 命令响应）
+    pub pending_question: Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
 }
 
 impl AppState {
@@ -92,6 +94,7 @@ impl AppState {
             active_task: Arc::new(RwLock::new(None)),
             pending_approval: Arc::new(std::sync::Mutex::new(None)),
             context_files: Arc::new(std::sync::RwLock::new(Vec::new())),
+            pending_question: Arc::new(std::sync::Mutex::new(None)),
         })
     }
 
@@ -244,6 +247,18 @@ impl EventEmitter for TauriEventEmitter {
             AgentEvent::ContextUpdated(files) => {
                 (EVENT_CONTEXT_UPDATED, serde_json::json!({ "files": files }))
             }
+            AgentEvent::QuestionAsked {
+                question,
+                options,
+                multi_select,
+            } => (
+                "agent:question",
+                serde_json::json!({
+                    "question": question,
+                    "options": options,
+                    "multiSelect": multi_select,
+                }),
+            ),
         };
         self.emit(event_name, payload);
     }

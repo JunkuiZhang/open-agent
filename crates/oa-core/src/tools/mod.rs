@@ -3,6 +3,7 @@
 //! 定义 Tool trait、ToolRegistry 注册表以及所有内置工具。
 //! 工具系统是 Open-Agent 可扩展性的核心。
 
+pub mod ask_user_question;
 pub mod bash;
 pub mod edit_file;
 pub mod glob;

@@ -143,6 +143,7 @@ pub async fn send_message(
     let active_task = state.active_task.clone();
 
     let approval_channel = state.pending_approval.clone();
+    let question_channel = state.pending_question.clone();
     let context_files = state.context_files.clone();
 
     // 从 store 加载对话历史，使模型在后续消息中保持记忆
@@ -164,6 +165,7 @@ pub async fn send_message(
                 engine_cancel,
                 cwd,
                 approval_channel,
+                question_channel,
                 context_files,
             )
         } else {
@@ -177,6 +179,7 @@ pub async fn send_message(
                 engine_cancel,
                 cwd,
                 approval_channel,
+                question_channel,
                 context_files,
             )
         };
@@ -523,6 +526,26 @@ pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
         sender.send(false).map_err(|_| "审批通道已关闭".to_string())
     } else {
         Err("没有待处理的工具审批".to_string())
+    }
+}
+
+/// 回答模型提出的问题
+#[tauri::command]
+pub async fn answer_question(
+    state: State<'_, AppState>,
+    answer: serde_json::Value,
+) -> Result<(), String> {
+    if let Some(sender) = state
+        .pending_question
+        .lock()
+        .ok()
+        .and_then(|mut g| g.take())
+    {
+        sender
+            .send(answer)
+            .map_err(|_| "提问通道已关闭".to_string())
+    } else {
+        Err("没有待处理的提问".to_string())
     }
 }
 

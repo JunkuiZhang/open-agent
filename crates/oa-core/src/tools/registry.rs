@@ -29,6 +29,7 @@ impl ToolRegistry {
     /// 创建包含所有内置工具的注册表
     pub fn with_all_tools() -> Self {
         let mut reg = Self::new();
+        reg.register(super::ask_user_question::AskUserQuestionTool::new());
         reg.register(super::read_file::ReadFileTool::new());
         reg.register(super::write_file::WriteFileTool::new());
         reg.register(super::edit_file::EditFileTool::new());

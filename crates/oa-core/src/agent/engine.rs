@@ -66,6 +66,12 @@ pub enum AgentEvent<'a> {
     },
     StateChanged(&'a str),
     ContextUpdated(&'a [ContextFileEntry]),
+    /// 模型向用户提问
+    QuestionAsked {
+        question: &'a str,
+        options: &'a Value,
+        multi_select: bool,
+    },
 }
 
 /// 事件发射器 trait — 由上层（Tauri 或测试）实现，对扩展封闭
@@ -149,6 +155,8 @@ pub struct AgentEngine {
     workspace_root: PathBuf,
     /// 待处理的工具审批通道（共享给 Tauri 命令层）
     pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+    /// 待处理的用户提问通道（共享给 Tauri 命令层）
+    pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
     /// 已读/已修改的文件列表（与 AppState 共享，供 get_active_context 查询）
     context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
 }
@@ -163,6 +171,7 @@ impl AgentEngine {
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
         pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+        pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
@@ -177,6 +186,7 @@ impl AgentEngine {
             token_counter: TokenCounter::default(),
             workspace_root,
             pending_approval,
+            pending_question,
             context_files,
         }
     }
@@ -192,6 +202,7 @@ impl AgentEngine {
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
         pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+        pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
@@ -206,6 +217,7 @@ impl AgentEngine {
             token_counter: TokenCounter::default(),
             workspace_root,
             pending_approval,
+            pending_question,
             context_files,
         }
     }
@@ -667,6 +679,46 @@ impl AgentEngine {
                 let is_plan_mode = self.agent_config.permission_mode == PermissionMode::Plan;
 
                 for call in &tool_calls {
+                    // ── AskUserQuestion：拦截提问工具，在引擎层处理 ──
+                    if call.function.name == "ask_user_question" {
+                        let args = Self::parse_tool_args(call);
+                        let question = args.get("question").and_then(|v| v.as_str()).unwrap_or("");
+                        let options = args.get("options").unwrap_or(&Value::Null);
+                        let multi_select = args.get("multiSelect").and_then(|v| v.as_bool()).unwrap_or(false);
+
+                        let (tx, rx) = oneshot::channel();
+                        if let Ok(mut guard) = self.pending_question.lock() {
+                            *guard = Some(tx);
+                        }
+                        emitter.emit(AgentEvent::QuestionAsked {
+                            question,
+                            options,
+                            multi_select,
+                        });
+
+                        // 等待用户回答
+                        let answer = match rx.await {
+                            Ok(a) => a,
+                            Err(_) => {
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    "用户取消了提问".into(),
+                                    true,
+                                ));
+                                continue;
+                            }
+                        };
+
+                        let answer_text = serde_json::to_string(&answer).unwrap_or_else(|_| answer.to_string());
+                        self.history.push(ChatMessage::tool(
+                            call.id.clone(),
+                            answer_text,
+                            false,
+                        ));
+                        tool_calls_count += 1;
+                        continue;
+                    }
+
                     // Plan 模式：只读工具 + 写计划文件放行，其余拒绝
                     if is_plan_mode {
                         let tool = self.tool_registry.get(&call.function.name);

@@ -153,6 +153,11 @@ export async function openFolderDialog(): Promise<string | null> {
 
 // ── 系统命令 ────────────────────────────────────────────────
 
+/** 回答模型提出的问题 */
+export async function answerQuestion(answer: Record<string, unknown>): Promise<void> {
+  return invoke("answer_question", { answer });
+}
+
 /** 获取系统信息 */
 export async function getSystemInfo(): Promise<{
   os: string;
