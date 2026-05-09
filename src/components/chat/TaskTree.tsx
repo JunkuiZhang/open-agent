@@ -55,6 +55,8 @@ export default function TaskTree({
   thinkingDurationMs?: number;
 }) {
   const [expanded, setExpanded] = useState(!isHistorical);
+  /** 各工具的错误详情是否展开（默认折叠） */
+  const [expandedErrors, setExpandedErrors] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setExpanded(!isHistorical);
@@ -163,13 +165,33 @@ export default function TaskTree({
                       </span>
                     </div>
 
-                    {/* 错误详情（可展开） */}
+                    {/* 错误详情（默认折叠，点击工具行展开） */}
                     {isError && tool.toolErrorContent && (
-                      <div className="border-t border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/20 px-3 py-2">
-                        <pre className="text-[11px] text-red-600 dark:text-red-400 whitespace-pre-wrap break-all font-mono leading-relaxed max-h-40 overflow-y-auto">
-                          {tool.toolErrorContent}
-                        </pre>
-                      </div>
+                      <>
+                        {expandedErrors[tool.id] ? (
+                          <div className="border-t border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/20 px-3 py-2">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-[10px] text-red-500 font-medium">错误详情</span>
+                              <button
+                                onClick={() => setExpandedErrors(prev => { const n = {...prev}; delete n[tool.id]; return n; })}
+                                className="text-[10px] text-red-400 hover:text-red-600"
+                              >
+                                收起
+                              </button>
+                            </div>
+                            <pre className="text-[11px] text-red-600 dark:text-red-400 whitespace-pre-wrap break-all font-mono leading-relaxed max-h-40 overflow-y-auto">
+                              {tool.toolErrorContent}
+                            </pre>
+                          </div>
+                        ) : (
+                          <div
+                            onClick={() => setExpandedErrors(prev => ({...prev, [tool.id]: true}))}
+                            className="border-t border-red-200/50 dark:border-red-900/30 bg-red-50/50 dark:bg-red-950/10 px-3 py-1 text-[10px] text-red-400 hover:text-red-500 cursor-pointer"
+                          >
+                            点击查看错误详情
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 );
