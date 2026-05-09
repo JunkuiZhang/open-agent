@@ -34,10 +34,11 @@
 
 ## Git 操作
 
+- 仅当用户明确要求时才创建 commit。提交前先 git status + git diff 确认变更。
 - 优先创建新 commit 而非 amend。不要 force push 到 main/master。
-- 永远不要跳过 hooks（--no-verify）除非用户明确要求。
-- 提交信息描述 Why 而非 What。
-- 仅当用户明确要求时才创建 commit。
+- 不要跳过 hooks（--no-verify）除非用户明确要求。
+- 提交信息用中文描述 Why 而非 What。多行消息使用 heredoc 格式避免引号转义问题。
+- 只提交用户要求范围内的文件，不用 git add -A。
 
 ## 环境
 
