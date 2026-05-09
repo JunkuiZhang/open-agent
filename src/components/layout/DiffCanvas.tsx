@@ -25,46 +25,48 @@ export default function DiffCanvas() {
   const isVisible = rightPanelOpen && diffApprovals.length > 0;
 
   const [actualRender, setActualRender] = useState(isVisible);
-  const wasVisible = useRef(isVisible);
+  const toggleId = useRef(0);
 
-  // 窗口自动扩展逻辑
+  // 窗口自动扩展逻辑 — 用递增 ID 取消过期异步操作
   useEffect(() => {
+    const currentId = ++toggleId.current;
+    let cancelled = false;
+
     async function handleResize() {
       const win = getCurrentWindow();
       const maximized = await win.isMaximized();
-      
+      if (cancelled || currentId !== toggleId.current) return;
+
       if (maximized) {
         setActualRender(isVisible);
-        wasVisible.current = isVisible;
         return;
       }
 
-      if (isVisible && !wasVisible.current) {
+      if (isVisible) {
         // 展开面板：先向外扩展原生窗口，再渲染 DOM 面板
         const factor = await win.scaleFactor();
         const physical = await win.innerSize();
         const logical = physical.toLogical(factor);
         await win.setSize(new LogicalSize(logical.width + DIFF_PANEL_WIDTH, logical.height));
-        wasVisible.current = true;
-        
-        requestAnimationFrame(() => setActualRender(true));
-      } else if (!isVisible && wasVisible.current) {
+        if (cancelled || currentId !== toggleId.current) return;
+        setActualRender(true);
+      } else {
         // 关闭面板：先从 DOM 移除面板，再向内收缩原生窗口
         setActualRender(false);
-        
-        setTimeout(async () => {
-          const factor = await win.scaleFactor();
-          const physical = await win.innerSize();
-          const logical = physical.toLogical(factor);
-          // 保证窗口不至于太小
-          const newWidth = Math.max(800, logical.width - DIFF_PANEL_WIDTH);
-          await win.setSize(new LogicalSize(newWidth, logical.height));
-          wasVisible.current = false;
-        }, 50); // 稍微延迟等待 React 完成 DOM 渲染卸载
+        // 等一帧让 React 卸载 DOM
+        await new Promise(r => setTimeout(r, 50));
+        if (cancelled || currentId !== toggleId.current) return;
+
+        const factor = await win.scaleFactor();
+        const physical = await win.innerSize();
+        const logical = physical.toLogical(factor);
+        const newWidth = Math.max(800, logical.width - DIFF_PANEL_WIDTH);
+        await win.setSize(new LogicalSize(newWidth, logical.height));
       }
     }
-    
+
     handleResize().catch(console.error);
+    return () => { cancelled = true; };
   }, [isVisible]);
 
   useEffect(() => {
