@@ -3,6 +3,7 @@
  * 包含主布局和全局状态提供者。
  */
 import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
 import AppShell from "./components/layout/AppShell";
 import EmptyState from "./components/layout/EmptyState";
 import ChatView from "./components/chat/ChatView";
@@ -47,16 +48,17 @@ export default function App() {
 
   // 监听工作空间变更
   useEffect(() => {
-    const setup = async () => {
-      const { listen } = await import("@tauri-apps/api/event");
-      const unlisten = await listen<{ path: string }>("workspace:changed", (e) => {
-        setWorkspacePath(e.payload.path);
-      });
-      return unlisten;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    listen<{ path: string }>("workspace:changed", (e) => {
+      if (!cancelled) setWorkspacePath(e.payload.path);
+    }).then((fn) => {
+      if (!cancelled) unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
     };
-    let cleanup: (() => void) | undefined;
-    setup().then((fn) => { cleanup = fn; });
-    return () => { cleanup?.(); };
   }, [setWorkspacePath]);
 
   return (
