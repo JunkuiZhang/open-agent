@@ -2,7 +2,7 @@
  * 左侧边栏 — 对话列表、新建按钮、设置入口。
  * 双击可重命名，消息数在每次生成完成后自动刷新。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useChatStore } from "../../stores/chatStore";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -44,6 +44,48 @@ export default function Sidebar() {
   const [showSettings, setShowSettings] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [sidebarWidth, setSidebarWidth] = useState(
+    () => Number(localStorage.getItem("sidebarWidth")) || 256
+  );
+  const resizing = useRef(false);
+  const MIN_SIDEBAR_WIDTH = 180;
+
+  const startResize = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    resizing.current = true;
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+
+    const onMove = (ev: MouseEvent) => {
+      if (!resizing.current) return;
+      const delta = ev.clientX - startX;
+      setSidebarWidth(Math.max(MIN_SIDEBAR_WIDTH, Math.min(startWidth + delta, 600)));
+    };
+
+    const onUp = () => {
+      resizing.current = false;
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      // 持久化宽度
+      localStorage.setItem("sidebarWidth", String(
+        Math.max(MIN_SIDEBAR_WIDTH, Math.min(startWidth + (0), 600))
+      ));
+    };
+
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  }, [sidebarWidth]);
+
+  // 持久化宽度变化
+  useEffect(() => {
+    if (!resizing.current) {
+      localStorage.setItem("sidebarWidth", String(sidebarWidth));
+    }
+  }, [sidebarWidth]);
 
   const loadList = () => {
     listConversations().then(setConversations).catch(console.error);
@@ -141,7 +183,10 @@ export default function Sidebar() {
 
   return (
     <>
-      <aside className="flex w-64 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50">
+      <aside
+        className="flex flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50 shrink-0 relative"
+        style={{ width: sidebarWidth }}
+      >
         {/* 顶部拖拽区与 Logo (与右侧 TitleBar 高度齐平) */}
         <div data-tauri-drag-region className="flex items-center h-10 px-4 shrink-0 select-none">
           <div className="flex items-center gap-2 pointer-events-none">
@@ -248,6 +293,12 @@ export default function Sidebar() {
             设置
           </button>
         </div>
+        {/* 拖拽调整宽度的手柄 */}
+        <div
+          onMouseDown={startResize}
+          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--color-accent)]/30 transition-colors z-10"
+          title="拖拽调整侧边栏宽度"
+        />
       </aside>
 
       {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
