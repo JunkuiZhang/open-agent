@@ -191,13 +191,17 @@ pub async fn send_message(
                     summary.tool_calls_count, summary.round_usage.total_tokens, summary.elapsed_ms
                 );
 
-                // 保存引擎历史中的所有消息（跳过 System 和已存的 User）
+                // 只保存引擎本轮新增的消息（跳过已在 store 中的历史消息）
+                let prev_count = {
+                    let store = conversation_store.read();
+                    store.get(conv_id).map(|c| c.message_count()).unwrap_or(0)
+                };
+                // User 消息在 send_message 开头已追加，count 包含它
+                // 引擎 history 也包含它，所以从 prev_count 之后开始保存
                 let mut store = conversation_store.write();
-                for m in engine.history() {
+                for m in engine.history().iter().skip(prev_count) {
                     if let Some(msg) = Message::from_chat_message(m) {
-                        let role = msg.role();
-                        // 跳过已在 send_message 开始时追加的 user 消息
-                        if role == "user" {
+                        if msg.role() == "user" {
                             continue;
                         }
                         if let Err(e) = store.append_message(conv_id, msg) {
@@ -263,6 +267,26 @@ pub async fn get_conversation_history(
     let store = state.conversation_store.read();
     let conv = store.get(conv_id).ok_or("对话不存在")?;
 
+    // 构建 tool_call_id → (tool_name, target) 的映射，用于工具消息补充元数据
+    use std::collections::HashMap;
+    let mut tool_info: HashMap<String, (String, String)> = HashMap::new();
+    for m in &conv.messages {
+        if let Message::Assistant { tool_calls, .. } = m {
+            for tc in tool_calls {
+                let args: serde_json::Value =
+                    serde_json::from_str(&tc.function.arguments).unwrap_or_default();
+                let target = args
+                    .get("path")
+                    .or_else(|| args.get("command"))
+                    .or_else(|| args.get("pattern"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                tool_info.insert(tc.id.clone(), (tc.function.name.clone(), target));
+            }
+        }
+    }
+
     let messages: Vec<_> = conv
         .messages
         .iter()
@@ -307,6 +331,13 @@ pub async fn get_conversation_history(
                 } => {
                     json["toolCallId"] = serde_json::json!(tool_call_id);
                     json["isError"] = serde_json::json!(is_error);
+                    json["toolStatus"] = serde_json::json!(
+                        if *is_error { "error" } else { "success" }
+                    );
+                    if let Some((name, target)) = tool_info.get(tool_call_id) {
+                        json["toolName"] = serde_json::json!(name);
+                        json["toolTarget"] = serde_json::json!(target);
+                    }
                 }
                 _ => {}
             }
