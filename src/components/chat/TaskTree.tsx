@@ -65,7 +65,9 @@ export default function TaskTree({
   // 没有工具且为历史状态时不显示
   if (isHistorical && tools.length === 0) return null;
 
-  const isActive = !isHistorical && agentState !== "done" && agentState !== "error";
+  // 基于本组工具自身的状态判断是否活跃（而非全局 agentState）
+  const hasRunningTools = tools.some(t => t.toolStatus === "running");
+  const isActive = !isHistorical && hasRunningTools;
 
   return (
     <div className="mx-2 my-3">
@@ -160,6 +162,15 @@ export default function TaskTree({
                         )}
                       </span>
                     </div>
+
+                    {/* 错误详情（可展开） */}
+                    {isError && tool.toolErrorContent && (
+                      <div className="border-t border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/20 px-3 py-2">
+                        <pre className="text-[11px] text-red-600 dark:text-red-400 whitespace-pre-wrap break-all font-mono leading-relaxed max-h-40 overflow-y-auto">
+                          {tool.toolErrorContent}
+                        </pre>
+                      </div>
+                    )}
                   </div>
                 );
               })}

@@ -45,6 +45,8 @@ export interface Message {
   toolTarget?: string;
   /** 工具执行耗时（毫秒） */
   toolDurationMs?: number;
+  /** 工具执行失败时的错误详情 */
+  toolErrorContent?: string;
 }
 
 /** 对话摘要 */

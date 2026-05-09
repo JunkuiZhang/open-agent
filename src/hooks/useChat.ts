@@ -130,6 +130,7 @@ export function useChat() {
       updateMessage(match.id, {
         toolStatus: event.isError ? "error" : "success",
         toolDurationMs: event.durationMs,
+        toolErrorContent: event.isError ? event.content.slice(0, 500) : undefined,
       });
     }
     setAgentState("responding");
