@@ -230,10 +230,7 @@ impl LlmClient {
                     last_error = Some(LlmError::RateLimited { retry_after });
                 }
                 Err(e) => {
-                    warn!(
-                        "流式请求失败（尝试 {attempt}/{}）：{e}",
-                        self.max_retries
-                    );
+                    warn!("流式请求失败（尝试 {attempt}/{}）：{e}", self.max_retries);
                     last_error = Some(e);
                 }
             }

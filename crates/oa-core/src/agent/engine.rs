@@ -981,17 +981,30 @@ impl AgentEngine {
     }
 
     /// 调用 LLM 生成对话摘要
+    ///
+    /// 将早期对话内容压缩为结构化摘要，保留关键上下文供后续轮次使用。
+    /// 参考 cc-haha 的 autocompact 设计：摘要需包含任务目标、已做操作、
+    /// 涉及文件、关键决策、待解决问题，以便 Agent 无间断继续工作。
     async fn generate_summary(&self, messages: &[ChatMessage]) -> Result<String, AgentError> {
-        let mut summary_msgs = vec![ChatMessage::system(
-            "你是一个对话摘要助手。请用简洁的语言总结以下对话的关键内容，\
-             包括：用户问了什么、AI 做了哪些操作（工具调用）、得出的结论。\
-             用 2-4 句话概括。只输出摘要文本，不要加前缀或解释。",
-        )];
+        let system_prompt = "\
+你是对话压缩助手。你的任务是把一段 AI 编程助手的对话历史压缩为结构化摘要，\
+使后续的 Agent 无需看到原始消息就能继续工作。\n\
+\n\
+摘要必须包含以下内容：\n\
+1. 用户任务：用户最初要做什么（1 句话）\n\
+2. 已完成：Agent 做了哪些操作（读/写/编辑了哪些文件、执行了什么命令、结果如何）\n\
+3. 关键发现：代码分析中的重要发现、bug 原因、架构决策\n\
+4. 待处理：尚未完成的事项、需要后续跟进的问题\n\
+\n\
+格式：用紧凑的结构化文本输出，每个部分用 `- ` 开头。不要加\"摘要：\"前缀，不要解释。\n\
+总字数控制在 200 字以内。";
+
+        let mut summary_msgs = vec![ChatMessage::system(system_prompt)];
         summary_msgs.extend_from_slice(messages);
 
         let response = self
             .llm_client
-            .chat(&summary_msgs, None, Some(512), Some(0.3))
+            .chat(&summary_msgs, None, Some(512), Some(0.1))
             .await?;
 
         let text = response
@@ -1077,13 +1090,17 @@ impl AgentEngine {
                     }
                 };
 
-                // 重建历史：系统提示词 + 摘要 + 工具结果 + 最近消息
+                // 重建历史：系统提示词 + 压缩标记 + 摘要 + 工具结果 + 最近消息
                 self.history.clear();
                 if let Some(sys) = system_msg {
                     self.history.push(sys);
                 }
-                self.history
-                    .push(ChatMessage::user(format!("[对话摘要]\n{summary_text}")));
+                // 清晰标记压缩边界，告知模型这是自动摘要
+                self.history.push(ChatMessage::user(format!(
+                    "[上下文压缩] 以下是对之前对话的自动摘要。关键信息已保留，\
+                    你可以继续工作，无需回顾已省略的消息。\n\n{summary_text}"
+                )));
+                // 保留工具结果（含具体数据），保证上下文连续性
                 self.history.extend(tool_msgs);
                 self.history.extend(recent);
 
