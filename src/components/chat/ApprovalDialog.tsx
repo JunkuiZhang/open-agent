@@ -1,31 +1,37 @@
 /**
  * 工具审批对话框 — edit 模式下对非只读工具弹出确认。
  */
+import { useState } from "react";
 import { useChatStore } from "../../stores/chatStore";
 import { approveTool, denyTool } from "../../lib/api";
 import { toolLabel } from "../../lib/toolLabels";
 
 export default function ApprovalDialog() {
   const { pendingApprovals, removePendingApproval } = useChatStore();
+  const [processing, setProcessing] = useState(false);
 
   // 找出第一个没有 diff 的审批请求（针对普通工具，如 bash）
   const pending = pendingApprovals.find((a) => !a.diff);
 
   const handleApprove = async () => {
-    if (!pending) return;
+    if (!pending || processing) return;
+    setProcessing(true);
     try {
       await approveTool();
     } finally {
       removePendingApproval(pending.tool, pending.args);
+      setProcessing(false);
     }
   };
 
   const handleDeny = async () => {
-    if (!pending) return;
+    if (!pending || processing) return;
+    setProcessing(true);
     try {
       await denyTool();
     } finally {
       removePendingApproval(pending.tool, pending.args);
+      setProcessing(false);
     }
   };
 
@@ -49,13 +55,15 @@ export default function ApprovalDialog() {
         <div className="flex justify-end gap-2">
           <button
             onClick={handleDeny}
-            className="rounded-lg border border-[var(--color-border)] px-4 py-2 text-xs hover:bg-[var(--color-border)]"
+            disabled={processing}
+            className="rounded-lg border border-[var(--color-border)] px-4 py-2 text-xs hover:bg-[var(--color-border)] disabled:opacity-50"
           >
             拒绝
           </button>
           <button
             onClick={handleApprove}
-            className="rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+            disabled={processing}
+            className="rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             批准
           </button>
