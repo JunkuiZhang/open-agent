@@ -54,6 +54,18 @@ export default function TaskTree({
   /** 各工具的错误详情是否展开（默认折叠） */
   const [expandedErrors, setExpandedErrors] = useState<Record<string, boolean>>({});
 
+  // tools 替换时清理已不在当前组的 stale key
+  useEffect(() => {
+    setExpandedErrors((prev) => {
+      const currentIds = new Set(tools.map((t) => t.id));
+      const cleaned: Record<string, boolean> = {};
+      for (const id of Object.keys(prev)) {
+        if (currentIds.has(id)) cleaned[id] = prev[id];
+      }
+      return cleaned;
+    });
+  }, [tools]);
+
   useEffect(() => {
     setExpanded(!isHistorical);
   }, [isHistorical]);
