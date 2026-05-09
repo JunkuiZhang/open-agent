@@ -44,6 +44,7 @@ impl ToolRegistry {
     /// 创建不含 project_context 工具的基础注册表（无 workspace 时使用）
     pub fn with_basic_tools() -> Self {
         let mut reg = Self::new();
+        reg.register(super::ask_user_question::AskUserQuestionTool::new());
         reg.register(super::read_file::ReadFileTool::new());
         reg.register(super::write_file::WriteFileTool::new());
         reg.register(super::edit_file::EditFileTool::new());
