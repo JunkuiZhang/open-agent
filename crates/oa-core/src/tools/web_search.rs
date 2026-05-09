@@ -38,7 +38,8 @@ impl Tool for WebSearchTool {
         \n- 需要查找错误信息或调试方案\
         \n- 模型知识截止日期之后的信息\
         \n\n返回: 每条结果包含标题、摘要和 URL。最多返回 8 条。\
-        \n\n提示: 搜索后通常需要用 web_fetch 抓取具体页面内容。"
+        \n\n重要: 搜索后通常需要用 web_fetch 抓取具体页面内容。\
+        在回复末尾必须添加 \"Sources:\" 段落，以 Markdown 链接格式引用所有搜索结果的来源 URL。"
     }
 
     fn schema(&self) -> Value {
@@ -103,15 +104,7 @@ impl Tool for WebSearchTool {
         let formatted: Vec<String> = results
             .iter()
             .enumerate()
-            .map(|(i, r)| {
-                format!(
-                    "{}. {}\n   {}\n   {}",
-                    i + 1,
-                    r.title,
-                    r.snippet,
-                    r.url
-                )
-            })
+            .map(|(i, r)| format!("{}. {}\n   {}\n   {}", i + 1, r.title, r.snippet, r.url))
             .collect();
 
         ToolOutput::success(formatted.join("\n\n"))
@@ -207,7 +200,9 @@ fn parse_ddg_fallback(html: &str, max: usize) -> Vec<SearchResult> {
     // 简单回退：查找所有链接和相邻文本
     use regex::Regex;
 
-    let link_re = Regex::new(r#"<a[^>]*href="([^"]*)"[^>]*class="[^"]*result-link[^"]*"[^>]*>([^<]*)</a>"#).unwrap();
+    let link_re =
+        Regex::new(r#"<a[^>]*href="([^"]*)"[^>]*class="[^"]*result-link[^"]*"[^>]*>([^<]*)</a>"#)
+            .unwrap();
     let snippet_re = Regex::new(r#"<td class="result-snippet"[^>]*>(.*?)</td>"#).unwrap();
 
     let links: Vec<_> = link_re.captures_iter(html).take(max).collect();

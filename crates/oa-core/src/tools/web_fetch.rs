@@ -4,7 +4,7 @@
 //! 配合 WebSearch 使用：先搜索，再抓取具体页面。
 
 use async_trait::async_trait;
-use scraper::Html;
+use scraper::{Html, Selector};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -36,8 +36,8 @@ impl Tool for WebFetchTool {
         \n- web_search 返回了相关结果，需要查看具体内容\
         \n- 直接打开已知的文档/API 页面获取细节\
         \n- 查看 GitHub README 或代码文件\
-        \n\n限制: 返回纯文本（去除 HTML 标签和脚本），最多 8000 字符。\
-        \n\n提示: 先用 web_search 找到相关页面，再用本工具抓取。"
+        \n\n限制: 返回纯文本（去除导航/广告等非内容元素），最多 8000 字符。\
+        \n重要: 引用抓取内容时，必须在回复的 Sources 段落中以 Markdown 链接格式注明来源 URL。"
     }
 
     fn schema(&self) -> Value {
@@ -123,29 +123,30 @@ impl Tool for WebFetchTool {
 }
 
 fn extract_text(html: &str) -> String {
-    // 移除 script、style、nav、footer
-    let remove_tags = ["script", "style", "nav", "footer", "header", "aside"];
-    let mut html_str = html.to_string();
-    for tag in &remove_tags {
-        let open_end = format!("</{tag}>");
-        while let Some(start) = html_str.find(&format!("<{tag}")) {
-            if let Some(end) = html_str[start..].find(&open_end) {
-                let end = start + end + open_end.len();
-                html_str.replace_range(start..end, " ");
-            } else {
-                break;
+    let mut document = Html::parse_document(html);
+
+    // 用 CSS 选择器移除非内容元素（处理所有属性变体）
+    let remove_selectors = [
+        "script, style, nav, footer, header, aside",
+        "[role=\"navigation\"]",
+        "[role=\"banner\"]",
+        "[role=\"contentinfo\"]",
+        ".sidebar, .nav, .footer, .header, .menu",
+    ];
+    for sel_str in &remove_selectors {
+        if let Ok(sel) = Selector::parse(sel_str) {
+            let to_remove: Vec<_> = document.select(&sel).map(|e| e.id()).collect();
+            for id in to_remove {
+                if let Some(mut el) = document.tree.get_mut(id) {
+                    el.detach();
+                }
             }
         }
     }
 
-    let document = Html::parse_document(&html_str);
-    let body_text: String = document
-        .root_element()
-        .text()
-        .collect::<Vec<_>>()
-        .join(" ");
+    // 提取可见文本
+    let text: String = document.root_element().text().collect::<Vec<_>>().join(" ");
 
-    // 压缩空白
     let re = regex::Regex::new(r"\s+").unwrap();
-    re.replace_all(&body_text, " ").trim().to_string()
+    re.replace_all(&text, " ").trim().to_string()
 }
