@@ -2,7 +2,7 @@
  * 消息列表 — 可滚动的消息容器。
  * 助手消息使用 Markdown 渲染，thinking 消息显示可折叠思考过程。
  */
-import { useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -88,14 +88,6 @@ export default function MessageList({
   const setAgentState = useChatStore((s) => s.setAgentState);
   const setIsGenerating = useChatStore((s) => s.setIsGenerating);
   const refreshSidebar = useChatStore((s) => s.refreshSidebar);
-
-  // 用 layout effect 在绘制前同步滚动，消除抖动
-  useLayoutEffect(() => {
-    if (isNearBottom.current) {
-      const el = scrollContainerRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
-    }
-  }, [messages, streamBuffer]);
 
   // 监听用户滚动位置
   useEffect(() => {
@@ -251,6 +243,8 @@ export default function MessageList({
         </div>
       )}
 
+      {/* 滚动锚点 — 浏览器 CSS overflow-anchor 自动保持此元素在视口内 */}
+      <div style={{ overflowAnchor: "auto", height: 1 }} />
     </div>
   );
 }
