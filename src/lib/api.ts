@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   Message,
   ConversationSummary,
+  Task,
 } from "../types/chat";
 import type { AppConfig } from "../types/config";
 import type { ToolDefinition, ToolOutput } from "../types/tool";
@@ -156,6 +157,11 @@ export async function openFolderDialog(): Promise<string | null> {
 /** 回答模型提出的问题 */
 export async function answerQuestion(answer: Record<string, unknown>): Promise<void> {
   return invoke("answer_question", { answer });
+}
+
+/** 读取任务列表 */
+export async function getTasks(): Promise<Task[]> {
+  return invoke("get_tasks");
 }
 
 /** 读取计划文件内容（Plan 模式右面板展示） */

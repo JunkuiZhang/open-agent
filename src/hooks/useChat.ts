@@ -18,7 +18,6 @@ import type {
 import { toolDetail } from "../lib/toolLabels";
 import type {
   AgentState,
-  ContextFile,
   ApprovalRequest,
 } from "../types/chat";
 
@@ -34,7 +33,6 @@ export function useChat() {
   const setLastUsage = useChatStore((s) => s.setLastUsage);
   const setIsCompacting = useChatStore((s) => s.setIsCompacting);
   const addPendingApproval = useChatStore((s) => s.addPendingApproval);
-  const setActiveContext = useChatStore((s) => s.setActiveContext);
 
   // ── Refs ──
   const thinkingMsgId = useRef<string | null>(null);
@@ -56,11 +54,6 @@ export function useChat() {
   // ── 审批 ──
   useTauriEvent<ApprovalRequest>("agent:approval_needed", (event) => {
     addPendingApproval(event);
-  });
-
-  // ── 上下文文件更新 ──
-  useTauriEvent<{ files: ContextFile[] }>("context:updated", (event) => {
-    setActiveContext(event.files);
   });
 
   // ── reasoning（DeepSeek thinking mode）──

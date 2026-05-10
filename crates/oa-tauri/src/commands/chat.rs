@@ -693,3 +693,15 @@ pub async fn read_plan_file(state: State<'_, AppState>) -> Result<Option<String>
         .map(Some)
         .map_err(|e| format!("读取计划文件失败：{e}"))
 }
+
+/// 读取任务列表（Tasks 面板展示用）
+#[tauri::command]
+pub async fn get_tasks(
+    state: State<'_, AppState>,
+) -> Result<Vec<oa_core::tools::Task>, String> {
+    let ws = state.workspace_path.read().clone();
+    let Some(ws) = ws else {
+        return Ok(Vec::new());
+    };
+    oa_core::tools::load_tasks(&ws)
+}

@@ -5,7 +5,7 @@
  */
 
 import { create } from "zustand";
-import type { ConversationSummary, Message, AgentState, ContextStats, ContextFile, ApprovalRequest } from "../types/chat";
+import type { ConversationSummary, Message, AgentState, ContextStats, ApprovalRequest } from "../types/chat";
 
 /** 浅层比较两个 record 的键值对，替代不可靠的 JSON.stringify */
 function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
@@ -31,11 +31,10 @@ interface ChatState {
   theme: "light" | "dark" | "system";
   
   // 3-Panel Layout States
-  activeContext: ContextFile[];
   pendingApprovals: ApprovalRequest[];
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
-  activeLeftTab: "context" | "history";
+  activeLeftTab: "tasks" | "history";
 
   setConversations: (conversations: ConversationSummary[]) => void;
   setActiveId: (id: string | null) => void;
@@ -54,12 +53,11 @@ interface ChatState {
   setWorkspacePath: (path: string | null) => void;
   setTheme: (theme: "light" | "dark" | "system") => void;
   
-  setActiveContext: (files: ContextFile[]) => void;
   addPendingApproval: (approval: ApprovalRequest) => void;
   removePendingApproval: (tool: string, args: Record<string, unknown>) => void;
   setLeftPanelOpen: (open: boolean) => void;
   setRightPanelOpen: (open: boolean) => void;
-  setActiveLeftTab: (tab: "context" | "history") => void;
+  setActiveLeftTab: (tab: "tasks" | "history") => void;
   /** 侧边栏刷新版本号，分支等操作时递增以触发列表刷新 */
   sidebarVersion: number;
   refreshSidebar: () => void;
@@ -82,7 +80,6 @@ export const useChatStore = create<ChatState>((set) => ({
   permissionMode: "edit",
   theme: (localStorage.getItem("theme") as "light" | "dark" | "system") || "light",
   
-  activeContext: [],
   pendingApprovals: [],
   leftPanelOpen: true,
   rightPanelOpen: false,
@@ -122,8 +119,6 @@ export const useChatStore = create<ChatState>((set) => ({
     set({ theme });
   },
 
-  setActiveContext: (activeContext) => set({ activeContext }),
-  
   addPendingApproval: (approval) =>
     set((state) => {
       const others = state.pendingApprovals.filter(
@@ -154,7 +149,6 @@ export const useChatStore = create<ChatState>((set) => ({
       isGenerating: false,
       lastUsage: null,
       isCompacting: false,
-      activeContext: [],
       pendingApprovals: [],
     }),
 }));

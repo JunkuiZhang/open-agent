@@ -87,8 +87,11 @@ export interface ApprovalRequest {
   };
 }
 
-/** 上下文文件（Context Radar 用） */
-export interface ContextFile {
-  path: string;
-  tokens?: number;
+/** 任务项（Tasks 面板用） */
+export interface Task {
+  id: string;
+  subject: string;
+  description: string;
+  status: string;
+  created_at: string;
 }

@@ -17,7 +17,7 @@ import { useTauriEvent } from "../../hooks/useTauriEvent";
 import type { ConversationSummary } from "../../types/chat";
 import type { AgentDoneEvent } from "../../types/events";
 import SettingsPanel from "../settings/SettingsPanel";
-import ContextRadar from "./ContextRadar";
+import TaskList from "./TaskList";
 
 export default function Sidebar() {
   const {
@@ -235,7 +235,7 @@ export default function Sidebar() {
             {/* Tab 切换 */}
             <div className="flex items-center justify-between px-3 pt-2 pb-1">
               <div className="flex space-x-1 rounded-lg bg-black/5 dark:bg-white/5 p-1 w-full">
-                <button onClick={() => setActiveLeftTab("context")} className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${activeLeftTab === "context" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>Context</button>
+                <button onClick={() => setActiveLeftTab("tasks")} className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${activeLeftTab === "tasks" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>Tasks</button>
                 <button onClick={() => setActiveLeftTab("history")} className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${activeLeftTab === "history" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>History</button>
               </div>
             </div>
@@ -272,7 +272,7 @@ export default function Sidebar() {
                 </div>
               </>
             ) : (
-              <ContextRadar />
+              <TaskList />
             )}
           </>
         )}
