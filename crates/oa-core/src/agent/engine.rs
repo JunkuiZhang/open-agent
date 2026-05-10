@@ -793,9 +793,13 @@ impl AgentEngine {
                             .unwrap_or("");
 
                         let fb_text = match action {
-                            "approve" => "用户已批准计划。现在可以开始按计划执行代码修改。\
-                                 不需要再确认，直接开始实施。"
-                                .to_string(),
+                            "approve" => {
+                                // 批准后自动退出 Plan 模式，后续工具调用走 Edit 审批流程
+                                self.agent_config.permission_mode = PermissionMode::Edit;
+                                "用户已批准计划，权限模式已切换为 Edit。\
+                                 现在可以直接执行代码修改，不再受 Plan 模式限制。"
+                                    .to_string()
+                            }
                             "modify" => {
                                 if comment.is_empty() {
                                     "用户要求修改计划，但未给出具体意见。请询问具体需要调整的内容。"
