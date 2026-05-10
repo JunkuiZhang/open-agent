@@ -727,10 +727,12 @@ impl AgentEngine {
                         continue;
                     }
 
-                    // ── plan_write：写完计划后阻塞，等用户审查反馈 ──
+                    // ── plan_write：Plan 模式下阻塞等审查，其他模式直接写入 ──
                     if call.function.name == "plan_write" {
                         let args = Self::parse_tool_args(call);
                         let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+
+                        info!("[Agent] 执行工具：plan_write（{} 字符）", content.len());
 
                         // 写入计划文件
                         let plan_path = self.workspace_root.join(crate::prompts::PLAN_FILENAME);
@@ -743,13 +745,25 @@ impl AgentEngine {
                             continue;
                         }
 
-                        // 通知前端刷新
                         emitter.emit(AgentEvent::PlanUpdated);
+
+                        // 非 Plan 模式：进度更新，不阻塞
+                        if self.agent_config.permission_mode != PermissionMode::Plan {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "计划已更新。".into(),
+                                false,
+                            ));
+                            tool_calls_count += 1;
+                            continue;
+                        }
+
                         emitter.emit(AgentEvent::PlanReviewRequested {
                             plan_content: content,
                         });
+                        info!("[Agent] 等待用户审查计划...");
 
-                        // 阻塞等待用户反馈
+                        // Plan 模式：阻塞等待用户反馈
                         let (tx, rx) = oneshot::channel();
                         if let Ok(mut guard) = self.pending_plan_review.lock() {
                             *guard = Some(tx);
