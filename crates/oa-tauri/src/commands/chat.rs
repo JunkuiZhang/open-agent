@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use crate::events::{EVENT_ERROR, EVENT_WORKSPACE_CHANGED};
+use crate::events::EVENT_ERROR;
 use uuid::Uuid;
 
 use oa_core::config::settings::{AgentConfig, ContextConfig, PermissionMode};

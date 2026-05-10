@@ -7,6 +7,7 @@ const LABELS: Record<string, string> = {
   bash: "执行 Shell 命令",
   grep: "搜索代码",
   glob: "查找文件",
+  manage_todo_list: "管理待办清单",
   get_project_context: "获取项目信息",
 };
 

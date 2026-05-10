@@ -41,7 +41,7 @@ export default function TaskList() {
           {workspacePath ? (
             <>
               暂无任务
-              <div className="mt-1 opacity-60">模型使用 task_* 工具创建和更新任务</div>
+              <div className="mt-1 opacity-60">模型使用 manage_todo_list 工具创建和更新任务</div>
             </>
           ) : (
             <>
