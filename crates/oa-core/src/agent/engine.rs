@@ -267,6 +267,7 @@ impl AgentEngine {
         diff: Option<Value>,
         emitter: &dyn EventEmitter,
     ) -> bool {
+        info!("[Agent] 等待用户审批工具：{tool_name}");
         let (tx, rx) = oneshot::channel();
         match self.pending_approval.lock() {
             Ok(mut guard) => *guard = Some(tx),
