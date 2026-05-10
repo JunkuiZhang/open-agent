@@ -204,7 +204,7 @@ export default function DiffCanvas() {
                 </button>
               </div>
               {showAcceptDropdown && (
-                <div className="absolute top-full right-0 mt-1 w-52 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg z-50">
+                <div className="absolute bottom-full right-0 mb-1 w-52 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg z-50">
                   <button
                     onClick={async () => { if (!edit) return; setShowAcceptDropdown(false); try { removePendingApproval(edit.tool, edit.args); setPermissionMode("auto"); await approveTool(); } catch (e) { console.error(e); } }}
                     className="w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"

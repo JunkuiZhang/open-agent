@@ -559,14 +559,24 @@ fn build_system_prompt(
 
 /// 批准当前待处理的工具调用
 #[tauri::command]
-pub async fn approve_tool(state: State<'_, AppState>) -> Result<(), String> {
+pub async fn approve_tool(
+    state: State<'_, AppState>,
+    switch_to_auto: Option<bool>,
+) -> Result<(), String> {
+    let action = if switch_to_auto.unwrap_or(false) {
+        "approve_auto"
+    } else {
+        "approve"
+    };
     if let Some(sender) = state
         .pending_approval
         .lock()
         .ok()
         .and_then(|mut g| g.take())
     {
-        sender.send(true).map_err(|_| "审批通道已关闭".to_string())
+        sender
+            .send(action.to_string())
+            .map_err(|_| "审批通道已关闭".to_string())
     } else {
         Err("没有待处理的工具审批".to_string())
     }
@@ -581,7 +591,9 @@ pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
         .ok()
         .and_then(|mut g| g.take())
     {
-        sender.send(false).map_err(|_| "审批通道已关闭".to_string())
+        sender
+            .send("deny".to_string())
+            .map_err(|_| "审批通道已关闭".to_string())
     } else {
         Err("没有待处理的工具审批".to_string())
     }

@@ -59,9 +59,9 @@ export async function renameConversation(
   return invoke("rename_conversation", { conversationId, title });
 }
 
-/** 批准工具调用 */
-export async function approveTool(): Promise<void> {
-  return invoke("approve_tool");
+/** 批准工具调用，可同时切换到 Auto 模式 */
+export async function approveTool(switchToAuto?: boolean): Promise<void> {
+  return invoke("approve_tool", { switchToAuto });
 }
 
 /** 拒绝工具调用 */

@@ -160,7 +160,7 @@ pub struct AgentEngine {
     /// 工作空间根目录（供工具执行）
     workspace_root: PathBuf,
     /// 待处理的工具审批通道（共享给 Tauri 命令层）
-    pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+    pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<String>>>>,
     /// 待处理的用户提问通道（共享给 Tauri 命令层）
     pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
     /// 待处理的计划审查通道（plan_write 完成后等待用户反馈）
@@ -178,7 +178,7 @@ impl AgentEngine {
         context_config: ContextConfig,
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
-        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<String>>>>,
         pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
@@ -211,7 +211,7 @@ impl AgentEngine {
         history: Vec<ChatMessage>,
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
-        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>,
+        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<String>>>>,
         pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
@@ -262,9 +262,10 @@ impl AgentEngine {
             .unwrap_or(true) // 未知工具默认需要审批
     }
 
-    /// 请求用户审批工具调用，返回 true 表示批准
+    /// 请求用户审批工具调用，返回 true 表示批准。
+    /// 通道现在传递 String："deny"｜"approve"｜"approve_auto"
     async fn request_approval(
-        &self,
+        &mut self,
         tool_name: &str,
         args: &Value,
         diff: Option<Value>,
@@ -287,7 +288,14 @@ impl AgentEngine {
         });
 
         match rx.await {
-            Ok(approved) => approved,
+            Ok(ref action) if action == "deny" => false,
+            Ok(action) => {
+                if action == "approve_auto" {
+                    self.agent_config.permission_mode = PermissionMode::Auto;
+                    info!("[Agent] 审批通过并切换到 Auto 模式");
+                }
+                true
+            }
             Err(_) => false,
         }
     }
