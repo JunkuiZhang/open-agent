@@ -80,7 +80,10 @@ fn save_tasks(workspace: &std::path::Path, tasks: &[Task]) -> Result<(), String>
         .map(|t| serde_json::to_string(t).unwrap_or_default())
         .collect::<Vec<_>>()
         .join("\n");
-    std::fs::write(&path, content).map_err(|e| format!("写入任务文件失败：{e}"))?;
+    // 原子写入：先写临时文件，再 rename，避免崩溃时文件损坏
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, content).map_err(|e| format!("写入任务文件失败：{e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("重命名任务文件失败：{e}"))?;
     Ok(())
 }
 
