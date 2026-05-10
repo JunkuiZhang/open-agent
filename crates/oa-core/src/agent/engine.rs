@@ -318,9 +318,7 @@ impl AgentEngine {
     async fn run_sub_agent(
         &self,
         agent_type: SubAgentType,
-        _description: &str,
         prompt: &str,
-        _parent_tool_id: &str,
     ) -> SubAgentResult {
         let start = Instant::now();
 
@@ -331,40 +329,16 @@ impl AgentEngine {
             prompt,
         );
 
+        // 构建受限工具集
         let allowed = agent_type.allowed_tools();
-        let tool_defs: Vec<ToolDef> = if allowed.is_empty() {
-            self.tool_registry
-                .all_definitions()
-                .iter()
-                .map(|td| ToolDef {
-                    type_: "function".into(),
-                    function: crate::llm::types::ToolFunctionDef {
-                        name: td.function.name.clone(),
-                        description: td.function.description.clone(),
-                        parameters: td.function.parameters.clone(),
-                    },
-                })
-                .collect()
+        let definitions = if allowed.is_empty() {
+            self.tool_registry.all_definitions()
         } else {
-            self.tool_registry
-                .filter(allowed)
-                .all_definitions()
-                .iter()
-                .map(|td| ToolDef {
-                    type_: "function".into(),
-                    function: crate::llm::types::ToolFunctionDef {
-                        name: td.function.name.clone(),
-                        description: td.function.description.clone(),
-                        parameters: td.function.parameters.clone(),
-                    },
-                })
-                .collect()
+            self.tool_registry.filter(allowed).all_definitions()
         };
-
-        // 过滤掉 agent 工具，防止子 Agent 递归创建子 Agent
-        let tool_defs: Vec<ToolDef> = tool_defs
+        let tool_defs: Vec<ToolDef> = Self::to_openai_tools(&definitions)
             .into_iter()
-            .filter(|td| td.function.name != "agent")
+            .filter(|td| td.function.name != "agent") // 防递归
             .collect();
 
         let mut sub_config = self.agent_config.clone();
@@ -386,15 +360,15 @@ impl AgentEngine {
             pending_approval: Arc::new(std::sync::Mutex::new(None)),
             pending_question: Arc::new(std::sync::Mutex::new(None)),
             pending_plan_review: Arc::new(std::sync::Mutex::new(None)),
-            context_files: Arc::clone(&self.context_files),
+            context_files: Arc::new(std::sync::RwLock::new(Vec::new())),
         };
 
-        let noop = NoOpEmitter;
-        let tool_defs_ref: &[ToolDef] = &tool_defs;
+        // Box::pin 是必须的：编译器看到 run_with_tools 内部可能调用
+        // run_sub_agent（agent 工具拦截），即使运行时子 Agent 没有 agent 工具
         let run_result = Box::pin(sub_engine.run_with_tools(
             prompt.to_string(),
-            &noop,
-            Some(tool_defs_ref),
+            &NoOpEmitter,
+            Some(&tool_defs),
         ))
         .await;
 
@@ -523,6 +497,20 @@ impl AgentEngine {
         self.run_with_tools(user_message, emitter, None).await
     }
 
+    /// 将 ToolDefinition 列表转为 OpenAI 格式的 ToolDef
+    fn to_openai_tools(defs: &[crate::tools::ToolDefinition]) -> Vec<ToolDef> {
+        defs.iter()
+            .map(|td| ToolDef {
+                type_: "function".into(),
+                function: crate::llm::types::ToolFunctionDef {
+                    name: td.function.name.clone(),
+                    description: td.function.description.clone(),
+                    parameters: td.function.parameters.clone(),
+                },
+            })
+            .collect()
+    }
+
     /// 运行并允许外部传入工具定义（用于子 Agent 工具限制）
     async fn run_with_tools(
         &mut self,
@@ -548,21 +536,10 @@ impl AgentEngine {
         self.history.push(ChatMessage::user(&user_message));
 
         // 获取可用工具定义
-        let tool_defs_openai: Vec<ToolDef> = if let Some(override_tools) = override_tools {
-            override_tools.to_vec()
+        let tool_defs_openai: Vec<ToolDef> = if let Some(tools) = override_tools {
+            tools.to_vec()
         } else {
-            self.tool_registry
-                .all_definitions()
-                .iter()
-                .map(|td| ToolDef {
-                    type_: "function".into(),
-                    function: crate::llm::types::ToolFunctionDef {
-                        name: td.function.name.clone(),
-                        description: td.function.description.clone(),
-                        parameters: td.function.parameters.clone(),
-                    },
-                })
-                .collect()
+            Self::to_openai_tools(&self.tool_registry.all_definitions())
         };
         let tools = if tool_defs_openai.is_empty() {
             None
@@ -1002,9 +979,7 @@ impl AgentEngine {
                             agent_type: agent_type_str,
                         });
 
-                        let result = self
-                            .run_sub_agent(sub_type, description, prompt, &call.id)
-                            .await;
+                        let result = self.run_sub_agent(sub_type, prompt).await;
 
                         emitter.emit(AgentEvent::SubAgentCompleted {
                             id: &call.id,
