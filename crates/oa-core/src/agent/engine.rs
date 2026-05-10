@@ -244,8 +244,11 @@ impl AgentEngine {
         if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
-        // plan_write 总是自动通过（不修改项目文件）
-        if tool_name == "plan_write" {
+        // plan_write / task_* 总是自动通过（不修改项目文件）
+        if matches!(
+            tool_name,
+            "plan_write" | "task_create" | "task_update" | "task_list"
+        ) {
             return false;
         }
         // Plan 模式的分发在预审批循环中处理（直接 approve/reject），不走到此处
@@ -661,6 +664,8 @@ impl AgentEngine {
                     msg
                 });
 
+                info!("[Agent] 开始执行 {} 个工具调用", tool_calls.len());
+
                 // 并发执行所有工具调用（不相互依赖的批量操作）
                 self.state = AgentState::ExecutingTool {
                     tool_call_id: String::new(),
@@ -910,6 +915,8 @@ impl AgentEngine {
                                 return (call, Err("已取消".into()));
                             }
 
+                            info!("[Agent] 执行工具：{}", call.function.name);
+
                             let args: Value = match serde_json::from_str(&call.function.arguments) {
                                 Ok(a) => a,
                                 Err(e) => {
@@ -958,6 +965,7 @@ impl AgentEngine {
                     .collect();
 
                 let results = futures_util::future::join_all(futures).await;
+                info!("[Agent] 工具执行完成，{} 个结果", results.len());
 
                 let mut context_changed = false;
                 for (call, outcome) in results {
