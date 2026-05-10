@@ -68,10 +68,6 @@ export default function Sidebar() {
       document.removeEventListener("mouseup", onUp);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      // 持久化宽度
-      localStorage.setItem("sidebarWidth", String(
-        Math.max(MIN_SIDEBAR_WIDTH, Math.min(startWidth + (0), 600))
-      ));
     };
 
     document.body.style.cursor = "col-resize";
