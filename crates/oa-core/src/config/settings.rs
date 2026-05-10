@@ -62,6 +62,7 @@ impl TryFrom<AppConfigRaw> for AppConfig {
                 max_tokens: raw.llm.max_tokens,
                 temperature: raw.llm.temperature,
                 context_window: raw.context.window_size,
+                reasoning_effort: None,
             }]
         } else {
             raw.models
@@ -116,6 +117,9 @@ pub struct ModelProfile {
     pub temperature: f64,
     /// 上下文窗口大小（不同模型差异大，deepseek-chat=64k, deepseek-v4=1M）
     pub context_window: usize,
+    /// DeepSeek 推理深度（high / max），None 表示不传此参数
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
 }
 
 /// 工具权限模式
@@ -183,6 +187,9 @@ pub struct AgentConfig {
     pub permission_mode: PermissionMode,
     pub max_tokens: u32,
     pub temperature: f64,
+    /// DeepSeek 推理深度（high / max）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
 }
 
 /// 功能开关
@@ -241,6 +248,7 @@ impl Default for AgentConfig {
             permission_mode: PermissionMode::Auto,
             max_tokens: 4096,
             temperature: 0.7,
+            reasoning_effort: None,
         }
     }
 }
@@ -268,6 +276,7 @@ impl ModelProfile {
             max_tokens: 4096,
             temperature: 0.7,
             context_window: 64_000,
+            reasoning_effort: None,
         }
     }
 }

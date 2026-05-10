@@ -122,6 +122,7 @@ pub async fn send_message(
             max_tokens: model.max_tokens,
             temperature: model.temperature,
             permission_mode: resolved_permission_mode,
+            reasoning_effort: model.reasoning_effort.clone(),
         };
         let cc = ContextConfig {
             window_size: model.context_window,

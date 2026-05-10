@@ -82,6 +82,9 @@ pub struct LlmRequest<'a> {
     pub temperature: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream: Option<bool>,
+    /// DeepSeek reasoning_effort（high / max），非 DeepSeek 模型忽略
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
 }
 
 /// LLM 的非流式响应

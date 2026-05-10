@@ -87,6 +87,7 @@ impl LlmClient {
         tools: Option<&[ToolDef]>,
         max_tokens: Option<u32>,
         temperature: Option<f64>,
+        reasoning_effort: Option<&str>,
     ) -> Result<LlmResponse, LlmError> {
         let request = LlmRequest {
             model: self.model.clone(),
@@ -95,6 +96,7 @@ impl LlmClient {
             max_tokens,
             temperature,
             stream: Some(false),
+            reasoning_effort: reasoning_effort.map(|s| s.to_string()),
         };
 
         let url = format!("{}{CHAT_COMPLETIONS_PATH}", self.base_url);
@@ -200,6 +202,7 @@ impl LlmClient {
         tools: Option<&[ToolDef]>,
         max_tokens: Option<u32>,
         temperature: Option<f64>,
+        reasoning_effort: Option<&str>,
     ) -> Result<impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>, LlmError>
     {
         let request = LlmRequest {
@@ -209,6 +212,7 @@ impl LlmClient {
             max_tokens,
             temperature,
             stream: Some(true),
+            reasoning_effort: reasoning_effort.map(|s| s.to_string()),
         };
 
         let url = format!("{}{CHAT_COMPLETIONS_PATH}", self.base_url);
