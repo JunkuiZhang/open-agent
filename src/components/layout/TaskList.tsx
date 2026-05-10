@@ -54,7 +54,7 @@ export default function TaskList() {
     );
   }
 
-  
+
   return (
     <div className="flex-1 overflow-y-auto px-4 py-3">
       <div className="text-xs font-semibold text-[var(--color-text)] mb-3">当前计划：</div>
@@ -62,7 +62,7 @@ export default function TaskList() {
         {tasks.map((task) => {
           const isCompleted = task.status === "completed";
           const isInProgress = task.status === "in-progress" || task.status === "in_progress";
-          
+
           let icon = "⬜";
           if (isCompleted) icon = "✅";
           if (isInProgress) icon = "🔄";
@@ -70,10 +70,9 @@ export default function TaskList() {
           return (
             <div
               key={task.id}
-              className={`flex items-start gap-2 transition-colors ${
-                isInProgress ? "text-amber-500 font-medium" :
-                isCompleted ? "opacity-50 text-[var(--color-text-secondary)]" : "text-[var(--color-text)]"
-              }`}
+              className={`flex items-start gap-2 transition-colors ${isInProgress ? "text-amber-500 font-medium" :
+                  isCompleted ? "opacity-50 text-[var(--color-text-secondary)]" : "text-[var(--color-text)]"
+                }`}
             >
               <span className="shrink-0 mt-0.5 text-xs">{icon}</span>
               <span className={`leading-relaxed ${isCompleted ? "line-through" : ""}`}>
