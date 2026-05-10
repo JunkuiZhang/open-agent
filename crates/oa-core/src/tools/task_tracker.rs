@@ -11,21 +11,55 @@ use uuid::Uuid;
 
 use super::trait_def::{Tool, ToolContext, ToolOutput};
 
-/// Task 数据模型
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Task {
-    id: String,
-    subject: String,
-    description: String,
-    status: String, // pending | in_progress | completed
-    created_at: String,
+/// 任务状态
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Pending,
+    InProgress,
+    Completed,
+    Deleted,
 }
 
-fn tasks_file(workspace: &std::path::Path) -> PathBuf {
+impl TaskStatus {
+    pub fn icon(&self) -> &'static str {
+        match self {
+            TaskStatus::Pending => "⬜",
+            TaskStatus::InProgress => "🔄",
+            TaskStatus::Completed => "✅",
+            TaskStatus::Deleted => "🗑️",
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TaskStatus::Pending => "pending",
+            TaskStatus::InProgress => "in_progress",
+            TaskStatus::Completed => "completed",
+            TaskStatus::Deleted => "deleted",
+        }
+    }
+}
+
+/// Task 数据模型
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Task {
+    pub id: String,
+    pub subject: String,
+    pub description: String,
+    pub status: TaskStatus,
+    pub created_at: String,
+}
+
+pub fn tasks_file_path(workspace: &std::path::Path) -> PathBuf {
     workspace.join(".open-agent").join("tasks.jsonl")
 }
 
-fn load_tasks(workspace: &std::path::Path) -> Result<Vec<Task>, String> {
+fn tasks_file(workspace: &std::path::Path) -> PathBuf {
+    tasks_file_path(workspace)
+}
+
+pub fn load_tasks(workspace: &std::path::Path) -> Result<Vec<Task>, String> {
     let path = tasks_file(workspace);
     if !path.exists() {
         return Ok(Vec::new());
@@ -107,7 +141,7 @@ impl Tool for TaskCreateTool {
             id: Uuid::new_v4().to_string(),
             subject: subject.to_string(),
             description: description.to_string(),
-            status: "pending".to_string(),
+            status: TaskStatus::Pending,
             created_at: chrono::Utc::now().to_rfc3339(),
         };
         let id = task.id.clone();
@@ -173,7 +207,15 @@ impl Tool for TaskUpdateTool {
         }
 
         let mut tasks = load_tasks(&ctx.workspace_root).unwrap_or_default();
-        if status == "deleted" {
+        let new_status: TaskStatus = match status {
+            "pending" => TaskStatus::Pending,
+            "in_progress" => TaskStatus::InProgress,
+            "completed" => TaskStatus::Completed,
+            "deleted" => TaskStatus::Deleted,
+            _ => return ToolOutput::error(format!("无效状态：{status}。有效值：pending, in_progress, completed, deleted")),
+        };
+
+        if new_status == TaskStatus::Deleted {
             tasks.retain(|t| t.id != id);
             if let Err(e) = save_tasks(&ctx.workspace_root, &tasks) {
                 return ToolOutput::error(e);
@@ -185,11 +227,11 @@ impl Tool for TaskUpdateTool {
             Some(t) => t,
             None => return ToolOutput::error(format!("任务不存在：{id}")),
         };
-        task.status = status.to_string();
+        task.status = new_status;
         if let Err(e) = save_tasks(&ctx.workspace_root, &tasks) {
             return ToolOutput::error(e);
         }
-        ToolOutput::success(format!("任务状态更新：{} → {}", id, status))
+        ToolOutput::success(format!("任务状态更新：{id} → {status}"))
     }
 }
 
@@ -236,16 +278,11 @@ impl Tool for TaskListTool {
         let lines: Vec<String> = tasks
             .iter()
             .map(|t| {
-                let status_icon = match t.status.as_str() {
-                    "completed" => "✅",
-                    "in_progress" => "🔄",
-                    _ => "⬜",
-                };
                 format!(
                     "{} [{}] {} — {}",
-                    status_icon,
+                    t.status.icon(),
                     t.id.chars().take(8).collect::<String>(),
-                    t.status,
+                    t.status.as_str(),
                     t.subject
                 )
             })
