@@ -55,12 +55,8 @@ pub fn tasks_file_path(workspace: &std::path::Path) -> PathBuf {
     workspace.join(".open-agent").join("tasks.jsonl")
 }
 
-fn tasks_file(workspace: &std::path::Path) -> PathBuf {
-    tasks_file_path(workspace)
-}
-
 pub fn load_tasks(workspace: &std::path::Path) -> Result<Vec<Task>, String> {
-    let path = tasks_file(workspace);
+    let path = tasks_file_path(workspace);
     if !path.exists() {
         return Ok(Vec::new());
     }
@@ -75,7 +71,7 @@ pub fn load_tasks(workspace: &std::path::Path) -> Result<Vec<Task>, String> {
 }
 
 fn save_tasks(workspace: &std::path::Path, tasks: &[Task]) -> Result<(), String> {
-    let path = tasks_file(workspace);
+    let path = tasks_file_path(workspace);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
     }
