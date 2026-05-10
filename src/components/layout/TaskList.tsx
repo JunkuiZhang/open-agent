@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { getTasks } from "../../lib/api";
 import { useTauriEvent } from "../../hooks/useTauriEvent";
+import { useChatStore } from "../../stores/chatStore";
 import type { Task } from "../../types/chat";
 
 const STATUS_ICON: Record<string, string> = {
@@ -10,27 +11,40 @@ const STATUS_ICON: Record<string, string> = {
 export default function TaskList() {
   const [tasks, setTasks] = useState<Task[]>([]);
 
+  const workspacePath = useChatStore((s) => s.workspacePath);
+
   const load = useCallback(() => {
     getTasks().then(setTasks).catch(console.error);
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  // 工具执行后刷新（任务可能在 agent:done 之前就已变更）
+  // 工作空间变化时重新加载（可能切换了项目）
+  useEffect(() => { load(); }, [workspacePath, load]);
+
+  // 工具执行后刷新
   useTauriEvent("agent:state_changed", (e: { state: string }) => {
     if (e.state === "responding" || e.state === "done") load();
   });
   useTauriEvent("agent:done", () => { load(); });
 
-  // 只展示未完成的任务
   const active = tasks.filter((t) => t.status !== "completed" && t.status !== "deleted");
 
   if (active.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="text-center text-xs text-[var(--color-text-secondary)]">
-          暂无任务
-          <div className="mt-1 opacity-60">模型使用 task_* 工具创建和更新任务</div>
+          {workspacePath ? (
+            <>
+              暂无任务
+              <div className="mt-1 opacity-60">模型使用 task_* 工具创建和更新任务</div>
+            </>
+          ) : (
+            <>
+              未打开项目
+              <div className="mt-1 opacity-60">打开工作空间后，任务将在此显示</div>
+            </>
+          )}
         </div>
       </div>
     );
