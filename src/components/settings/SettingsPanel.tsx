@@ -39,7 +39,7 @@ export default function SettingsPanel({ onClose }: Props) {
 
   if (!config) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={onClose}>
         <div className="w-96 rounded-xl bg-[var(--color-bg)] p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
           加载中...
         </div>
@@ -58,7 +58,7 @@ export default function SettingsPanel({ onClose }: Props) {
   const agents = config.agents.length > 0 ? config.agents : [defaultAgent()];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={onClose}>
       <div
         className="w-[540px] max-h-[85vh] overflow-y-auto rounded-xl bg-[var(--color-bg)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}

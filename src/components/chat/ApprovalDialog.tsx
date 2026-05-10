@@ -43,7 +43,7 @@ export default function ApprovalDialog() {
   const detail = formatDetail(pending.tool, pending.args);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setOpenDropdown(false)}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30" onClick={() => setOpenDropdown(false)}>
       <div className="w-96 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="mb-2 text-sm font-medium text-[var(--color-text)]">
           确认工具调用
@@ -80,7 +80,7 @@ export default function ApprovalDialog() {
               </button>
             </div>
             {openDropdown && (
-              <div className="absolute top-full right-0 mt-1 w-48 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg z-50">
+              <div className="absolute top-full right-0 mt-1 w-48 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg z-[70]">
                 <button
                   onClick={() => doApprove(true)}
                   className="w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--color-text)] hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"

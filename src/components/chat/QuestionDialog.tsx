@@ -41,7 +41,7 @@ export default function QuestionDialog({ question, onDone }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30">
       <div className="w-[420px] max-w-[90vw] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-5 shadow-xl">
         <h3 className="mb-3 text-sm font-medium text-[var(--color-text)]">
           {question.question}
