@@ -139,9 +139,11 @@ impl Tool for TaskUpdateTool {
     fn description(&self) -> &'static str {
         "更新任务状态或删除任务。\
         \n\n参数:\
-        \n- task_id: 任务 ID（task_create 返回的）\
+        \n- taskId: 任务 ID（task_create 返回的）\
         \n- status: pending / in_progress / completed / deleted\
-        \n\n提示: 完成任务立即标记 completed，不要批量标记。"
+        \n\n重要: 每次调用只更新一个任务。\
+        更新成功后会返回确认消息，不要重复更新同一个已完成的任务。\
+        完成后立即标记 completed，然后继续下一个任务。"
     }
 
     fn schema(&self) -> Value {
