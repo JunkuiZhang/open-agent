@@ -563,10 +563,11 @@ pub async fn approve_tool(
     state: State<'_, AppState>,
     switch_to_auto: Option<bool>,
 ) -> Result<(), String> {
+    use oa_core::agent::approval::ApprovalAction;
     let action = if switch_to_auto.unwrap_or(false) {
-        "approve_auto"
+        ApprovalAction::ApproveAndSwitchToAuto
     } else {
-        "approve"
+        ApprovalAction::Approve
     };
     if let Some(sender) = state
         .pending_approval
@@ -575,7 +576,7 @@ pub async fn approve_tool(
         .and_then(|mut g| g.take())
     {
         sender
-            .send(action.to_string())
+            .send(action)
             .map_err(|_| "审批通道已关闭".to_string())
     } else {
         Err("没有待处理的工具审批".to_string())
@@ -585,6 +586,7 @@ pub async fn approve_tool(
 /// 拒绝当前待处理的工具调用
 #[tauri::command]
 pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
+    use oa_core::agent::approval::ApprovalAction;
     if let Some(sender) = state
         .pending_approval
         .lock()
@@ -592,7 +594,7 @@ pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
         .and_then(|mut g| g.take())
     {
         sender
-            .send("deny".to_string())
+            .send(ApprovalAction::Deny)
             .map_err(|_| "审批通道已关闭".to_string())
     } else {
         Err("没有待处理的工具审批".to_string())

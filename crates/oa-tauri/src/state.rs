@@ -37,7 +37,7 @@ pub struct AppState {
     pub active_task: Arc<RwLock<Option<tokio::task::JoinHandle<()>>>>,
     /// 待处理的工具审批通道（engine 等待，前端通过 Tauri 命令响应）
     /// "deny"=拒绝, "approve"=批准, "approve_auto"=批准并切到 Auto
-    pub pending_approval: Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<String>>>>,
+    pub pending_approval: Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<oa_core::agent::approval::ApprovalAction>>>>,
     /// Agent 已读/已修改的文件列表（engine 写入，get_active_context 命令读取）
     pub context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     /// 待处理的用户提问通道（engine 等待，前端通过 Tauri 命令响应）
