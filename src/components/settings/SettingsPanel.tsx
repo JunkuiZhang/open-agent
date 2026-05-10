@@ -27,10 +27,9 @@ export default function SettingsPanel({ onClose }: Props) {
     setSaving(true);
     try {
       await updateConfig(config);
-      // 更新 StatusBar 显示
       if (config.models.length > 0) setActiveModelName(config.models[0].name);
       if (config.agents.length > 0) setActiveAgentName(config.agents[0].name);
-      alert("配置已保存");
+      onClose();
     } catch (e) {
       console.error("保存失败：", e);
     } finally {
