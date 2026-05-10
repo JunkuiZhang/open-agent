@@ -84,9 +84,9 @@ export default function StatusBar() {
         <button
           onClick={() => {
             const next: Record<"auto" | "edit" | "plan", "auto" | "edit" | "plan"> = {
-              auto: "edit",
-              edit: "plan",
-              plan: "auto",
+              plan: "edit",
+              edit: "auto",
+              auto: "plan",
             };
             setPermissionMode(next[permissionMode]);
           }}
