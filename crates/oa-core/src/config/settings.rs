@@ -119,7 +119,15 @@ pub struct ModelProfile {
     pub context_window: usize,
     /// DeepSeek 推理深度（high / max），None 表示不传此参数
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning_effort: Option<String>,
+    pub reasoning_effort: Option<ReasoningEffort>,
+}
+
+/// DeepSeek 推理深度
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasoningEffort {
+    High,
+    Max,
 }
 
 /// 工具权限模式
@@ -189,7 +197,7 @@ pub struct AgentConfig {
     pub temperature: f64,
     /// DeepSeek 推理深度（high / max）
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning_effort: Option<String>,
+    pub reasoning_effort: Option<ReasoningEffort>,
 }
 
 /// 功能开关

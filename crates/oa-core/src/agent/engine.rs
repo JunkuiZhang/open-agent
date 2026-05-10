@@ -504,7 +504,7 @@ impl AgentEngine {
                     tools.as_deref(),
                     Some(self.agent_config.max_tokens),
                     Some(self.agent_config.temperature),
-                    self.agent_config.reasoning_effort.as_deref(),
+                    self.agent_config.reasoning_effort.as_ref(),
                 )
                 .await
                 .map_err(|e| {
@@ -1160,7 +1160,7 @@ impl AgentEngine {
 
         let response = self
             .llm_client
-            .chat(&summary_msgs, None, Some(512), Some(0.1), self.agent_config.reasoning_effort.as_deref())
+            .chat(&summary_msgs, None, Some(512), Some(0.1), None)
             .await?;
 
         let text = response

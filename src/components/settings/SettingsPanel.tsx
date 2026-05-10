@@ -213,6 +213,18 @@ function ModelsSection({
                   className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none focus:border-[var(--color-accent)]"
                 />
               </div>
+              <div className="w-24">
+                <label className="text-xs text-[var(--color-text-secondary)]">推理深度</label>
+                <select
+                  value={m.reasoning_effort || ""}
+                  onChange={(e) => update(i, { reasoning_effort: (e.target.value || undefined) as "high" | "max" | undefined })}
+                  className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none focus:border-[var(--color-accent)]"
+                >
+                  <option value="">默认</option>
+                  <option value="high">high</option>
+                  <option value="max">max</option>
+                </select>
+              </div>
             </div>
           </div>
         </div>

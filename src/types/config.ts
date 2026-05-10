@@ -22,6 +22,7 @@ export interface ModelProfile {
   max_tokens: number;
   temperature: number;
   context_window: number;
+  reasoning_effort?: "high" | "max";
 }
 
 /** Agent 配置 */
