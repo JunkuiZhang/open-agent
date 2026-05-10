@@ -65,6 +65,8 @@ pub fn load_tasks(workspace: &std::path::Path) -> Result<Vec<Task>, String> {
     for line in content.lines() {
         if let Ok(t) = serde_json::from_str::<Task>(line) {
             tasks.push(t);
+        } else {
+            tracing::warn!("任务文件损坏行：{}", line.chars().take(80).collect::<String>());
         }
     }
     Ok(tasks)
