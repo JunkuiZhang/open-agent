@@ -29,5 +29,9 @@ pub const EVENT_COMPACTED: &str = "agent:compacted";
 pub const EVENT_STATE_CHANGED: &str = "agent:state_changed";
 /// 上下文文件列表变更
 pub const EVENT_CONTEXT_UPDATED: &str = "context:updated";
+/// 计划文件已更新
+pub const EVENT_PLAN_UPDATED: &str = "plan:updated";
+/// 计划等待审查
+pub const EVENT_PLAN_REVIEW: &str = "plan:review";
 /// 工作空间变更
 pub const EVENT_WORKSPACE_CHANGED: &str = "workspace:changed";

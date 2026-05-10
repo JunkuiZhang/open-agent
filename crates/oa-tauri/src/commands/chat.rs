@@ -195,15 +195,15 @@ pub async fn send_message(
                     summary.tool_calls_count, summary.round_usage.total_tokens, summary.elapsed_ms
                 );
 
-                // 只保存引擎本轮新增的消息（跳过已在 store 中的历史消息）
+                // 保存本轮新增的消息。使用已有消息数做偏移，加上边界保护防止压缩后丢失。
                 let prev_count = {
                     let store = conversation_store.read();
                     store.get(conv_id).map(|c| c.message_count()).unwrap_or(0)
                 };
-                // User 消息在 send_message 开头已追加，count 包含它
-                // 引擎 history 也包含它，所以从 prev_count 之后开始保存
+                // 压缩后引擎历史可能比 store 短，偏移不能超过历史长度
+                let skip = prev_count.min(engine.history().len().saturating_sub(1));
                 let mut store = conversation_store.write();
-                for m in engine.history().iter().skip(prev_count) {
+                for m in engine.history().iter().skip(skip) {
                     if let Some(msg) = Message::from_chat_message(m) {
                         if msg.role() == "user" {
                             continue;

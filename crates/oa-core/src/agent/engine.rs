@@ -234,9 +234,12 @@ impl AgentEngine {
         }
     }
 
-    /// 解析工具调用参数，失败时返回空对象
+    /// 解析工具调用参数，失败时返回空对象并记录日志
     fn parse_tool_args(call: &crate::llm::types::ToolCall) -> Value {
-        serde_json::from_str(&call.function.arguments).unwrap_or_default()
+        serde_json::from_str(&call.function.arguments).unwrap_or_else(|e| {
+            warn!("工具 {} 参数 JSON 解析失败：{e}", call.function.name);
+            Value::default()
+        })
     }
 
     /// 判断工具是否需要用户审批
@@ -244,7 +247,7 @@ impl AgentEngine {
         if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
-        // plan_write / task_* 总是自动通过（不修改项目文件）
+        // plan_write / task_* 总是自动通过（只操作计划/任务元文件）
         if matches!(
             tool_name,
             "plan_write" | "task_create" | "task_update" | "task_list"
@@ -745,10 +748,9 @@ impl AgentEngine {
                             continue;
                         }
 
-                        emitter.emit(AgentEvent::PlanUpdated);
-
                         // 非 Plan 模式：进度更新，不阻塞
                         if self.agent_config.permission_mode != PermissionMode::Plan {
+                            emitter.emit(AgentEvent::PlanUpdated);
                             self.history.push(ChatMessage::tool(
                                 call.id.clone(),
                                 "计划已更新。".into(),
@@ -758,6 +760,7 @@ impl AgentEngine {
                             continue;
                         }
 
+                        emitter.emit(AgentEvent::PlanUpdated);
                         emitter.emit(AgentEvent::PlanReviewRequested {
                             plan_content: content,
                         });
@@ -820,7 +823,21 @@ impl AgentEngine {
                         continue;
                     }
 
-                    // Plan 模式：工具放行由系统提示词约束（与 cc-haha 一致）
+                    // Plan 模式：plan_write/task_*/只读工具放行，写入/执行类工具直接拒绝
+                    let is_plan_mode = self.agent_config.permission_mode == PermissionMode::Plan;
+                    if is_plan_mode && self.needs_approval(&call.function.name) {
+                        info!("Plan 模式：拒绝工具调用 {}", call.function.name);
+                        self.history.push(ChatMessage::tool(
+                            call.id.clone(),
+                            format!(
+                                "Plan 模式不允许执行此工具（{}）。当前只能读取文件、操作计划文件和任务列表。",
+                                call.function.name
+                            ),
+                            true,
+                        ));
+                        continue;
+                    }
+
                     let is_fw = self
                         .tool_registry
                         .get(&call.function.name)

@@ -46,6 +46,8 @@ impl Tool for PlanWriteTool {
         false
     }
 
+    /// 实际写入由引擎预检查循环处理（含 Plan 模式审查等待）。
+    /// 此方法仅作为直接调用的回退路径。
     async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput {
         let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
         if content.is_empty() {
