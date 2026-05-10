@@ -160,7 +160,8 @@ pub struct AgentEngine {
     /// 工作空间根目录（供工具执行）
     workspace_root: PathBuf,
     /// 待处理的工具审批通道（共享给 Tauri 命令层）
-    pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>>,
+    pending_approval:
+        Arc<std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>>,
     /// 待处理的用户提问通道（共享给 Tauri 命令层）
     pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
     /// 待处理的计划审查通道（plan_write 完成后等待用户反馈）
@@ -178,7 +179,9 @@ impl AgentEngine {
         context_config: ContextConfig,
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
-        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>>,
+        pending_approval: Arc<
+            std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>,
+        >,
         pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
@@ -211,7 +214,9 @@ impl AgentEngine {
         history: Vec<ChatMessage>,
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
-        pending_approval: Arc<std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>>,
+        pending_approval: Arc<
+            std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>,
+        >,
         pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
@@ -247,11 +252,8 @@ impl AgentEngine {
         if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
-        // plan_write / task_* 总是自动通过（只操作计划/任务元文件）
-        if matches!(
-            tool_name,
-            "plan_write" | "task_create" | "task_update" | "task_list"
-        ) {
+        // plan_write / manage_todo_list 总是自动通过（只操作计划/任务元文件）
+        if matches!(tool_name, "plan_write" | "manage_todo_list") {
             return false;
         }
         // Plan 模式的分发在预审批循环中处理（直接 approve/reject），不走到此处

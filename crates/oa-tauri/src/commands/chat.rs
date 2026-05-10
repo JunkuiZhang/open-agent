@@ -699,8 +699,23 @@ pub async fn read_plan_file(state: State<'_, AppState>) -> Result<Option<String>
 #[tauri::command]
 pub async fn get_tasks(
     state: State<'_, AppState>,
+    conversation_id: Option<String>,
 ) -> Result<Vec<oa_core::tools::Task>, String> {
-    let ws = state.workspace_path.read().clone();
+    // 优先使用对话绑定的工作空间，回退到全局缓存（与 get_workspace 一致）
+    let ws = if let Some(ref id_str) = conversation_id {
+        if let Ok(conv_id) = uuid::Uuid::try_parse(id_str) {
+            let store = state.conversation_store.read();
+            store
+                .get(conv_id)
+                .and_then(|c| c.metadata.working_directory.clone().map(PathBuf::from))
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+    .or_else(|| state.workspace_path.read().clone());
+
     let Some(ws) = ws else {
         return Ok(Vec::new());
     };

@@ -25,7 +25,7 @@
 - 使用 TaskCreate 管理 3 步以上的复杂任务，完成后标记为 completed。
 - 使用 Edit 工具做精确修改；它只发 diff。只在创建新文件或完全重写时用 Write。
 - Edit 的 old_string 必须精确匹配（包括缩进），且在文件中唯一。若失败，提供更大的上下文或使用 replace_all。
-- 使用 task_create/task_update/task_list 管理 3 步以上的复杂任务。完成后立即标记 completed，不要批量标记。
+- 使用 manage_todo_list 管理 3 步以上的复杂任务。每次调用传入完整的任务清单，完成后立即标记 completed，不要批量标记。
 
 ## 风格
 

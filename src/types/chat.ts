@@ -90,8 +90,7 @@ export interface ApprovalRequest {
 /** 任务项（Tasks 面板用） */
 export interface Task {
   id: string;
-  subject: string;
-  description: string;
+  title: string;
   status: string;
   created_at: string;
 }

@@ -160,8 +160,8 @@ export async function answerQuestion(answer: Record<string, unknown>): Promise<v
 }
 
 /** 读取任务列表 */
-export async function getTasks(): Promise<Task[]> {
-  return invoke("get_tasks");
+export async function getTasks(conversationId?: string): Promise<Task[]> {
+  return invoke("get_tasks", { conversationId: conversationId ?? null });
 }
 
 /** 读取计划文件内容（Plan 模式右面板展示） */
