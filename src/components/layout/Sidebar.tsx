@@ -236,8 +236,7 @@ export default function Sidebar() {
               </div>
             </div>
 
-            {activeLeftTab === "history" ? (
-              <>
+            <div hidden={activeLeftTab !== "history"} className="flex-1 flex flex-col min-h-0">
                 <div className="p-3">
                   <button onClick={handleNew} className="w-full flex items-center justify-center gap-2 rounded-lg bg-black/5 dark:bg-white/5 px-4 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-black/10 dark:hover:bg-white/10 transition-colors">
                     <span className="text-[var(--color-text-secondary)]">+</span> 新建对话
@@ -266,10 +265,10 @@ export default function Sidebar() {
                     </div>
                   ))}
                 </div>
-              </>
-            ) : (
+            </div>
+            <div hidden={activeLeftTab !== "tasks"} className="flex-1 flex flex-col min-h-0">
               <TaskList />
-            )}
+            </div>
           </>
         )}
 
