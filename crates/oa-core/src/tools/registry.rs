@@ -5,12 +5,13 @@
 
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::trait_def::{Tool, ToolContext, ToolDefinition, ToolOutput};
 
 /// 工具注册表，管理所有已注册的工具
 pub struct ToolRegistry {
-    tools: HashMap<String, Box<dyn Tool>>,
+    tools: HashMap<String, Arc<dyn Tool>>,
 }
 
 impl ToolRegistry {
@@ -23,7 +24,7 @@ impl ToolRegistry {
 
     /// 注册一个工具
     pub fn register<T: Tool + 'static>(&mut self, tool: T) {
-        self.tools.insert(tool.name().to_string(), Box::new(tool));
+        self.tools.insert(tool.name().to_string(), Arc::new(tool));
     }
 
     /// 创建包含所有内置工具的注册表
@@ -42,6 +43,7 @@ impl ToolRegistry {
         reg.register(super::web_fetch::WebFetchTool::new());
         reg.register(super::task_tracker::ManageTodoListTool::new());
                         reg.register(super::plan_write::PlanWriteTool::new());
+        reg.register(super::agent::AgentTool::new());
         reg
     }
 
@@ -60,6 +62,7 @@ impl ToolRegistry {
         reg.register(super::web_fetch::WebFetchTool::new());
         reg.register(super::task_tracker::ManageTodoListTool::new());
                         reg.register(super::plan_write::PlanWriteTool::new());
+        reg.register(super::agent::AgentTool::new());
         reg
     }
 
@@ -71,6 +74,18 @@ impl ToolRegistry {
     /// 获取所有工具定义（用于发送给 LLM）
     pub fn all_definitions(&self) -> Vec<ToolDefinition> {
         self.tools.values().map(|t| t.to_definition()).collect()
+    }
+
+    /// 返回仅包含指定工具的新注册表（用于子 Agent 工具限制）
+    /// 空 allowed 表示全部工具可用
+    pub fn filter(&self, allowed: &[&str]) -> Self {
+        let tools: HashMap<_, _> = self
+            .tools
+            .iter()
+            .filter(|(name, _)| allowed.contains(&name.as_str()))
+            .map(|(k, v)| (k.clone(), Arc::clone(v)))
+            .collect();
+        Self { tools }
     }
 
     /// 执行指定工具（传入运行时上下文）

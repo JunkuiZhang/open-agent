@@ -14,6 +14,8 @@ import type {
   AgentMessageEvent,
   AgentDoneEvent,
   AgentErrorEvent,
+  SubAgentStartedEvent,
+  SubAgentCompletedEvent,
 } from "../types/events";
 import { toolDetail } from "../lib/toolLabels";
 import type {
@@ -131,6 +133,39 @@ export function useChat() {
         toolStatus: event.isError ? "error" : "success",
         toolDurationMs: event.durationMs,
         toolErrorContent: event.isError ? event.content.slice(0, 500) : undefined,
+      });
+    }
+    setAgentState("responding");
+  });
+
+  // ── 子 Agent 启动 ──
+  useTauriEvent<SubAgentStartedEvent>("agent:sub-agent-started", (event) => {
+    appendMessage({
+      id: `tool-${event.id}`,
+      role: "tool",
+      content: event.description,
+      toolCallId: event.id,
+      toolStatus: "running",
+      timestamp: Date.now(),
+      toolName: "agent",
+      toolTarget: `${event.description} (${event.agentType})`,
+    });
+  });
+
+  // ── 子 Agent 完成 ──
+  useTauriEvent<SubAgentCompletedEvent>("agent:sub-agent-completed", (event) => {
+    const msgs = useChatStore.getState().messages;
+    const match = msgs.find(
+      (m) => m.role === "tool" && m.toolCallId === event.id,
+    );
+    if (match) {
+      const resultText = event.toolCalls > 0
+        ? `子 Agent 完成，${event.toolCalls} 次工具调用`
+        : "子 Agent 完成";
+      updateMessage(match.id, {
+        toolStatus: "success",
+        toolDurationMs: event.elapsedMs,
+        content: `${match.content}\n${resultText}`,
       });
     }
     setAgentState("responding");

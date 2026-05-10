@@ -20,6 +20,7 @@ const TOOL_STYLE: Record<string, { icon: string; color: string }> = {
   grep:       { icon: "🔍", color: "text-violet-500" },
   glob:       { icon: "🔍", color: "text-violet-500" },
   get_project_context: { icon: "📋", color: "text-cyan-500" },
+  agent:         { icon: "🤖", color: "text-purple-500" },
 };
 
 const defaultStyle = { icon: "⚙️", color: "text-gray-500" };

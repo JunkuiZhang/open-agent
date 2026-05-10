@@ -53,3 +53,17 @@ export interface AgentErrorEvent {
   code: string;
   recoverable: boolean;
 }
+
+/** 子 Agent 启动事件 */
+export interface SubAgentStartedEvent {
+  id: string;
+  description: string;
+  agentType: string;
+}
+
+/** 子 Agent 完成事件 */
+export interface SubAgentCompletedEvent {
+  id: string;
+  toolCalls: number;
+  elapsedMs: number;
+}

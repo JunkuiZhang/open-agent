@@ -35,3 +35,7 @@ pub const EVENT_PLAN_UPDATED: &str = "plan:updated";
 pub const EVENT_PLAN_REVIEW: &str = "plan:review";
 /// 工作空间变更
 pub const EVENT_WORKSPACE_CHANGED: &str = "workspace:changed";
+/// 子 Agent 已启动
+pub const EVENT_SUB_AGENT_STARTED: &str = "agent:sub-agent-started";
+/// 子 Agent 已完成
+pub const EVENT_SUB_AGENT_COMPLETED: &str = "agent:sub-agent-completed";

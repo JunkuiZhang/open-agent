@@ -270,6 +270,22 @@ impl EventEmitter for TauriEventEmitter {
                     "multiSelect": multi_select,
                 }),
             ),
+            AgentEvent::SubAgentStarted {
+                id,
+                description,
+                agent_type,
+            } => (
+                EVENT_SUB_AGENT_STARTED,
+                serde_json::json!({ "id": id, "description": description, "agentType": agent_type }),
+            ),
+            AgentEvent::SubAgentCompleted {
+                id,
+                tool_calls,
+                elapsed_ms,
+            } => (
+                EVENT_SUB_AGENT_COMPLETED,
+                serde_json::json!({ "id": id, "toolCalls": tool_calls, "elapsedMs": elapsed_ms }),
+            ),
         };
         self.emit(event_name, payload);
     }

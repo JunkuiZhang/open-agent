@@ -15,6 +15,7 @@ use tracing::{debug, info, warn};
 use std::path::PathBuf;
 
 use super::state::AgentState;
+use super::sub_agent::{SubAgentResult, SubAgentType};
 use crate::config::settings::{AgentConfig, CompactionStrategy, ContextConfig, PermissionMode};
 use crate::error::AgentError;
 use crate::llm::client::LlmClient;
@@ -77,6 +78,18 @@ pub enum AgentEvent<'a> {
         question: &'a str,
         options: &'a Value,
         multi_select: bool,
+    },
+    /// 子 Agent 已启动
+    SubAgentStarted {
+        id: &'a str,
+        description: &'a str,
+        agent_type: &'a str,
+    },
+    /// 子 Agent 已完成
+    SubAgentCompleted {
+        id: &'a str,
+        tool_calls: u32,
+        elapsed_ms: u64,
     },
 }
 
@@ -301,6 +314,108 @@ impl AgentEngine {
         }
     }
 
+    /// 运行子 Agent — 由 agent 工具触发
+    async fn run_sub_agent(
+        &self,
+        agent_type: SubAgentType,
+        _description: &str,
+        prompt: &str,
+        _parent_tool_id: &str,
+    ) -> SubAgentResult {
+        let start = Instant::now();
+
+        let system_prompt = format!(
+            "{}\n\n{}\n\n## 当前任务\n{}",
+            self.agent_config.system_prompt,
+            agent_type.system_prompt_suffix(),
+            prompt,
+        );
+
+        let allowed = agent_type.allowed_tools();
+        let tool_defs: Vec<ToolDef> = if allowed.is_empty() {
+            self.tool_registry
+                .all_definitions()
+                .iter()
+                .map(|td| ToolDef {
+                    type_: "function".into(),
+                    function: crate::llm::types::ToolFunctionDef {
+                        name: td.function.name.clone(),
+                        description: td.function.description.clone(),
+                        parameters: td.function.parameters.clone(),
+                    },
+                })
+                .collect()
+        } else {
+            self.tool_registry
+                .filter(allowed)
+                .all_definitions()
+                .iter()
+                .map(|td| ToolDef {
+                    type_: "function".into(),
+                    function: crate::llm::types::ToolFunctionDef {
+                        name: td.function.name.clone(),
+                        description: td.function.description.clone(),
+                        parameters: td.function.parameters.clone(),
+                    },
+                })
+                .collect()
+        };
+
+        // 过滤掉 agent 工具，防止子 Agent 递归创建子 Agent
+        let tool_defs: Vec<ToolDef> = tool_defs
+            .into_iter()
+            .filter(|td| td.function.name != "agent")
+            .collect();
+
+        let mut sub_config = self.agent_config.clone();
+        sub_config.system_prompt = system_prompt;
+        sub_config.max_tool_rounds = self.agent_config.max_tool_rounds.min(15);
+        sub_config.permission_mode = PermissionMode::Auto;
+
+        let mut sub_engine = AgentEngine {
+            conversation_id: Uuid::new_v4(),
+            llm_client: Arc::clone(&self.llm_client),
+            tool_registry: Arc::clone(&self.tool_registry),
+            agent_config: sub_config,
+            context_config: self.context_config.clone(),
+            state: AgentState::Idle,
+            history: Vec::new(),
+            cancellation_token: self.cancellation_token.clone(),
+            token_counter: TokenCounter::default(),
+            workspace_root: self.workspace_root.clone(),
+            pending_approval: Arc::new(std::sync::Mutex::new(None)),
+            pending_question: Arc::new(std::sync::Mutex::new(None)),
+            pending_plan_review: Arc::new(std::sync::Mutex::new(None)),
+            context_files: Arc::clone(&self.context_files),
+        };
+
+        let noop = NoOpEmitter;
+        let tool_defs_ref: &[ToolDef] = &tool_defs;
+        let run_result = Box::pin(sub_engine.run_with_tools(
+            prompt.to_string(),
+            &noop,
+            Some(tool_defs_ref),
+        ))
+        .await;
+
+        let elapsed_ms = start.elapsed().as_millis() as u64;
+
+        match run_result {
+            Ok(summary) => SubAgentResult {
+                output: summary.final_message,
+                is_error: false,
+                tool_calls: summary.tool_calls_count,
+                elapsed_ms,
+            },
+            Err(e) => SubAgentResult {
+                output: format!("子 Agent 执行失败：{e}"),
+                is_error: true,
+                tool_calls: 0,
+                elapsed_ms,
+            },
+        }
+    }
+
     /// 获取当前对话 ID
     pub fn conversation_id(&self) -> Uuid {
         self.conversation_id
@@ -405,6 +520,16 @@ impl AgentEngine {
         user_message: String,
         emitter: &dyn EventEmitter,
     ) -> Result<RunSummary, AgentError> {
+        self.run_with_tools(user_message, emitter, None).await
+    }
+
+    /// 运行并允许外部传入工具定义（用于子 Agent 工具限制）
+    async fn run_with_tools(
+        &mut self,
+        user_message: String,
+        emitter: &dyn EventEmitter,
+        override_tools: Option<&[ToolDef]>,
+    ) -> Result<RunSummary, AgentError> {
         let start = Instant::now();
         let mut total_usage = TokenUsage::default();
         let mut tool_calls_count = 0u32;
@@ -423,18 +548,22 @@ impl AgentEngine {
         self.history.push(ChatMessage::user(&user_message));
 
         // 获取可用工具定义
-        let tool_defs = self.tool_registry.all_definitions();
-        let tool_defs_openai: Vec<ToolDef> = tool_defs
-            .iter()
-            .map(|td| ToolDef {
-                type_: "function".into(),
-                function: crate::llm::types::ToolFunctionDef {
-                    name: td.function.name.clone(),
-                    description: td.function.description.clone(),
-                    parameters: td.function.parameters.clone(),
-                },
-            })
-            .collect();
+        let tool_defs_openai: Vec<ToolDef> = if let Some(override_tools) = override_tools {
+            override_tools.to_vec()
+        } else {
+            self.tool_registry
+                .all_definitions()
+                .iter()
+                .map(|td| ToolDef {
+                    type_: "function".into(),
+                    function: crate::llm::types::ToolFunctionDef {
+                        name: td.function.name.clone(),
+                        description: td.function.description.clone(),
+                        parameters: td.function.parameters.clone(),
+                    },
+                })
+                .collect()
+        };
         let tools = if tool_defs_openai.is_empty() {
             None
         } else {
@@ -832,6 +961,61 @@ impl AgentEngine {
                             call.id.clone(),
                             fb_text,
                             action == "reject",
+                        ));
+                        tool_calls_count += 1;
+                        continue;
+                    }
+
+                    // ── agent：创建子 Agent 并运行 ──
+                    if call.function.name == "agent" {
+                        let args = Self::parse_tool_args(call);
+                        let description = args
+                            .get("description")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let prompt = args
+                            .get("prompt")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let agent_type_str = args
+                            .get("subagent_type")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("general-purpose");
+                        let _background = args
+                            .get("run_in_background")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+
+                        let sub_type = match agent_type_str {
+                            "explore" => SubAgentType::Explore,
+                            "plan" => SubAgentType::Plan,
+                            _ => SubAgentType::GeneralPurpose,
+                        };
+
+                        info!(
+                            "[Agent] 启动子 Agent：{description}（类型：{agent_type_str}）"
+                        );
+
+                        emitter.emit(AgentEvent::SubAgentStarted {
+                            id: &call.id,
+                            description,
+                            agent_type: agent_type_str,
+                        });
+
+                        let result = self
+                            .run_sub_agent(sub_type, description, prompt, &call.id)
+                            .await;
+
+                        emitter.emit(AgentEvent::SubAgentCompleted {
+                            id: &call.id,
+                            tool_calls: result.tool_calls,
+                            elapsed_ms: result.elapsed_ms,
+                        });
+
+                        self.history.push(ChatMessage::tool(
+                            call.id.clone(),
+                            result.output,
+                            result.is_error,
                         ));
                         tool_calls_count += 1;
                         continue;

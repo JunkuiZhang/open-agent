@@ -9,6 +9,9 @@ const LABELS: Record<string, string> = {
   glob: "查找文件",
   manage_todo_list: "管理待办清单",
   get_project_context: "获取项目信息",
+  agent: "子 Agent",
+  web_search: "网页搜索",
+  web_fetch: "抓取网页",
 };
 
 export function toolLabel(name: string): string {
