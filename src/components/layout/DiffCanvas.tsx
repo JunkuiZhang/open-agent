@@ -9,7 +9,7 @@ import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 const DIFF_PANEL_WIDTH = 500;
 
 export default function DiffCanvas() {
-  const { rightPanelOpen, setRightPanelOpen, pendingApprovals, removePendingApproval, theme, permissionMode } = useChatStore();
+  const { rightPanelOpen, setRightPanelOpen, pendingApprovals, removePendingApproval, theme, permissionMode, setPermissionMode } = useChatStore();
   const [isDark, setIsDark] = useState(false);
   const [renderSideBySide, setRenderSideBySide] = useState(false);
   const [planContent, setPlanContent] = useState<string | null>(null);
@@ -42,12 +42,11 @@ export default function DiffCanvas() {
   });
 
   const handleReview = async (action: "approve" | "modify" | "reject") => {
-    await reviewPlan({
-      action,
-      ...(action === "modify" ? { comment: reviewComment } : {}),
-    });
+    await reviewPlan({ action, ...(action === "modify" ? { comment: reviewComment } : {}) });
     setInReview(false);
     setReviewComment("");
+    // 批准后自动切换到 Edit 模式，模型会直接开始执行计划
+    if (action === "approve") setPermissionMode("edit");
   };
 
   // agent:done — 刷新 + 有内容时自动展开

@@ -760,12 +760,41 @@ impl AgentEngine {
                             }
                         };
 
-                        let fb_text = serde_json::to_string(&feedback)
-                            .unwrap_or_else(|_| feedback.to_string());
+                        let action = feedback
+                            .get("action")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let comment = feedback
+                            .get("comment")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+
+                        let fb_text = match action {
+                            "approve" => "用户已批准计划。现在可以开始按计划执行代码修改。\
+                                 不需要再确认，直接开始实施。"
+                                .to_string(),
+                            "modify" => {
+                                if comment.is_empty() {
+                                    "用户要求修改计划，但未给出具体意见。请询问具体需要调整的内容。"
+                                        .to_string()
+                                } else {
+                                    format!(
+                                        "用户审查了计划，提出以下修改意见：\n\n{comment}\n\n\
+                                         请根据意见修订计划，然后重新调用 plan_write 提交。"
+                                    )
+                                }
+                            }
+                            "reject" => {
+                                "用户拒绝了此计划。请重新设计方案，考虑不同的技术路线或架构。"
+                                    .to_string()
+                            }
+                            _ => serde_json::to_string(&feedback)
+                                .unwrap_or_else(|_| feedback.to_string()),
+                        };
                         self.history.push(ChatMessage::tool(
                             call.id.clone(),
                             fb_text,
-                            feedback.get("action").and_then(|v| v.as_str()) == Some("reject"),
+                            action == "reject",
                         ));
                         tool_calls_count += 1;
                         continue;
