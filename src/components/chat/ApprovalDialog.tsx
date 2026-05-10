@@ -7,16 +7,18 @@ import { approveTool, denyTool } from "../../lib/api";
 import { toolLabel } from "../../lib/toolLabels";
 
 export default function ApprovalDialog() {
-  const { pendingApprovals, removePendingApproval } = useChatStore();
+  const { pendingApprovals, removePendingApproval, setPermissionMode } = useChatStore();
   const [processing, setProcessing] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState(false);
 
-  // 找出第一个没有 diff 的审批请求（针对普通工具，如 bash）
   const pending = pendingApprovals.find((a) => !a.diff);
 
-  const handleApprove = async () => {
+  const doApprove = async (switchToAuto: boolean) => {
     if (!pending || processing) return;
     setProcessing(true);
+    setOpenDropdown(false);
     try {
+      if (switchToAuto) setPermissionMode("auto");
       await approveTool();
     } finally {
       removePendingApproval(pending.tool, pending.args);
@@ -41,8 +43,8 @@ export default function ApprovalDialog() {
   const detail = formatDetail(pending.tool, pending.args);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="w-96 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-5 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setOpenDropdown(false)}>
+      <div className="w-96 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="mb-2 text-sm font-medium text-[var(--color-text)]">
           确认工具调用
         </h3>
@@ -60,13 +62,35 @@ export default function ApprovalDialog() {
           >
             拒绝
           </button>
-          <button
-            onClick={handleApprove}
-            disabled={processing}
-            className="rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-          >
-            批准
-          </button>
+          <div className="relative">
+            <div className="flex">
+              <button
+                onClick={() => doApprove(false)}
+                disabled={processing}
+                className="rounded-l-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+              >
+                批准
+              </button>
+              <button
+                onClick={() => setOpenDropdown(!openDropdown)}
+                disabled={processing}
+                className="rounded-r-lg bg-[var(--color-accent)] px-1.5 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50 border-l border-white/20"
+              >
+                <svg className={`w-3 h-3 transition-transform ${openDropdown ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+              </button>
+            </div>
+            {openDropdown && (
+              <div className="absolute top-full right-0 mt-1 w-48 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg z-50">
+                <button
+                  onClick={() => doApprove(true)}
+                  className="w-full rounded-lg px-3 py-2 text-left text-xs text-[var(--color-text)] hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"
+                >
+                  <div className="font-medium">切换到 Auto 并批准</div>
+                  <div className="text-[10px] text-[var(--color-text-secondary)] mt-0.5">后续工具自动执行，不再弹出此对话框</div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

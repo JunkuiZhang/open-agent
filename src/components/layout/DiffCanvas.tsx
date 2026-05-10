@@ -15,6 +15,7 @@ export default function DiffCanvas() {
   const [planContent, setPlanContent] = useState<string | null>(null);
   const [inReview, setInReview] = useState(false);
   const [reviewComment, setReviewComment] = useState("");
+  const [showAcceptDropdown, setShowAcceptDropdown] = useState(false);
   const planShownRef = useRef<string | null>(null);
 
   const diffApprovals = pendingApprovals.filter(a => a.diff);
@@ -193,19 +194,26 @@ export default function DiffCanvas() {
           </div>
           <div className="flex gap-2 border-t border-[var(--color-border)] p-4 bg-[var(--color-bg-secondary)]">
             <button onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); await denyTool(); } catch (e) { console.error(e); } }} className="flex-1 rounded-lg border border-red-500/50 bg-red-500/10 py-2.5 text-sm font-medium text-red-600 hover:bg-red-500/20">拒绝</button>
-            <div className="flex-1 relative group">
-              <button onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); await approveTool(); } catch (e) { console.error(e); } }} className="w-full rounded-lg bg-[var(--color-accent)] py-2.5 text-sm font-medium text-white hover:opacity-90 shadow-sm flex items-center justify-center gap-1">
-                接受
-                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-              </button>
-              <div className="absolute bottom-full left-0 right-0 mb-1 hidden group-hover:block">
-                <button
-                  onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); setPermissionMode("auto"); await approveTool(); } catch (e) { console.error(e); } }}
-                  className="w-full rounded-lg bg-green-600 py-2 text-xs font-medium text-white hover:bg-green-700 shadow-lg whitespace-nowrap"
-                >
-                  切换到 Auto 并接受
+            <div className="flex-1 relative">
+              <div className="flex">
+                <button onClick={async () => { if (!edit) return; setShowAcceptDropdown(false); try { removePendingApproval(edit.tool, edit.args); await approveTool(); } catch (e) { console.error(e); } }} className="flex-1 rounded-l-lg bg-[var(--color-accent)] py-2.5 text-sm font-medium text-white hover:opacity-90 shadow-sm">
+                  接受
+                </button>
+                <button onClick={() => setShowAcceptDropdown(!showAcceptDropdown)} className="rounded-r-lg bg-[var(--color-accent)] px-2 py-2.5 text-sm font-medium text-white hover:opacity-90 shadow-sm border-l border-white/20">
+                  <svg className={`w-3 h-3 transition-transform ${showAcceptDropdown ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                 </button>
               </div>
+              {showAcceptDropdown && (
+                <div className="absolute top-full right-0 mt-1 w-52 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg z-50">
+                  <button
+                    onClick={async () => { if (!edit) return; setShowAcceptDropdown(false); try { removePendingApproval(edit.tool, edit.args); setPermissionMode("auto"); await approveTool(); } catch (e) { console.error(e); } }}
+                    className="w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"
+                  >
+                    <div className="font-medium text-[var(--color-text)]">切换到 Auto 并接受</div>
+                    <div className="text-[11px] text-[var(--color-text-secondary)] mt-0.5">后续修改自动批准，不再弹出</div>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </>
