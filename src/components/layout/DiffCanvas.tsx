@@ -193,7 +193,20 @@ export default function DiffCanvas() {
           </div>
           <div className="flex gap-2 border-t border-[var(--color-border)] p-4 bg-[var(--color-bg-secondary)]">
             <button onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); await denyTool(); } catch (e) { console.error(e); } }} className="flex-1 rounded-lg border border-red-500/50 bg-red-500/10 py-2.5 text-sm font-medium text-red-600 hover:bg-red-500/20">拒绝</button>
-            <button onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); await approveTool(); } catch (e) { console.error(e); } }} className="flex-1 rounded-lg bg-[var(--color-accent)] py-2.5 text-sm font-medium text-white hover:opacity-90 shadow-sm">接受</button>
+            <div className="flex-1 relative group">
+              <button onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); await approveTool(); } catch (e) { console.error(e); } }} className="w-full rounded-lg bg-[var(--color-accent)] py-2.5 text-sm font-medium text-white hover:opacity-90 shadow-sm flex items-center justify-center gap-1">
+                接受
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+              </button>
+              <div className="absolute bottom-full left-0 right-0 mb-1 hidden group-hover:block">
+                <button
+                  onClick={async () => { if (!edit) return; try { removePendingApproval(edit.tool, edit.args); setPermissionMode("auto"); await approveTool(); } catch (e) { console.error(e); } }}
+                  className="w-full rounded-lg bg-green-600 py-2 text-xs font-medium text-white hover:bg-green-700 shadow-lg whitespace-nowrap"
+                >
+                  切换到 Auto 并接受
+                </button>
+              </div>
+            </div>
           </div>
         </>
       )}
