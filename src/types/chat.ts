@@ -24,6 +24,15 @@ export interface ToolCallInfo {
   result?: string;
 }
 
+/** 子 Agent 工具条目（嵌套在 agent 卡片内展示） */
+export interface SubAgentTool {
+  id: string;
+  name: string;
+  target: string;
+  status: "running" | "success" | "error";
+  durationMs?: number;
+}
+
 /** 消息（前端展示用） */
 export interface Message {
   id: string;
@@ -47,6 +56,8 @@ export interface Message {
   toolDurationMs?: number;
   /** 工具执行失败时的错误详情 */
   toolErrorContent?: string;
+  /** 子 Agent 内部工具调用（仅在 toolName=agent 时有效） */
+  subAgentTools?: SubAgentTool[];
 }
 
 /** 对话摘要 */

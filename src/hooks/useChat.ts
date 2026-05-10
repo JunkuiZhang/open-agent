@@ -16,11 +16,13 @@ import type {
   AgentErrorEvent,
   SubAgentStartedEvent,
   SubAgentCompletedEvent,
+  SubAgentEventPayload,
 } from "../types/events";
 import { toolDetail } from "../lib/toolLabels";
 import type {
   AgentState,
   ApprovalRequest,
+  SubAgentTool,
 } from "../types/chat";
 
 export function useChat() {
@@ -150,6 +152,42 @@ export function useChat() {
       toolName: "agent",
       toolTarget: `${event.description} (${event.agentType})`,
     });
+  });
+
+  // ── 子 Agent 内部事件 ──
+  useTauriEvent<SubAgentEventPayload>("agent:sub-agent-event", (event) => {
+    const msgs = useChatStore.getState().messages;
+    const agentMsg = msgs.find(
+      (m) => m.role === "tool" && m.toolCallId === event.subAgentId,
+    );
+    if (!agentMsg) return;
+
+    const prev = agentMsg.subAgentTools || [];
+
+    if (event.kind === "tool_call") {
+      const target = (event.arguments as Record<string, unknown> | undefined)?.path
+        ?? (event.arguments as Record<string, unknown> | undefined)?.command
+        ?? (event.arguments as Record<string, unknown> | undefined)?.pattern
+        ?? "";
+      const entry: SubAgentTool = {
+        id: event.id,
+        name: event.name,
+        target: String(target),
+        status: "running",
+      };
+      updateMessage(agentMsg.id, { subAgentTools: [...prev, entry] });
+    } else {
+      // tool_result
+      const idx = prev.findIndex((t: SubAgentTool) => t.id === event.id);
+      if (idx === -1) return;
+      const updated = [...prev];
+      updated[idx] = {
+        ...updated[idx],
+        status: event.isError ? "error" : "success",
+        durationMs: event.durationMs,
+      };
+      updateMessage(agentMsg.id, { subAgentTools: updated });
+    }
   });
 
   // ── 子 Agent 完成 ──

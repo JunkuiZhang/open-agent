@@ -190,6 +190,50 @@ export default function TaskTree({
                         )}
                       </>
                     )}
+
+                    {/* 子 Agent 工具树 — 嵌套在 agent 卡片内 */}
+                    {tool.toolName === "agent" && tool.subAgentTools && tool.subAgentTools.length > 0 && (
+                      <div className="border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)]/50">
+                        {tool.subAgentTools.map((sub) => {
+                          const subStyle = TOOL_STYLE[sub.name] || defaultStyle;
+                          const subRunning = sub.status === "running";
+                          const subError = sub.status === "error";
+                          return (
+                            <div
+                              key={sub.id}
+                              className={`flex items-center gap-2 pl-7 pr-3 py-1.5 text-xs border-t border-[var(--color-border)]/50 first:border-t-0 ${
+                                subRunning ? "bg-[var(--color-accent)]/5" : ""
+                              }`}
+                            >
+                              <span className={`font-medium w-14 shrink-0 ${subStyle.color} text-[11px]`}>
+                                {toolLabel(sub.name).replace("执行 Shell 命令", "执行")}
+                              </span>
+                              <span className="flex-1 font-mono text-[11px] text-[var(--color-text)] truncate" title={sub.target}>
+                                {basename(sub.target) || sub.name}
+                              </span>
+                              {sub.durationMs !== undefined && !subRunning && (
+                                <span className="text-[10px] text-[var(--color-text-secondary)] tabular-nums shrink-0">
+                                  {sub.durationMs}ms
+                                </span>
+                              )}
+                              <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                                {subRunning ? (
+                                  <span className="inline-block w-3 h-3 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
+                                ) : subError ? (
+                                  <svg className="w-3.5 h-3.5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                  </svg>
+                                ) : (
+                                  <svg className="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                  </svg>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}

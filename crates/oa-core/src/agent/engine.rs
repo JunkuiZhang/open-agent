@@ -93,9 +93,12 @@ pub enum AgentEvent<'a> {
     },
 }
 
-/// 事件发射器 trait — 由上层（Tauri 或测试）实现，对扩展封闭
+/// 事件发射器 trait — 由上层（Tauri 或测试）实现
 pub trait EventEmitter: Send + Sync {
     fn emit(&self, event: AgentEvent<'_>);
+
+    /// 转发子 Agent 的内部事件。默认空实现 — NoOpEmitter 不需要处理
+    fn emit_sub_agent(&self, _sub_agent_id: &str, _event: AgentEvent<'_>) {}
 }
 
 /// 上下文文件条目（用于 context:updated 事件）
@@ -319,8 +322,16 @@ impl AgentEngine {
         &self,
         agent_type: SubAgentType,
         prompt: &str,
+        parent_tool_id: &str,
+        parent_emitter: &dyn EventEmitter,
     ) -> SubAgentResult {
         let start = Instant::now();
+
+        // 子 Agent 事件通过 SubAgentEmitter 路由到父 emitter，带上 parent_tool_id
+        let sub_emitter = SubAgentEmitter {
+            parent: parent_emitter,
+            sub_agent_id: parent_tool_id.to_string(),
+        };
 
         let system_prompt = format!(
             "{}\n\n{}\n\n## 当前任务\n{}",
@@ -357,17 +368,17 @@ impl AgentEngine {
             cancellation_token: self.cancellation_token.clone(),
             token_counter: TokenCounter::default(),
             workspace_root: self.workspace_root.clone(),
-            pending_approval: Arc::new(std::sync::Mutex::new(None)),
-            pending_question: Arc::new(std::sync::Mutex::new(None)),
-            pending_plan_review: Arc::new(std::sync::Mutex::new(None)),
-            context_files: Arc::new(std::sync::RwLock::new(Vec::new())),
+            pending_approval: self.pending_approval.clone(),
+            pending_question: self.pending_question.clone(),
+            pending_plan_review: self.pending_plan_review.clone(),
+            context_files: self.context_files.clone(),
         };
 
         // Box::pin 是必须的：编译器看到 run_with_tools 内部可能调用
         // run_sub_agent（agent 工具拦截），即使运行时子 Agent 没有 agent 工具
         let run_result = Box::pin(sub_engine.run_with_tools(
             prompt.to_string(),
-            &NoOpEmitter,
+            &sub_emitter,
             Some(&tool_defs),
         ))
         .await;
@@ -979,7 +990,7 @@ impl AgentEngine {
                             agent_type: agent_type_str,
                         });
 
-                        let result = self.run_sub_agent(sub_type, prompt).await;
+                        let result = self.run_sub_agent(sub_type, prompt, &call.id, emitter).await;
 
                         emitter.emit(AgentEvent::SubAgentCompleted {
                             id: &call.id,
@@ -1505,6 +1516,18 @@ impl AgentEngine {
         }
 
         Ok(())
+    }
+}
+
+/// 子 Agent 事件转发器 — 将所有事件路由到父 emitter 的 emit_sub_agent
+struct SubAgentEmitter<'a> {
+    parent: &'a dyn EventEmitter,
+    sub_agent_id: String,
+}
+
+impl EventEmitter for SubAgentEmitter<'_> {
+    fn emit(&self, event: AgentEvent<'_>) {
+        self.parent.emit_sub_agent(&self.sub_agent_id, event);
     }
 }
 

@@ -39,3 +39,5 @@ pub const EVENT_WORKSPACE_CHANGED: &str = "workspace:changed";
 pub const EVENT_SUB_AGENT_STARTED: &str = "agent:sub-agent-started";
 /// 子 Agent 已完成
 pub const EVENT_SUB_AGENT_COMPLETED: &str = "agent:sub-agent-completed";
+/// 子 Agent 内部事件（工具调用/结果等，带 subAgentId 前缀）
+pub const EVENT_SUB_AGENT_EVENT: &str = "agent:sub-agent-event";

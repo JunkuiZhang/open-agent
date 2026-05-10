@@ -289,4 +289,23 @@ impl EventEmitter for TauriEventEmitter {
         };
         self.emit(event_name, payload);
     }
+
+    fn emit_sub_agent(&self, sub_agent_id: &str, event: oa_core::agent::engine::AgentEvent<'_>) {
+        use oa_core::agent::engine::AgentEvent;
+        let payload = match event {
+            AgentEvent::ToolCall { id, name, arguments } => serde_json::json!({
+                "subAgentId": sub_agent_id,
+                "kind": "tool_call",
+                "id": id, "name": name, "arguments": arguments,
+            }),
+            AgentEvent::ToolResult { id, name, is_error, duration_ms, .. } => serde_json::json!({
+                "subAgentId": sub_agent_id,
+                "kind": "tool_result",
+                "id": id, "name": name,
+                "isError": is_error, "durationMs": duration_ms,
+            }),
+            _ => return, // Thinking / Reasoning / Token 不转发
+        };
+        self.emit(EVENT_SUB_AGENT_EVENT, payload);
+    }
 }

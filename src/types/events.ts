@@ -67,3 +67,14 @@ export interface SubAgentCompletedEvent {
   toolCalls: number;
   elapsedMs: number;
 }
+
+/** 子 Agent 内部事件 */
+export interface SubAgentEventPayload {
+  subAgentId: string;
+  kind: "tool_call" | "tool_result";
+  id: string;
+  name: string;
+  arguments?: Record<string, unknown>;
+  isError?: boolean;
+  durationMs?: number;
+}
