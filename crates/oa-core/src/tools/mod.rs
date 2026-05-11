@@ -24,7 +24,7 @@ mod trait_def;
 use std::path::{Path, PathBuf};
 
 pub use registry::ToolRegistry;
-pub use task_tracker::{load_tasks, Task};
+pub use task_tracker::{Task, load_tasks};
 pub use trait_def::{Tool, ToolContext, ToolDefinition, ToolFunctionDef, ToolOutput};
 
 /// 检查是否已设置工作空间（前端不应传此标记，仅用于后端防护）

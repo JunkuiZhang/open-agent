@@ -12,3 +12,7 @@ pub mod llm;
 pub mod project;
 pub mod prompts;
 pub mod tools;
+pub fn test_send() {
+    fn assert_send<T: Send>() {}
+    assert_send::<crate::agent::engine::AgentEngine>();
+}

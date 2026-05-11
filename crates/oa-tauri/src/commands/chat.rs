@@ -189,7 +189,7 @@ pub async fn send_message(
             )
         };
 
-        match engine.run(msg, emitter.as_ref()).await {
+        match engine.run(msg, emitter.clone() as std::sync::Arc<dyn oa_core::agent::engine::EventEmitter>).await {
             Ok(summary) => {
                 info!(
                     "Agent 运行完成：{} 个工具调用，{} tokens，{}ms",

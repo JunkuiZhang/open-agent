@@ -42,7 +42,7 @@ impl ToolRegistry {
         reg.register(super::web_search::WebSearchTool::new());
         reg.register(super::web_fetch::WebFetchTool::new());
         reg.register(super::task_tracker::ManageTodoListTool::new());
-                        reg.register(super::plan_write::PlanWriteTool::new());
+        reg.register(super::plan_write::PlanWriteTool::new());
         reg.register(super::agent::AgentTool::new());
         reg
     }
@@ -61,7 +61,7 @@ impl ToolRegistry {
         reg.register(super::web_search::WebSearchTool::new());
         reg.register(super::web_fetch::WebFetchTool::new());
         reg.register(super::task_tracker::ManageTodoListTool::new());
-                        reg.register(super::plan_write::PlanWriteTool::new());
+        reg.register(super::plan_write::PlanWriteTool::new());
         reg.register(super::agent::AgentTool::new());
         reg
     }

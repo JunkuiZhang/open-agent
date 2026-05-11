@@ -4,7 +4,7 @@
 //! 这里的 call() 是哨兵实现，不会被直接调用。
 
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::trait_def::{Tool, ToolContext, ToolOutput};
 

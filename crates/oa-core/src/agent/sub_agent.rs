@@ -3,7 +3,6 @@
 //! 子 Agent 由主 AgentEngine 通过 agent 工具调度，
 //! 运行在受限工具集和独立上下文中。
 
-
 /// 子 Agent 类型
 #[derive(Debug, Clone)]
 pub enum SubAgentType {
@@ -21,12 +20,21 @@ impl SubAgentType {
         match self {
             SubAgentType::GeneralPurpose => &[],
             SubAgentType::Explore => &[
-                "read_file", "grep", "glob", "list_dir",
-                "web_search", "web_fetch",
+                "read_file",
+                "grep",
+                "glob",
+                "list_dir",
+                "web_search",
+                "web_fetch",
             ],
             SubAgentType::Plan => &[
-                "read_file", "grep", "glob", "list_dir",
-                "web_search", "web_fetch", "bash",
+                "read_file",
+                "grep",
+                "glob",
+                "list_dir",
+                "web_search",
+                "web_fetch",
+                "bash",
                 "manage_todo_list",
             ],
         }

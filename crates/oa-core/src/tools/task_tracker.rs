@@ -104,16 +104,16 @@ impl Tool for ManageTodoListTool {
         if list.is_none() {
             return ToolOutput::error("缺少必填参数或格式错误：todoList");
         }
-        
+
         let mut tasks = Vec::new();
         for item in list.unwrap() {
             if let Ok(task) = serde_json::from_value::<Task>(item.clone()) {
                 tasks.push(task);
             }
         }
-        
+
         let all_done = !tasks.is_empty() && tasks.iter().all(|t| t.status == "completed");
-        
+
         let final_tasks = if all_done { Vec::new() } else { tasks.clone() };
 
         if let Err(e) = save_tasks(&ctx.workspace_root, &final_tasks) {
@@ -123,7 +123,10 @@ impl Tool for ManageTodoListTool {
         if all_done {
             ToolOutput::success("所有任务已完成，任务列表已清空。")
         } else {
-            ToolOutput::success(format!("任务列表已更新，目前有 {} 项任务。", final_tasks.len()))
+            ToolOutput::success(format!(
+                "任务列表已更新，目前有 {} 项任务。",
+                final_tasks.len()
+            ))
         }
     }
 }
