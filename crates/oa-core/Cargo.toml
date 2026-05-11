@@ -5,6 +5,9 @@ edition = "2024"
 description = "Open-Agent 核心逻辑：Agent 引擎、LLM 客户端、工具系统、项目上下文"
 
 [dependencies]
+# 锁（Send-safe MutexGuard，支持 async 上下文）
+parking_lot = "0.12"
+
 # 异步运行时
 tokio = { version = "1", features = ["full"] }
 

@@ -37,15 +37,15 @@ pub struct AppState {
     pub active_task: Arc<RwLock<Option<tokio::task::JoinHandle<()>>>>,
     /// 待处理的工具审批通道（engine 等待，前端通过 Tauri 命令响应）
     /// "deny"=拒绝, "approve"=批准, "approve_auto"=批准并切到 Auto
-    pub pending_approval: Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<oa_core::agent::approval::ApprovalAction>>>>,
+    pub pending_approval: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<oa_core::agent::approval::ApprovalAction>>>>,
     /// Agent 已读/已修改的文件列表（engine 写入，get_active_context 命令读取）
     pub context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     /// 待处理的用户提问通道（engine 等待，前端通过 Tauri 命令响应）
     pub pending_question:
-        Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
+        Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
     /// 待处理的计划审查通道（plan_write 后等待用户反馈）
     pub pending_plan_review:
-        Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
+        Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
 }
 
 impl AppState {
@@ -97,10 +97,10 @@ impl AppState {
             emitter: Arc::new(TauriEventEmitter::new()),
             workspace_path: Arc::new(RwLock::new(workspace_path)),
             active_task: Arc::new(RwLock::new(None)),
-            pending_approval: Arc::new(std::sync::Mutex::new(None)),
+            pending_approval: Arc::new(parking_lot::Mutex::new(None)),
             context_files: Arc::new(std::sync::RwLock::new(Vec::new())),
-            pending_question: Arc::new(std::sync::Mutex::new(None)),
-            pending_plan_review: Arc::new(std::sync::Mutex::new(None)),
+            pending_question: Arc::new(parking_lot::Mutex::new(None)),
+            pending_plan_review: Arc::new(parking_lot::Mutex::new(None)),
         })
     }
 

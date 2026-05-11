@@ -3371,6 +3371,7 @@ dependencies = [
  "glob",
  "ignore",
  "libc",
+ "parking_lot",
  "regex",
  "reqwest",
  "scraper",

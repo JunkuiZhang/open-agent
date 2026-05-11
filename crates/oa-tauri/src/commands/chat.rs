@@ -573,8 +573,7 @@ pub async fn approve_tool(
     if let Some(sender) = state
         .pending_approval
         .lock()
-        .ok()
-        .and_then(|mut g| g.take())
+        .take()
     {
         sender
             .send(action)
@@ -591,8 +590,7 @@ pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
     if let Some(sender) = state
         .pending_approval
         .lock()
-        .ok()
-        .and_then(|mut g| g.take())
+        .take()
     {
         sender
             .send(ApprovalAction::Deny)
@@ -611,8 +609,7 @@ pub async fn answer_question(
     if let Some(sender) = state
         .pending_question
         .lock()
-        .ok()
-        .and_then(|mut g| g.take())
+        .take()
     {
         sender
             .send(answer)
@@ -631,8 +628,7 @@ pub async fn review_plan(
     if let Some(sender) = state
         .pending_plan_review
         .lock()
-        .ok()
-        .and_then(|mut g| g.take())
+        .take()
     {
         sender
             .send(feedback)

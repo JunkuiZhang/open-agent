@@ -155,35 +155,21 @@ pub struct TokenBreakdown {
 
 /// Agent 引擎 — 管理单次用户请求的完整生命周期
 pub struct AgentEngine {
-    /// 对话 ID
     conversation_id: Uuid,
-    /// LLM 客户端
-    llm_client: Arc<LlmClient>,
-    /// 工具注册表
-    tool_registry: Arc<ToolRegistry>,
-    /// Agent 运行配置
-    agent_config: AgentConfig,
-    /// 上下文窗口配置
-    context_config: ContextConfig,
-    /// 当前状态
-    state: AgentState,
-    /// 对话历史
-    history: Vec<ChatMessage>,
-    /// 取消令牌
-    cancellation_token: CancellationToken,
-    /// Token 计数器
-    token_counter: TokenCounter,
-    /// 工作空间根目录（供工具执行）
-    workspace_root: PathBuf,
-    /// 待处理的工具审批通道（共享给 Tauri 命令层）
-    pending_approval:
-        Arc<std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>>,
-    /// 待处理的用户提问通道（共享给 Tauri 命令层）
-    pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
-    /// 待处理的计划审查通道（plan_write 完成后等待用户反馈）
-    pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
-    /// 已读/已修改的文件列表（与 AppState 共享，供 get_active_context 查询）
-    context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
+    pub(crate) llm_client: Arc<LlmClient>,
+    pub(crate) tool_registry: Arc<ToolRegistry>,
+    pub(crate) agent_config: AgentConfig,
+    pub(crate) context_config: ContextConfig,
+    pub(crate) state: AgentState,
+    pub(crate) history: Vec<ChatMessage>,
+    pub(crate) cancellation_token: CancellationToken,
+    pub(crate) token_counter: TokenCounter,
+    pub(crate) workspace_root: PathBuf,
+    pub(crate) pending_approval:
+        Arc<parking_lot::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>>,
+    pub(crate) pending_question: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
+    pub(crate) pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
+    pub(crate) context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
 }
 
 impl AgentEngine {
@@ -196,10 +182,10 @@ impl AgentEngine {
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
         pending_approval: Arc<
-            std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>,
+            parking_lot::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>,
         >,
-        pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
-        pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
+        pending_question: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
+        pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
@@ -231,10 +217,10 @@ impl AgentEngine {
         cancellation_token: CancellationToken,
         workspace_root: PathBuf,
         pending_approval: Arc<
-            std::sync::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>,
+            parking_lot::Mutex<Option<oneshot::Sender<super::approval::ApprovalAction>>>,
         >,
-        pending_question: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
-        pending_plan_review: Arc<std::sync::Mutex<Option<oneshot::Sender<Value>>>>,
+        pending_question: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
+        pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     ) -> Self {
         Self {
@@ -291,12 +277,9 @@ impl AgentEngine {
     ) -> bool {
         info!("[Agent] 等待用户审批工具：{tool_name}");
         let (tx, rx) = oneshot::channel();
-        match self.pending_approval.lock() {
-            Ok(mut guard) => *guard = Some(tx),
-            Err(_) => {
-                warn!("审批通道 Mutex 已 poisoned，拒绝工具调用");
-                return false;
-            }
+        {
+            let mut guard = self.pending_approval.lock();
+            *guard = Some(tx);
         }
 
         emitter.emit(AgentEvent::ApprovalNeeded {
@@ -813,6 +796,8 @@ impl AgentEngine {
 
                 // 预检查和审批（对需要用户确认的工具）
                 let mut approved_calls: Vec<crate::llm::types::ToolCall> = Vec::new();
+                let mut pending_agents: Vec<(crate::llm::types::ToolCall, SubAgentType, String)> =
+                    Vec::new();
                 let is_edit_mode = self.agent_config.permission_mode == PermissionMode::Edit;
 
                 for call in &tool_calls {
@@ -827,7 +812,8 @@ impl AgentEngine {
                             .unwrap_or(false);
 
                         let (tx, rx) = oneshot::channel();
-                        if let Ok(mut guard) = self.pending_question.lock() {
+                        {
+                            let mut guard = self.pending_question.lock();
                             *guard = Some(tx);
                         }
                         emitter.emit(AgentEvent::QuestionAsked {
@@ -895,7 +881,8 @@ impl AgentEngine {
 
                         // Plan 模式：阻塞等待用户反馈
                         let (tx, rx) = oneshot::channel();
-                        if let Ok(mut guard) = self.pending_plan_review.lock() {
+                        {
+                            let mut guard = self.pending_plan_review.lock();
                             *guard = Some(tx);
                         }
                         let feedback = match rx.await {
@@ -954,13 +941,9 @@ impl AgentEngine {
                         continue;
                     }
 
-                    // ── agent：创建子 Agent 并运行 ──
+                    // ── agent：收集到 pending_agents，稍后并行执行 ──
                     if call.function.name == "agent" {
                         let args = Self::parse_tool_args(call);
-                        let description = args
-                            .get("description")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("");
                         let prompt = args
                             .get("prompt")
                             .and_then(|v| v.as_str())
@@ -969,10 +952,10 @@ impl AgentEngine {
                             .get("subagent_type")
                             .and_then(|v| v.as_str())
                             .unwrap_or("general-purpose");
-                        let _background = args
-                            .get("run_in_background")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false);
+                        let description = args
+                            .get("description")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
 
                         let sub_type = match agent_type_str {
                             "explore" => SubAgentType::Explore,
@@ -990,20 +973,7 @@ impl AgentEngine {
                             agent_type: agent_type_str,
                         });
 
-                        let result = self.run_sub_agent(sub_type, prompt, &call.id, emitter).await;
-
-                        emitter.emit(AgentEvent::SubAgentCompleted {
-                            id: &call.id,
-                            tool_calls: result.tool_calls,
-                            elapsed_ms: result.elapsed_ms,
-                        });
-
-                        self.history.push(ChatMessage::tool(
-                            call.id.clone(),
-                            result.output,
-                            result.is_error,
-                        ));
-                        tool_calls_count += 1;
+                        pending_agents.push((call.clone(), sub_type, prompt.to_string()));
                         continue;
                     }
 
@@ -1118,69 +1088,56 @@ impl AgentEngine {
                     }
                 }
 
-                let futures: Vec<_> = approved_calls
-                    .iter()
-                    .map(|call| {
-                        let call = call.clone();
-                        let cancel = cancel.clone();
-                        let workspace = workspace.clone();
-                        let registry = registry.clone();
+                // 普通工具并行 futures
+                type ToolFuture<'a> = std::pin::Pin<
+                    Box<
+                        dyn std::future::Future<
+                                Output = (
+                                    crate::llm::types::ToolCall,
+                                    Result<crate::tools::ToolOutput, String>,
+                                ),
+                            > + Send + 'a,
+                    >,
+                >;
+                let mut all_futures: Vec<ToolFuture<'_>> = Vec::new();
 
-                        async move {
-                            if cancel.is_cancelled() {
-                                return (call, Err("已取消".into()));
-                            }
+                for call in &approved_calls {
+                    let call = call.clone();
+                    let cancel = cancel.clone();
+                    let workspace = workspace.clone();
+                    let registry = registry.clone();
 
-                            info!("[Agent] 执行工具：{}", call.function.name);
-
-                            let args: Value = match serde_json::from_str(&call.function.arguments) {
-                                Ok(a) => a,
-                                Err(e) => {
-                                    return (call, Err(format!("参数解析失败：{e}")));
-                                }
-                            };
-
-                            emitter.emit(AgentEvent::ToolCall {
-                                id: &call.id,
-                                name: &call.function.name,
-                                arguments: &args,
-                            });
-
-                            let ctx = ToolContext {
-                                workspace_root: workspace,
-                                timeout_ms: timeout,
-                                dry_run: false,
-                            };
-                            let start = Instant::now();
-                            let result = registry.execute(&call.function.name, ctx, args).await;
-                            let dur = start.elapsed().as_millis() as u64;
-
-                            if result.is_error {
-                                warn!(
-                                    "工具 {} 执行失败 ({}ms)：{}",
-                                    call.function.name,
-                                    dur,
-                                    result.content.lines().next().unwrap_or(&result.content)
-                                );
-                            }
-                            debug!(
-                                "工具 {} 完成，耗时 {}ms，is_error={}",
-                                call.function.name, dur, result.is_error
-                            );
-
-                            emitter.emit(AgentEvent::ToolResult {
-                                id: &call.id,
-                                name: &call.function.name,
-                                content: &result.content,
-                                is_error: result.is_error,
-                                duration_ms: dur,
-                            });
-                            (call, Ok(result))
+                    all_futures.push(Box::pin(async move {
+                        if cancel.is_cancelled() {
+                            return (call, Err("已取消".into()));
                         }
-                    })
-                    .collect();
+                        info!("[Agent] 执行工具：{}", call.function.name);
+                        let args: Value = match serde_json::from_str(&call.function.arguments) {
+                            Ok(a) => a,
+                            Err(e) => return (call, Err(format!("参数解析失败：{e}"))),
+                        };
+                        emitter.emit(AgentEvent::ToolCall { id: &call.id, name: &call.function.name, arguments: &args });
+                        let ctx = ToolContext { workspace_root: workspace, timeout_ms: timeout, dry_run: false };
+                        let start = Instant::now();
+                        let result = registry.execute(&call.function.name, ctx, args).await;
+                        let dur = start.elapsed().as_millis() as u64;
+                        if result.is_error {
+                            warn!("工具 {} 执行失败 ({}ms)：{}", call.function.name, dur, result.content.lines().next().unwrap_or(&result.content));
+                        }
+                        emitter.emit(AgentEvent::ToolResult { id: &call.id, name: &call.function.name, content: &result.content, is_error: result.is_error, duration_ms: dur });
+                        (call, Ok(result))
+                    }));
+                }
 
-                let results = futures_util::future::join_all(futures).await;
+                let mut results = futures_util::future::join_all(all_futures).await;
+
+                // 子 Agent 在普通工具完成后顺序执行
+                // （TODO: 待 run_with_tools future Send 问题解决后统一 join_all）
+                for (call, sub_type, prompt) in pending_agents {
+                    let result = self.run_sub_agent(sub_type, &prompt, &call.id, emitter).await;
+                    emitter.emit(AgentEvent::SubAgentCompleted { id: &call.id, tool_calls: result.tool_calls, elapsed_ms: result.elapsed_ms });
+                    results.push((call, Ok(crate::tools::ToolOutput { content: result.output, is_error: result.is_error })));
+                }
                 info!("[Agent] 工具执行完成，{} 个结果", results.len());
 
                 let mut context_changed = false;
