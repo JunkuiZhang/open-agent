@@ -52,18 +52,16 @@ impl McpManager {
 
             match McpClient::connect(name, server_config).await {
                 Ok(client) => {
-                    let tools = client.tools().to_vec();
-                    for tool in &tools {
+                    let tool_count = client.tools().len();
+                    for tool in client.tools() {
                         let full_name = mcp_tool_name(name, &tool.name);
-                        tool_index.insert(
-                            full_name.clone(),
-                            (name.clone(), tool.name.clone()),
-                        );
+                        tool_index
+                            .insert(full_name.clone(), (name.clone(), tool.name.clone()));
                         tool_defs.push((full_name, tool.clone()));
                     }
                     clients.insert(name.clone(), Arc::new(Mutex::new(client)));
                     permissions.insert(name.clone(), permission);
-                    info!("MCP server '{name}' 已连接，{} 个工具", tools.len());
+                    info!("MCP server '{name}' 已连接，{tool_count} 个工具");
                 }
                 Err(e) => {
                     warn!("MCP server '{name}' 连接失败：{e}");
@@ -76,16 +74,6 @@ impl McpManager {
             permissions,
             tool_index,
             tool_defs,
-        }
-    }
-
-    /// 创建空的 manager（无 MCP server）
-    pub fn empty() -> Self {
-        Self {
-            clients: HashMap::new(),
-            permissions: HashMap::new(),
-            tool_index: HashMap::new(),
-            tool_defs: Vec::new(),
         }
     }
 

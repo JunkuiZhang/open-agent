@@ -4,6 +4,7 @@
 //! call_tool() 发送 tools/call，drop 时 kill 子进程。
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter};
@@ -27,6 +28,8 @@ pub struct McpClient {
     stdout_lines: tokio::io::Lines<BufReader<ChildStdout>>,
     /// JSON-RPC 请求 ID 计数器
     next_id: AtomicU64,
+    /// I/O 超时（秒），防止 server 挂死
+    timeout: Duration,
 }
 
 impl McpClient {
@@ -67,6 +70,7 @@ impl McpClient {
             stdin: BufWriter::new(stdin),
             stdout_lines: BufReader::new(stdout).lines(),
             next_id: AtomicU64::new(1),
+            timeout: Duration::from_secs(60),
         };
 
         // ── 握手协议 ──
@@ -160,23 +164,8 @@ impl McpClient {
 
     // ── 内部方法 ──
 
-    /// 发送 JSON-RPC 请求并等待匹配 id 的响应
-    async fn send_request(
-        &mut self,
-        method: &str,
-        params: Option<Value>,
-    ) -> Result<JsonRpcResponse, String> {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let request = JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id,
-            method: method.into(),
-            params,
-        };
-        let json = serde_json::to_string(&request)
-            .map_err(|e| format!("JSON 序列化失败：{e}"))?;
-
-        // 写入请求（newline-delimited）
+    /// 写入一行 newline-delimited JSON 到 stdin
+    async fn write_line(&mut self, json: &str) -> Result<(), String> {
         self.stdin
             .write_all(json.as_bytes())
             .await
@@ -189,39 +178,72 @@ impl McpClient {
             .flush()
             .await
             .map_err(|e| format!("flush stdin 失败：{e}"))?;
+        Ok(())
+    }
 
-        // 读取响应（可能有多行无关消息，读取直到匹配 id）
-        loop {
-            let line = self
-                .stdout_lines
-                .next_line()
-                .await
-                .map_err(|e| format!("读取 stdout 失败：{e}"))?
-                .ok_or_else(|| {
-                    format!(
-                        "MCP server '{}' stdout 已关闭（进程可能已退出）",
+    /// 发送 JSON-RPC 请求并等待匹配 id 的响应
+    async fn send_request(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+    ) -> Result<JsonRpcResponse, String> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let request = JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id,
+            method: method.into(),
+            params,
+        };
+        let json =
+            serde_json::to_string(&request).map_err(|e| format!("JSON 序列化失败：{e}"))?;
+        self.write_line(&json).await?;
+
+        // 读取响应，带超时保护（防止 server 挂死）
+        let read_future = async {
+            let mut attempts = 0u32;
+            loop {
+                attempts += 1;
+                if attempts > 100 {
+                    return Err(format!(
+                        "MCP server '{}' 在 100 行内未返回匹配的响应",
                         self.name
-                    )
-                })?;
+                    ));
+                }
+                let line = self
+                    .stdout_lines
+                    .next_line()
+                    .await
+                    .map_err(|e| format!("读取 stdout 失败：{e}"))?
+                    .ok_or_else(|| {
+                        format!(
+                            "MCP server '{}' stdout 已关闭（进程可能已退出）",
+                            self.name
+                        )
+                    })?;
 
-            let line = line.trim().to_string();
-            if line.is_empty() {
-                continue;
-            }
-
-            match serde_json::from_str::<JsonRpcResponse>(&line) {
-                Ok(response) if response.id == id => return Ok(response),
-                Ok(_other) => {
-                    // 不属于我们的响应，跳过
+                let line = line.trim();
+                if line.is_empty() {
                     continue;
                 }
-                Err(_) => {
-                    // 可能是日志输出，跳过
-                    warn!("MCP server '{}' 输出非 JSON：{}", self.name, &line[..line.len().min(120)]);
-                    continue;
+
+                match serde_json::from_str::<JsonRpcResponse>(line) {
+                    Ok(response) if response.id == id => return Ok(response),
+                    Ok(_other) => continue,
+                    Err(_) => {
+                        warn!(
+                            "MCP server '{}' 输出非 JSON：{}",
+                            self.name,
+                            &line[..line.len().min(120)]
+                        );
+                        continue;
+                    }
                 }
             }
-        }
+        };
+
+        tokio::time::timeout(self.timeout, read_future)
+            .await
+            .map_err(|_| format!("MCP server '{}' 响应超时（{}s）", self.name, self.timeout.as_secs()))?
     }
 
     /// 发送 JSON-RPC 通知（无需响应）
@@ -237,19 +259,7 @@ impl McpClient {
         });
         let json = serde_json::to_string(&notification)
             .map_err(|e| format!("JSON 序列化失败：{e}"))?;
-        self.stdin
-            .write_all(json.as_bytes())
-            .await
-            .map_err(|e| format!("写入 stdin 失败：{e}"))?;
-        self.stdin
-            .write_all(b"\n")
-            .await
-            .map_err(|e| format!("写入 stdin 换行失败：{e}"))?;
-        self.stdin
-            .flush()
-            .await
-            .map_err(|e| format!("flush stdin 失败：{e}"))?;
-        Ok(())
+        self.write_line(&json).await
     }
 }
 
