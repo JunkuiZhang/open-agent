@@ -18,8 +18,10 @@ pub struct SkillDefinition {
     /// 一句话描述（LLM 根据这个匹配意图）
     pub description: String,
     /// 工具白名单（None = 全部可用）
+    /// TODO: 引擎层在 skill 激活后根据此字段限制可用工具集
     pub allowed_tools: Option<Vec<String>>,
     /// 覆盖模型
+    /// TODO: 引擎层在 skill 激活后切换到此模型
     pub model: Option<String>,
     /// 是否隐藏（不在列表中显示）
     pub hidden: bool,
@@ -99,14 +101,12 @@ impl SkillRegistry {
     /// 生成注入到 system prompt 的 skill 列表文本
     /// 包含可见 skills 的 name + description
     pub fn list_for_prompt(&self) -> String {
-        let visible: Vec<_> = self.visible_skills().collect();
-        if visible.is_empty() {
+        let lines: Vec<String> = self
+            .visible_skills()
+            .map(|s| format!("- `{}`: {}", s.name, s.description))
+            .collect();
+        if lines.is_empty() {
             return String::new();
-        }
-
-        let mut lines: Vec<String> = Vec::new();
-        for skill in &visible {
-            lines.push(format!("- `{}`: {}", skill.name, skill.description));
         }
         lines.join("\n")
     }

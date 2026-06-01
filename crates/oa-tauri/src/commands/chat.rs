@@ -27,48 +27,9 @@ pub async fn send_message(
 ) -> Result<String, String> {
     cancel_current(state.inner());
 
-    // 获取或创建对话
-    let conv_id = conversation_id
-        .and_then(|s| Uuid::try_parse(&s).ok())
-        .unwrap_or_else(Uuid::new_v4);
-
-    // 每次 send_message 都清空上次 Agent 运行的上下文文件列表
-    if let Ok(mut files) = state.context_files.write() {
-        files.clear();
-    }
-
-    let conversation_exists = {
-        let store = state.conversation_store.read();
-        store.get(conv_id).is_some()
-    };
-
-    if !conversation_exists {
-        let title = truncate_for_title(&message, 30);
-        state
-            .conversation_store
-            .write()
-            .create(&title)
-            .map_err(|e| e.to_string())?;
-    } else {
-        // 首次消息自动生成标题（替换默认的"新对话"）
-        let mut store = state.conversation_store.write();
-        if let Some(conv) = store.get_mut(conv_id) {
-            if conv.title == "新对话" {
-                conv.title = truncate_for_title(&message, 30);
-                conv.updated_at = chrono::Utc::now();
-            }
-        }
-    }
-
-    // 追加用户消息
-    state
-        .conversation_store
-        .write()
-        .append_message(conv_id, Message::user(&message))
-        .map_err(|e| e.to_string())?;
-
-    // ── Skills：处理 /name 指令，构建 skills 映射 ──
-    let (skill_list_text, skill_injected_message, skills_map) = {
+    // ── Skills：先于对话创建处理 /help 和 /name 指令 ──
+    // /help 不创建对话，直接返回帮助文本
+    let (skill_list_text, resolved_message, skills_map) = {
         let skill_registry = state.skill_registry.read();
         let skill_list_text = skill_registry.list_for_prompt();
         let skills_map: std::collections::HashMap<String, String> = skill_registry
@@ -95,6 +56,46 @@ pub async fn send_message(
             (skill_list_text, message, skills_map)
         }
     };
+
+    // 获取或创建对话
+    let conv_id = conversation_id
+        .and_then(|s| Uuid::try_parse(&s).ok())
+        .unwrap_or_else(Uuid::new_v4);
+
+    // 每次 send_message 都清空上次 Agent 运行的上下文文件列表
+    if let Ok(mut files) = state.context_files.write() {
+        files.clear();
+    }
+
+    let conversation_exists = {
+        let store = state.conversation_store.read();
+        store.get(conv_id).is_some()
+    };
+
+    if !conversation_exists {
+        let title = truncate_for_title(&resolved_message, 30);
+        state
+            .conversation_store
+            .write()
+            .create(&title)
+            .map_err(|e| e.to_string())?;
+    } else {
+        // 首次消息自动生成标题（替换默认的"新对话"）
+        let mut store = state.conversation_store.write();
+        if let Some(conv) = store.get_mut(conv_id) {
+            if conv.title == "新对话" {
+                conv.title = truncate_for_title(&resolved_message, 30);
+                conv.updated_at = chrono::Utc::now();
+            }
+        }
+    }
+
+    // 追加用户消息
+    state
+        .conversation_store
+        .write()
+        .append_message(conv_id, Message::user(&resolved_message))
+        .map_err(|e| e.to_string())?;
 
     // 收集所有需要的数据（在 spawn 之前）
     let llm_client = {
@@ -171,7 +172,7 @@ pub async fn send_message(
 
     // 后台运行 Agent 循环（使用共享取消令牌）
     let app_handle = app.clone();
-    let msg = skill_injected_message.clone();
+    let msg = resolved_message.clone();
     let engine_cancel = cancel_token.clone();
     let active_task = state.active_task.clone();
 
