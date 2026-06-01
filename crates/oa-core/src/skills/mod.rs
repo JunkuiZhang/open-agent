@@ -76,11 +76,16 @@ impl SkillRegistry {
     }
 
     /// 加载内置 skills（编译时嵌入）
-    /// TODO: 实现 commit、review 等常用内置 skill
+    ///
+    /// 内置 skill 优先级最低，可被项目级/用户级同名 skill 覆盖。
     pub fn load_builtin(&mut self) -> usize {
-        // 预留给未来的内置 skill（如 commit、review）
-        // 内置 skill 优先级最低，可被项目级/用户级覆盖
-        0
+        let skills = builtin_skills();
+        let count = skills.len();
+        for skill in skills {
+            self.skills.retain(|s| s.name != skill.name);
+            self.skills.push(skill);
+        }
+        count
     }
 
     /// 按名称查找
@@ -115,4 +120,35 @@ impl SkillRegistry {
     pub fn all_visible(&self) -> Vec<&SkillDefinition> {
         self.visible_skills().collect()
     }
+}
+
+// ── 内置 Skills ──
+
+fn builtin_skills() -> Vec<SkillDefinition> {
+    vec![
+        SkillDefinition {
+            name: "commit".into(),
+            description: "生成规范的 git commit message 并提交".into(),
+            allowed_tools: Some(vec!["bash".into(), "read_file".into()]),
+            model: None,
+            hidden: false,
+            source_path: None,
+            body: include_str!("builtin/commit.md").into(),
+        },
+        SkillDefinition {
+            name: "review".into(),
+            description: "审查当前分支的改动，输出结构化审查报告".into(),
+            allowed_tools: Some(vec![
+                "bash".into(),
+                "read_file".into(),
+                "grep".into(),
+                "glob".into(),
+                "list_dir".into(),
+            ]),
+            model: None,
+            hidden: false,
+            source_path: None,
+            body: include_str!("builtin/review.md").into(),
+        },
+    ]
 }
