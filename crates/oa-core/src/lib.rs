@@ -11,6 +11,7 @@ pub mod error;
 pub mod llm;
 pub mod project;
 pub mod prompts;
+pub mod skills;
 pub mod tools;
 pub fn test_send() {
     fn assert_send<T: Send>() {}

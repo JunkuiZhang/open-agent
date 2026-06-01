@@ -11,6 +11,7 @@ use oa_core::agent::engine::{ContextFileEntry, EventEmitter};
 use oa_core::config::settings::AppConfig;
 use oa_core::conversation::store::ConversationStore;
 use oa_core::llm::client::LlmClient;
+use oa_core::skills::SkillRegistry;
 use oa_core::tools::ToolRegistry;
 use parking_lot::RwLock;
 use tauri::Emitter;
@@ -46,6 +47,8 @@ pub struct AppState {
     /// 待处理的计划审查通道（plan_write 后等待用户反馈）
     pub pending_plan_review:
         Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
+    /// Skills 注册表（随工作空间切换更新）
+    pub skill_registry: Arc<RwLock<SkillRegistry>>,
 }
 
 impl AppState {
@@ -66,6 +69,9 @@ impl AppState {
         if workspace_path.is_some() {
             info!("已恢复工作空间");
         }
+
+        // 加载 Skills（项目级 + 用户级）
+        let skill_registry = load_skills(workspace_path.as_deref());
 
         // 初始化全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
         let tool_registry = Arc::new(ToolRegistry::with_all_tools());
@@ -101,6 +107,7 @@ impl AppState {
             context_files: Arc::new(std::sync::RwLock::new(Vec::new())),
             pending_question: Arc::new(parking_lot::Mutex::new(None)),
             pending_plan_review: Arc::new(parking_lot::Mutex::new(None)),
+            skill_registry: Arc::new(RwLock::new(skill_registry)),
         })
     }
 
@@ -125,6 +132,47 @@ impl AppState {
             info!("LLM 客户端已重建：{}", model.model);
         }
     }
+
+    /// 重新加载 Skills（工作空间变更时调用）
+    pub fn reload_skills(&self, workspace: Option<&std::path::Path>) {
+        let registry = load_skills(workspace);
+        let count = registry.count();
+        *self.skill_registry.write() = registry;
+        info!("Skills 已重新加载，共 {count} 个");
+    }
+}
+
+/// 加载 Skills：项目级 → 用户级（项目级覆盖用户级同名 skill）
+fn load_skills(workspace: Option<&std::path::Path>) -> SkillRegistry {
+    use std::path::Path;
+    let mut registry = SkillRegistry::new();
+    registry.load_builtin();
+
+    // 用户级 skills（~/.open-agent/skills/）
+    let home: Option<std::path::PathBuf> =
+        std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).ok().map(Into::into);
+    if let Some(home) = home {
+        let user_skills = home.join(".open-agent").join("skills");
+        if user_skills.is_dir() {
+            let n = registry.load_from_dir(&user_skills);
+            if n > 0 {
+                info!("从用户目录加载了 {n} 个 skill：{}", user_skills.display());
+            }
+        }
+    }
+
+    // 项目级 skills（.open-agent/skills/），后加载以覆盖用户级
+    if let Some(ws) = workspace {
+        let proj_skills = Path::new(ws).join(".open-agent").join("skills");
+        if proj_skills.is_dir() {
+            let n = registry.load_from_dir(&proj_skills);
+            if n > 0 {
+                info!("从项目加载了 {n} 个 skill：{}", proj_skills.display());
+            }
+        }
+    }
+
+    registry
 }
 
 /// 通过 Tauri AppHandle 发射事件的 EventEmitter 实现

@@ -130,6 +130,13 @@ export async function executeTool(
   return invoke("execute_tool", { name, args });
 }
 
+/** 列出所有可用 Skills */
+export async function listSkills(): Promise<
+  { name: string; description: string; allowedTools?: string[]; model?: string; sourcePath?: string }[]
+> {
+  return invoke("list_skills");
+}
+
 // ── 工作空间命令 ────────────────────────────────────────────
 
 /** 设置工作空间路径 */

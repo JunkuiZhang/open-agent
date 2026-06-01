@@ -66,6 +66,7 @@ pub fn set_workspace(
         }
     }
 
+    state.reload_skills(Some(&p));
     *state.workspace_path.write() = Some(p);
     info!("工作空间已设置为：{path}");
 

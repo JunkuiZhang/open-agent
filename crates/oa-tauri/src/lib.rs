@@ -51,6 +51,7 @@ pub fn run() {
             commands::chat::read_plan_file,
             commands::chat::review_plan,
             commands::chat::get_tasks,
+            commands::chat::list_skills,
             commands::config::get_config,
             commands::config::update_config,
             commands::project::get_project_context,

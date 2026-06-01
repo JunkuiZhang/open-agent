@@ -67,6 +67,31 @@ pub async fn send_message(
         .append_message(conv_id, Message::user(&message))
         .map_err(|e| e.to_string())?;
 
+    // ── Skills：处理 /name 指令 ──
+    let (skill_list_text, skill_injected_message, skill_used) = {
+        let skill_registry = state.skill_registry.read();
+        let skill_list_text = skill_registry.list_for_prompt();
+        if let Some(skill_name) = message.strip_prefix('/') {
+            let skill_name = skill_name.trim();
+            if skill_name == "help" {
+                // /help — 返回可用 skills 列表
+                let help_text = build_skill_help(&skill_registry);
+                return Ok(help_text);
+            } else if let Some(skill) = skill_registry.find(skill_name) {
+                // 匹配到的 skill：将 body 注入到消息前
+                let injected = format!(
+                    "[技能已激活：{}]\n\n{}\n\n---\n用户消息：\n{}",
+                    skill.name, skill.body, message
+                );
+                (skill_list_text, injected, true)
+            } else {
+                (skill_list_text, message, false)
+            }
+        } else {
+            (skill_list_text, message, false)
+        }
+    };
+
     // 收集所有需要的数据（在 spawn 之前）
     let llm_client = {
         let guard = state.llm_client.read();
@@ -113,6 +138,7 @@ pub async fn send_message(
             workspace.as_deref(),
             &resolved_permission_mode,
             &model.name,
+            &skill_list_text,
         );
 
         let ac = AgentConfig {
@@ -140,7 +166,8 @@ pub async fn send_message(
 
     // 后台运行 Agent 循环（使用共享取消令牌）
     let app_handle = app.clone();
-    let msg = message.clone();
+    let msg = skill_injected_message.clone();
+    let _skill_used = skill_used;
     let engine_cancel = cancel_token.clone();
     let active_task = state.active_task.clone();
 
@@ -487,12 +514,13 @@ fn inject_platform_info(prompt: &mut String) {
     ));
 }
 
-/// 构建系统提示词：基础提示 + 日期 + 平台信息 + 项目文档 + 工作空间上下文
+/// 构建系统提示词：基础提示 + 日期 + 平台信息 + 项目文档 + 工作空间上下文 + Skills
 fn build_system_prompt(
     base_prompt: &str,
     workspace: Option<&std::path::Path>,
     permission_mode: &oa_core::config::settings::PermissionMode,
     model_name: &str,
+    skill_list: &str,
 ) -> String {
     let mut prompt = base_prompt.to_string();
 
@@ -514,6 +542,14 @@ fn build_system_prompt(
 
     inject_date(&mut prompt);
     inject_platform_info(&mut prompt);
+
+    // 注入 Skills 列表
+    if !skill_list.is_empty() {
+        prompt.push_str(&format!(
+            "\n\n## 可用技能 (Skills)\n\n用户已定义以下可调用技能。\
+使用方式：用户输入 /<name> 显式调用，或当用户意图匹配某个技能的描述时，主动建议用户使用。\n\n{skill_list}"
+        ));
+    }
 
     match workspace {
         Some(ws) if ws.exists() => {
@@ -716,4 +752,40 @@ pub async fn get_tasks(
         return Ok(Vec::new());
     };
     oa_core::tools::load_tasks(&ws)
+}
+
+/// 列出所有可用 Skills
+#[tauri::command]
+pub async fn list_skills(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, String> {
+    let registry = state.skill_registry.read();
+    Ok(registry
+        .all_visible()
+        .iter()
+        .map(|s| {
+            serde_json::json!({
+                "name": s.name,
+                "description": s.description,
+                "allowedTools": s.allowed_tools,
+                "model": s.model,
+                "sourcePath": s.source_path.as_ref().map(|p| p.display().to_string()),
+            })
+        })
+        .collect())
+}
+
+/// 生成 /help 文本
+fn build_skill_help(registry: &oa_core::skills::SkillRegistry) -> String {
+    let visible = registry.all_visible();
+    if visible.is_empty() {
+        return "当前没有可用的技能 (skills)。\n\n\
+在 .open-agent/skills/ 目录下创建 .md 文件来定义技能。\
+格式参见 docs/SKILLS_DESIGN.md。".to_string();
+    }
+
+    let mut lines = vec!["## 可用技能 (Skills)\n".to_string()];
+    for skill in &visible {
+        lines.push(format!("- `{}` — {}", skill.name, skill.description));
+    }
+    lines.push("\n输入 `/<name>` 来调用技能。".to_string());
+    lines.join("\n")
 }
