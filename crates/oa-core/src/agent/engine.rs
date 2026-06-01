@@ -21,6 +21,7 @@ use crate::error::AgentError;
 use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
+use crate::mcp::{McpManager, McpPermission};
 use crate::tools::{ToolContext, ToolRegistry};
 
 /// Agent 事件枚举 — 消除 trait 方法膨胀，新增事件类型只需加 variant
@@ -178,6 +179,8 @@ pub struct AgentEngine {
     pub(crate) pending_question: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
     pub(crate) pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
     pub(crate) context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
+    /// MCP 连接管理器（None = 未配置或未连接任何 server）
+    pub(crate) mcp_manager: Option<Arc<McpManager>>,
 }
 
 impl AgentEngine {
@@ -195,6 +198,7 @@ impl AgentEngine {
         pending_question: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
+        mcp_manager: Option<Arc<McpManager>>,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
@@ -211,6 +215,7 @@ impl AgentEngine {
             pending_question,
             pending_plan_review,
             context_files,
+            mcp_manager,
         }
     }
 
@@ -230,6 +235,7 @@ impl AgentEngine {
         pending_question: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
+        mcp_manager: Option<Arc<McpManager>>,
     ) -> Self {
         Self {
             conversation_id,
@@ -246,6 +252,7 @@ impl AgentEngine {
             pending_question,
             pending_plan_review,
             context_files,
+            mcp_manager,
         }
     }
 
@@ -496,11 +503,29 @@ impl AgentEngine {
         self.history.push(ChatMessage::user(&user_message));
 
         // 获取可用工具定义
-        let tool_defs_openai: Vec<ToolDef> = if let Some(tools) = override_tools {
+        let mut tool_defs_openai: Vec<ToolDef> = if let Some(tools) = override_tools {
             tools.to_vec()
         } else {
             Self::to_openai_tools(&self.tool_registry.all_definitions())
         };
+
+        // 注入 MCP 工具定义
+        if let Some(ref mcp) = self.mcp_manager {
+            for (full_name, tool_def) in mcp.all_tool_defs() {
+                tool_defs_openai.push(ToolDef {
+                    type_: "function".into(),
+                    function: crate::llm::types::ToolFunctionDef {
+                        name: full_name.clone(),
+                        description: tool_def
+                            .description
+                            .clone()
+                            .unwrap_or_else(|| full_name.clone()),
+                        parameters: tool_def.input_schema.clone(),
+                    },
+                });
+            }
+        }
+
         let tools = if tool_defs_openai.is_empty() {
             None
         } else {
@@ -812,6 +837,91 @@ impl AgentEngine {
                             .push(ChatMessage::tool(call.id.clone(), answer_text, false));
                         tool_calls_count += 1;
                         continue;
+                    }
+
+                    // ── MCP 工具：路由到 MCP manager ──
+                    if call.function.name.starts_with(crate::mcp::MCP_PREFIX) {
+                        let mcp = self.mcp_manager.clone();
+                        if let Some(mcp) = mcp {
+                            let permission = mcp
+                                .check_permission(&call.function.name)
+                                .unwrap_or(McpPermission::Ask);
+
+                            match permission {
+                                McpPermission::Deny => {
+                                    info!(
+                                        "MCP 工具被 deny 拒绝：{}",
+                                        call.function.name
+                                    );
+                                    self.history.push(ChatMessage::tool(
+                                        call.id.clone(),
+                                        format!("MCP 工具 {} 已被管理员禁用", call.function.name),
+                                        true,
+                                    ));
+                                    continue;
+                                }
+                                McpPermission::Ask => {
+                                    let args = Self::parse_tool_args(call);
+                                    if !self
+                                        .request_approval(
+                                            &call.function.name,
+                                            &args,
+                                            None,
+                                            emitter.clone(),
+                                        )
+                                        .await
+                                    {
+                                        info!("用户拒绝了 MCP 工具：{}", call.function.name);
+                                        self.history.push(ChatMessage::tool(
+                                            call.id.clone(),
+                                            "用户拒绝了此 MCP 工具调用".into(),
+                                            true,
+                                        ));
+                                        tool_calls_count += 1;
+                                        continue;
+                                    }
+                                }
+                                McpPermission::Allow => {
+                                    // 自动通过
+                                }
+                            }
+
+                            let start = Instant::now();
+                            let args = Self::parse_tool_args(call);
+                            let tool_name = call.function.name.clone();
+                            match mcp.execute(&tool_name, args).await {
+                                Ok(result) => {
+                                    let dur = start.elapsed().as_millis() as u64;
+                                    info!(
+                                        "MCP 工具 {} 完成 ({}ms)",
+                                        tool_name, dur
+                                    );
+                                    self.history.push(ChatMessage::tool(
+                                        call.id.clone(),
+                                        result,
+                                        false,
+                                    ));
+                                }
+                                Err(e) => {
+                                    warn!("MCP 工具 {} 执行失败：{e}", tool_name);
+                                    self.history.push(ChatMessage::tool(
+                                        call.id.clone(),
+                                        e,
+                                        true,
+                                    ));
+                                }
+                            }
+                            tool_calls_count += 1;
+                            continue;
+                        } else {
+                            // 无 MCP manager
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "MCP 服务未配置或未连接".into(),
+                                true,
+                            ));
+                            continue;
+                        }
                     }
 
                     // ── plan_write：Plan 模式下阻塞等审查，其他模式直接写入 ──
@@ -1226,6 +1336,7 @@ impl AgentEngine {
                         pending_question: self.pending_question.clone(),
                         pending_plan_review: self.pending_plan_review.clone(),
                         context_files: self.context_files.clone(),
+                        mcp_manager: None,
                     };
 
                     let call_id = call.id.clone();

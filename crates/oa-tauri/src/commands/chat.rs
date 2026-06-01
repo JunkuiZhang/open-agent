@@ -190,6 +190,12 @@ pub async fn send_message(
             .unwrap_or_default()
     };
 
+    let mcp_manager = state
+        .mcp_manager
+        .read()
+        .expect("mcp_manager lock")
+        .clone();
+
     let task_handle = tokio::spawn(async move {
         let mut engine = if conv_history.is_empty() {
             oa_core::agent::engine::AgentEngine::new(
@@ -203,6 +209,7 @@ pub async fn send_message(
                 question_channel,
                 plan_review_channel,
                 context_files,
+                mcp_manager,
             )
         } else {
             oa_core::agent::engine::AgentEngine::with_conversation(
@@ -218,6 +225,7 @@ pub async fn send_message(
                 question_channel,
                 plan_review_channel,
                 context_files,
+                mcp_manager,
             )
         };
 

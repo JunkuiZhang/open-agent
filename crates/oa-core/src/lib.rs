@@ -9,6 +9,7 @@ pub mod config;
 pub mod conversation;
 pub mod error;
 pub mod llm;
+pub mod mcp;
 pub mod project;
 pub mod prompts;
 pub mod skills;

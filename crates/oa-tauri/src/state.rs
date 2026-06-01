@@ -11,6 +11,7 @@ use oa_core::agent::engine::{ContextFileEntry, EventEmitter};
 use oa_core::config::settings::AppConfig;
 use oa_core::conversation::store::ConversationStore;
 use oa_core::llm::client::LlmClient;
+use oa_core::mcp::McpManager;
 use oa_core::skills::SkillRegistry;
 use oa_core::tools::ToolRegistry;
 use parking_lot::RwLock;
@@ -49,6 +50,8 @@ pub struct AppState {
         Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<serde_json::Value>>>>,
     /// Skills 注册表（随工作空间切换更新）
     pub skill_registry: Arc<RwLock<SkillRegistry>>,
+    /// MCP 连接管理器（None = 未配置或未连接任何 server）
+    pub mcp_manager: Arc<std::sync::RwLock<Option<Arc<McpManager>>>>,
 }
 
 impl AppState {
@@ -108,6 +111,7 @@ impl AppState {
             pending_question: Arc::new(parking_lot::Mutex::new(None)),
             pending_plan_review: Arc::new(parking_lot::Mutex::new(None)),
             skill_registry: Arc::new(RwLock::new(skill_registry)),
+            mcp_manager: Arc::new(std::sync::RwLock::new(None)),
         })
     }
 

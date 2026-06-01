@@ -67,6 +67,21 @@ pub fn set_workspace(
     }
 
     state.reload_skills(Some(&p));
+
+    // 异步加载 MCP 配置（避免阻塞 workspace 切换响应）
+    let mcp_state = state.mcp_manager.clone();
+    let p_clone = p.clone();
+    tokio::spawn(async move {
+        let config = oa_core::mcp::load_mcp_config(Some(&p_clone));
+        let mcp = oa_core::mcp::McpManager::from_config(&config).await;
+        if mcp.is_empty() {
+            *mcp_state.write().expect("mcp_manager lock") = None;
+        } else {
+            info!("MCP 已初始化");
+            *mcp_state.write().expect("mcp_manager lock") = Some(std::sync::Arc::new(mcp));
+        }
+    });
+
     *state.workspace_path.write() = Some(p);
     info!("工作空间已设置为：{path}");
 
