@@ -5,6 +5,7 @@
 //! AppConfig 使用 #[serde(try_from = "AppConfigRaw")] 反序列化，
 //! 旧格式（无 models/agents 字段）在反序列化时自动迁移，无需调用者处理。
 
+use crate::hooks::dispatcher::HooksConfig;
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +27,9 @@ pub struct AppConfig {
     pub features: FeatureFlags,
     pub models: Vec<ModelProfile>,
     pub agents: Vec<AgentProfile>,
+    /// Hooks 配置
+    #[serde(default)]
+    pub hooks: HooksConfig,
 }
 
 /// 反序列化中间结构体（字段可选，用于兼容旧格式）
@@ -40,6 +44,8 @@ struct AppConfigRaw {
     models: Vec<ModelProfile>,
     #[serde(default)]
     agents: Vec<AgentProfile>,
+    #[serde(default)]
+    hooks: HooksConfig,
 }
 
 impl TryFrom<AppConfigRaw> for AppConfig {
@@ -94,6 +100,7 @@ impl TryFrom<AppConfigRaw> for AppConfig {
             features: raw.features,
             models,
             agents,
+            hooks: raw.hooks,
         })
     }
 }
@@ -224,6 +231,7 @@ impl Default for AppConfig {
             features: FeatureFlags::default(),
             models: vec![ModelProfile::default_model()],
             agents: vec![AgentProfile::default_agent()],
+            hooks: HooksConfig::default(),
         }
     }
 }

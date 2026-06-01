@@ -21,6 +21,7 @@ use crate::error::AgentError;
 use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
+use crate::hooks::{HookContext, HookDispatcher, HookEvent, HookOutcome};
 use crate::mcp::{McpManager, McpPermission};
 use crate::tools::{ToolContext, ToolRegistry};
 
@@ -181,6 +182,8 @@ pub struct AgentEngine {
     pub(crate) context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     /// MCP 连接管理器（None = 未配置或未连接任何 server）
     pub(crate) mcp_manager: Option<Arc<McpManager>>,
+    /// Hook 分发器
+    pub(crate) hook_dispatcher: Arc<HookDispatcher>,
 }
 
 impl AgentEngine {
@@ -199,6 +202,7 @@ impl AgentEngine {
         pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
         mcp_manager: Option<Arc<McpManager>>,
+        hook_dispatcher: Arc<HookDispatcher>,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
@@ -216,6 +220,7 @@ impl AgentEngine {
             pending_plan_review,
             context_files,
             mcp_manager,
+            hook_dispatcher,
         }
     }
 
@@ -236,6 +241,7 @@ impl AgentEngine {
         pending_plan_review: Arc<parking_lot::Mutex<Option<oneshot::Sender<Value>>>>,
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
         mcp_manager: Option<Arc<McpManager>>,
+        hook_dispatcher: Arc<HookDispatcher>,
     ) -> Self {
         Self {
             conversation_id,
@@ -253,6 +259,7 @@ impl AgentEngine {
             pending_plan_review,
             context_files,
             mcp_manager,
+            hook_dispatcher,
         }
     }
 
@@ -1243,6 +1250,9 @@ impl AgentEngine {
                     let workspace = workspace.clone();
                     let registry = registry.clone();
                     let emitter = emitter.clone();
+                    let hook_dispatcher = self.hook_dispatcher.clone();
+                    let llm_client = self.llm_client.clone();
+                    let workspace_root = self.workspace_root.clone();
 
                     all_futures.push(Box::pin(async move {
                         if cancel.is_cancelled() {
@@ -1253,6 +1263,34 @@ impl AgentEngine {
                             Ok(a) => a,
                             Err(e) => return (call, Err(format!("参数解析失败：{e}"))),
                         };
+
+                        // ── PreToolUse hook ──
+                        {
+                            let hook_ctx = HookContext {
+                                event: HookEvent::PreToolUse,
+                                tool_name: Some(call.function.name.clone()),
+                                tool_args: Some(args.clone()),
+                                tool_result: None,
+                                tool_is_error: false,
+                                user_message: None,
+                                workspace_root: Some(workspace_root.clone()),
+                            };
+                            let outcomes = hook_dispatcher
+                                .dispatch(HookEvent::PreToolUse, &hook_ctx, Some(&llm_client))
+                                .await;
+                            for outcome in outcomes {
+                                if let HookOutcome::Block { reason } = outcome {
+                                    return (
+                                        call.clone(),
+                                        Ok(crate::tools::ToolOutput {
+                                            content: format!("PreToolUse hook 拒绝：{reason}"),
+                                            is_error: true,
+                                        }),
+                                    );
+                                }
+                            }
+                        }
+
                         emitter.emit(AgentEvent::ToolCall {
                             id: &call.id,
                             name: &call.function.name,
@@ -1265,6 +1303,23 @@ impl AgentEngine {
                         };
                         let start = Instant::now();
                         let result = registry.execute(&call.function.name, ctx, args).await;
+
+                        // ── PostToolUse hook ──
+                        {
+                            let hook_ctx = HookContext {
+                                event: HookEvent::PostToolUse,
+                                tool_name: Some(call.function.name.clone()),
+                                tool_args: Some(serde_json::from_str(&call.function.arguments).unwrap_or_default()),
+                                tool_result: Some(result.content.clone()),
+                                tool_is_error: result.is_error,
+                                user_message: None,
+                                workspace_root: Some(workspace_root),
+                            };
+                            hook_dispatcher
+                                .dispatch(HookEvent::PostToolUse, &hook_ctx, Some(&llm_client))
+                                .await;
+                        }
+
                         let dur = start.elapsed().as_millis() as u64;
                         if result.is_error {
                             warn!(
@@ -1337,6 +1392,7 @@ impl AgentEngine {
                         pending_plan_review: self.pending_plan_review.clone(),
                         context_files: self.context_files.clone(),
                         mcp_manager: None,
+                        hook_dispatcher: self.hook_dispatcher.clone(),
                     };
 
                     let call_id = call.id.clone();

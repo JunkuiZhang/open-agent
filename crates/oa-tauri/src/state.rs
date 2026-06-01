@@ -11,6 +11,7 @@ use oa_core::agent::engine::{ContextFileEntry, EventEmitter};
 use oa_core::config::settings::AppConfig;
 use oa_core::conversation::store::ConversationStore;
 use oa_core::llm::client::LlmClient;
+use oa_core::hooks::HookDispatcher;
 use oa_core::mcp::McpManager;
 use oa_core::skills::SkillRegistry;
 use oa_core::tools::ToolRegistry;
@@ -52,6 +53,8 @@ pub struct AppState {
     pub skill_registry: Arc<RwLock<SkillRegistry>>,
     /// MCP 连接管理器（None = 未配置或未连接任何 server）
     pub mcp_manager: Arc<std::sync::RwLock<Option<Arc<McpManager>>>>,
+    /// Hook 分发器
+    pub hook_dispatcher: Arc<HookDispatcher>,
 }
 
 impl AppState {
@@ -75,6 +78,9 @@ impl AppState {
 
         // 加载 Skills（项目级 + 用户级）
         let skill_registry = load_skills(workspace_path.as_deref());
+
+        // 构建 Hook 分发器
+        let hook_dispatcher = Arc::new(HookDispatcher::from_config(&config.hooks));
 
         // 初始化全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
         let tool_registry = Arc::new(ToolRegistry::with_all_tools());
@@ -112,6 +118,7 @@ impl AppState {
             pending_plan_review: Arc::new(parking_lot::Mutex::new(None)),
             skill_registry: Arc::new(RwLock::new(skill_registry)),
             mcp_manager: Arc::new(std::sync::RwLock::new(None)),
+            hook_dispatcher,
         })
     }
 

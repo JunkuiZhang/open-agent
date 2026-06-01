@@ -195,6 +195,23 @@ pub async fn send_message(
         .read()
         .expect("mcp_manager lock")
         .clone();
+    let hook_dispatcher = state.hook_dispatcher.clone();
+
+    // ── SessionStart hook ──
+    {
+        let ctx = oa_core::hooks::HookContext {
+            event: oa_core::hooks::HookEvent::SessionStart,
+            tool_name: None,
+            tool_args: None,
+            tool_result: None,
+            tool_is_error: false,
+            user_message: Some(resolved_message.clone()),
+            workspace_root: workspace.clone(),
+        };
+        hook_dispatcher
+            .dispatch(oa_core::hooks::HookEvent::SessionStart, &ctx, Some(&llm_client))
+            .await;
+    }
 
     let task_handle = tokio::spawn(async move {
         let mut engine = if conv_history.is_empty() {
@@ -210,6 +227,7 @@ pub async fn send_message(
                 plan_review_channel,
                 context_files,
                 mcp_manager,
+                hook_dispatcher,
             )
         } else {
             oa_core::agent::engine::AgentEngine::with_conversation(
@@ -226,6 +244,7 @@ pub async fn send_message(
                 plan_review_channel,
                 context_files,
                 mcp_manager,
+                hook_dispatcher,
             )
         };
 
