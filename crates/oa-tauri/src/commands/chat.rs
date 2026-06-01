@@ -197,6 +197,22 @@ pub async fn send_message(
         .clone();
     let hook_dispatcher = state.hook_dispatcher.clone();
 
+    // ── UserPromptSubmit hook ──
+    {
+        let ctx = oa_core::hooks::HookContext {
+            event: oa_core::hooks::HookEvent::UserPromptSubmit,
+            tool_name: None,
+            tool_args: None,
+            tool_result: None,
+            tool_is_error: false,
+            user_message: Some(resolved_message.clone()),
+            workspace_root: workspace.clone(),
+        };
+        hook_dispatcher
+            .dispatch(oa_core::hooks::HookEvent::UserPromptSubmit, &ctx, Some(&llm_client))
+            .await;
+    }
+
     // ── SessionStart hook ──
     {
         let ctx = oa_core::hooks::HookContext {

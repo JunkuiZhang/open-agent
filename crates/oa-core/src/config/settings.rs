@@ -5,7 +5,7 @@
 //! AppConfig 使用 #[serde(try_from = "AppConfigRaw")] 反序列化，
 //! 旧格式（无 models/agents 字段）在反序列化时自动迁移，无需调用者处理。
 
-use crate::hooks::dispatcher::HooksConfig;
+use crate::hooks::HooksConfig;
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 

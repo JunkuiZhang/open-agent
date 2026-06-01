@@ -1,7 +1,9 @@
 //! Hooks 系统类型定义。
 
-use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
 
 // ── Hook 配置 ──
 
@@ -35,6 +37,44 @@ fn default_timeout() -> u64 {
 pub enum HookType {
     Command,
     Prompt,
+}
+
+/// Hook 配置（挂载在 AppConfig.hooks）
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HooksConfig {
+    #[serde(rename = "PreToolUse", default)]
+    pub pre_tool_use: Vec<HookDefinition>,
+    #[serde(rename = "PostToolUse", default)]
+    pub post_tool_use: Vec<HookDefinition>,
+    #[serde(rename = "UserPromptSubmit", default)]
+    pub user_prompt_submit: Vec<HookDefinition>,
+    #[serde(rename = "SessionStart", default)]
+    pub session_start: Vec<HookDefinition>,
+    #[serde(rename = "Notification", default)]
+    pub notification: Vec<HookDefinition>,
+}
+
+impl HooksConfig {
+    /// 构建事件 → hook 列表的分发映射
+    pub(crate) fn to_map(&self) -> HashMap<HookEvent, Vec<HookDefinition>> {
+        let mut map = HashMap::new();
+        if !self.pre_tool_use.is_empty() {
+            map.insert(HookEvent::PreToolUse, self.pre_tool_use.clone());
+        }
+        if !self.post_tool_use.is_empty() {
+            map.insert(HookEvent::PostToolUse, self.post_tool_use.clone());
+        }
+        if !self.user_prompt_submit.is_empty() {
+            map.insert(HookEvent::UserPromptSubmit, self.user_prompt_submit.clone());
+        }
+        if !self.session_start.is_empty() {
+            map.insert(HookEvent::SessionStart, self.session_start.clone());
+        }
+        if !self.notification.is_empty() {
+            map.insert(HookEvent::Notification, self.notification.clone());
+        }
+        map
+    }
 }
 
 // ── 事件枚举 ──

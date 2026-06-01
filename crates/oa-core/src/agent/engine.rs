@@ -1278,7 +1278,7 @@ impl AgentEngine {
                             let outcomes = hook_dispatcher
                                 .dispatch(HookEvent::PreToolUse, &hook_ctx, Some(&llm_client))
                                 .await;
-                            for outcome in outcomes {
+                            for outcome in &outcomes {
                                 if let HookOutcome::Block { reason } = outcome {
                                     return (
                                         call.clone(),
@@ -1287,6 +1287,12 @@ impl AgentEngine {
                                             is_error: true,
                                         }),
                                     );
+                                }
+                            }
+                            // Context 仅日志记录（工具尚未执行，无法注入结果）
+                            for outcome in &outcomes {
+                                if let HookOutcome::Context { content } = outcome {
+                                    info!("PreToolUse hook 上下文：{}", content);
                                 }
                             }
                         }
@@ -1302,7 +1308,7 @@ impl AgentEngine {
                             dry_run: false,
                         };
                         let start = Instant::now();
-                        let result = registry.execute(&call.function.name, ctx, args).await;
+                        let mut result = registry.execute(&call.function.name, ctx, args).await;
 
                         // ── PostToolUse hook ──
                         {
@@ -1315,9 +1321,16 @@ impl AgentEngine {
                                 user_message: None,
                                 workspace_root: Some(workspace_root),
                             };
-                            hook_dispatcher
+                            let outcomes = hook_dispatcher
                                 .dispatch(HookEvent::PostToolUse, &hook_ctx, Some(&llm_client))
                                 .await;
+                            // Context 附加到工具结果末尾
+                            for outcome in outcomes {
+                                if let HookOutcome::Context { content } = outcome {
+                                    result.content.push_str("\n\n[Hook] ");
+                                    result.content.push_str(&content);
+                                }
+                            }
                         }
 
                         let dur = start.elapsed().as_millis() as u64;
