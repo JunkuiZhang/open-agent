@@ -44,6 +44,7 @@ impl ToolRegistry {
         reg.register(super::task_tracker::ManageTodoListTool::new());
         reg.register(super::plan_write::PlanWriteTool::new());
         reg.register(super::agent::AgentTool::new());
+        reg.register(super::skill::SkillTool::new());
         reg
     }
 
@@ -63,6 +64,7 @@ impl ToolRegistry {
         reg.register(super::task_tracker::ManageTodoListTool::new());
         reg.register(super::plan_write::PlanWriteTool::new());
         reg.register(super::agent::AgentTool::new());
+        reg.register(super::skill::SkillTool::new());
         reg
     }
 

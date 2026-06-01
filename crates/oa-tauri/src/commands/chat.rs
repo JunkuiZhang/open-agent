@@ -67,28 +67,32 @@ pub async fn send_message(
         .append_message(conv_id, Message::user(&message))
         .map_err(|e| e.to_string())?;
 
-    // ── Skills：处理 /name 指令 ──
-    let (skill_list_text, skill_injected_message, skill_used) = {
+    // ── Skills：处理 /name 指令，构建 skills 映射 ──
+    let (skill_list_text, skill_injected_message, skills_map) = {
         let skill_registry = state.skill_registry.read();
         let skill_list_text = skill_registry.list_for_prompt();
+        let skills_map: std::collections::HashMap<String, String> = skill_registry
+            .all_visible()
+            .iter()
+            .map(|s| (s.name.clone(), s.body.clone()))
+            .collect();
+
         if let Some(skill_name) = message.strip_prefix('/') {
             let skill_name = skill_name.trim();
             if skill_name == "help" {
-                // /help — 返回可用 skills 列表
-                let help_text = build_skill_help(&skill_registry);
-                return Ok(help_text);
+                return Ok(build_skill_help(&skill_registry));
             } else if let Some(skill) = skill_registry.find(skill_name) {
-                // 匹配到的 skill：将 body 注入到消息前
+                info!("Skill 已激活（显式）：{}", skill_name);
                 let injected = format!(
                     "[技能已激活：{}]\n\n{}\n\n---\n用户消息：\n{}",
                     skill.name, skill.body, message
                 );
-                (skill_list_text, injected, true)
+                (skill_list_text, injected, skills_map)
             } else {
-                (skill_list_text, message, false)
+                (skill_list_text, message, skills_map)
             }
         } else {
-            (skill_list_text, message, false)
+            (skill_list_text, message, skills_map)
         }
     };
 
@@ -149,6 +153,7 @@ pub async fn send_message(
             temperature: model.temperature,
             permission_mode: resolved_permission_mode,
             reasoning_effort: model.reasoning_effort.clone(),
+            skills: skills_map,
         };
         let cc = ContextConfig {
             window_size: model.context_window,
@@ -167,7 +172,6 @@ pub async fn send_message(
     // 后台运行 Agent 循环（使用共享取消令牌）
     let app_handle = app.clone();
     let msg = skill_injected_message.clone();
-    let _skill_used = skill_used;
     let engine_cancel = cancel_token.clone();
     let active_task = state.active_task.clone();
 

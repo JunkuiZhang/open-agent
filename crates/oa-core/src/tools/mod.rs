@@ -13,6 +13,7 @@ pub mod list_dir;
 pub mod plan_write;
 pub mod project_context;
 pub mod read_file;
+pub mod skill;
 pub mod task_tracker;
 pub mod web_fetch;
 pub mod web_search;

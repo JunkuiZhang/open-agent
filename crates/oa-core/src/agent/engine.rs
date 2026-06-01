@@ -912,6 +912,51 @@ impl AgentEngine {
                         continue;
                     }
 
+                    // ── skill：激活技能，注入 body ──
+                    if call.function.name == "skill" {
+                        let args = Self::parse_tool_args(call);
+                        let skill_name = args
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+
+                        if skill_name.is_empty() {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "skill 工具缺少必填参数：name".into(),
+                                true,
+                            ));
+                            continue;
+                        }
+
+                        let body = self.agent_config.skills.get(skill_name);
+                        match body {
+                            Some(body) => {
+                                info!("[Agent] Skill 已激活：{skill_name}");
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    format!("技能「{skill_name}」已激活。按以下指令执行：\n\n{body}"),
+                                    false,
+                                ));
+                            }
+                            None => {
+                                warn!("[Agent] Skill 未找到：{skill_name}");
+                                let available: Vec<&str> =
+                                    self.agent_config.skills.keys().map(|s| s.as_str()).collect();
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    format!(
+                                        "未找到技能「{skill_name}」。可用技能：{}",
+                                        available.join("、")
+                                    ),
+                                    true,
+                                ));
+                            }
+                        }
+                        tool_calls_count += 1;
+                        continue;
+                    }
+
                     // ── agent：收集到 pending_agents，稍后并行执行 ──
                     if call.function.name == "agent" {
                         let args = Self::parse_tool_args(call);

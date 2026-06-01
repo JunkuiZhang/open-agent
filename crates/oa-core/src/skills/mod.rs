@@ -73,9 +73,11 @@ impl SkillRegistry {
         count
     }
 
-    /// 加载内置 skills（编译时嵌入，暂无）
+    /// 加载内置 skills（编译时嵌入）
+    /// TODO: 实现 commit、review 等常用内置 skill
     pub fn load_builtin(&mut self) -> usize {
-        // 预留给未来的内置 skill
+        // 预留给未来的内置 skill（如 commit、review）
+        // 内置 skill 优先级最低，可被项目级/用户级覆盖
         0
     }
 
@@ -86,13 +88,18 @@ impl SkillRegistry {
 
     /// 获取所有非隐藏 skill 的数量
     pub fn count(&self) -> usize {
-        self.skills.len()
+        self.visible_skills().count()
+    }
+
+    /// 迭代所有可见（非隐藏）的 skill
+    pub fn visible_skills(&self) -> impl Iterator<Item = &SkillDefinition> {
+        self.skills.iter().filter(|s| !s.hidden)
     }
 
     /// 生成注入到 system prompt 的 skill 列表文本
     /// 包含可见 skills 的 name + description
     pub fn list_for_prompt(&self) -> String {
-        let visible: Vec<_> = self.skills.iter().filter(|s| !s.hidden).collect();
+        let visible: Vec<_> = self.visible_skills().collect();
         if visible.is_empty() {
             return String::new();
         }
@@ -104,8 +111,8 @@ impl SkillRegistry {
         lines.join("\n")
     }
 
-    /// 获取所有可见 skills 的摘要（用于 /help）
+    /// 获取所有可见 skills（用于 /help）
     pub fn all_visible(&self) -> Vec<&SkillDefinition> {
-        self.skills.iter().filter(|s| !s.hidden).collect()
+        self.visible_skills().collect()
     }
 }

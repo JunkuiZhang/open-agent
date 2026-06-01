@@ -198,6 +198,9 @@ pub struct AgentConfig {
     /// DeepSeek 推理深度（high / max）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<ReasoningEffort>,
+    /// Skill name → body 映射（运行时注入，非持久化）
+    #[serde(skip)]
+    pub skills: std::collections::HashMap<String, String>,
 }
 
 /// 功能开关
@@ -257,6 +260,7 @@ impl Default for AgentConfig {
             max_tokens: 4096,
             temperature: 0.7,
             reasoning_effort: None,
+            skills: std::collections::HashMap::new(),
         }
     }
 }

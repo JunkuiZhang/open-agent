@@ -51,10 +51,11 @@ pub fn parse_skill_file(content: &str) -> Result<SkillDefinition, String> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let (key, value) = line
-            .split_once(':')
-            .ok_or_else(|| format!("无效的 frontmatter 行：{line}"))?;
-        let value = value.trim();
+        let colon = line
+            .find(':')
+            .ok_or_else(|| format!("无效的 frontmatter 行（缺少冒号）：{line}"))?;
+        let key = &line[..colon];
+        let value = line[colon + 1..].trim();
         match key.trim() {
             "name" => name = value.to_string(),
             "description" => description = value.to_string(),
@@ -159,5 +160,20 @@ description: test
 ---
 body";
         assert!(parse_skill_file(content).is_err());
+    }
+
+    #[test]
+    fn test_description_with_colon() {
+        let content = "\
+---
+name: test
+description: 使用 agent 工具，调用多个子 Agent 并行处理
+---
+body";
+        let skill = parse_skill_file(content).unwrap();
+        assert_eq!(
+            skill.description,
+            "使用 agent 工具，调用多个子 Agent 并行处理"
+        );
     }
 }
