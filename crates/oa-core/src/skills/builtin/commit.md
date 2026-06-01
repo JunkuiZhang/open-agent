@@ -9,15 +9,7 @@
    - scope 可选，如 `feat(agent): xxx`
    - 标题简洁，50 字以内
    - 空一行后写中文 body，列出具体改动（每项用 `- ` 开头）
-4. 确认后执行 `git commit -m "..."`，body 较长时使用 heredoc 格式：
-   ```
-   git commit -m "$(cat <<'EOF'
-   标题
-
-   详细 body。
-   EOF
-   )"
-   ```
+4. 确认后执行 `git commit`，多行消息的写法参考 bash 工具的 commit 指南
 
 ## 注意事项
 

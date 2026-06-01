@@ -2,12 +2,10 @@
 
 ## 步骤
 
-1. 确定基准分支：
-   - 运行 `git rev-parse --abbrev-ref HEAD` 获取当前分支
-   - 运行 `git remote show origin | grep "HEAD branch"` 或尝试 `git rev-parse --verify main` / `git rev-parse --verify master` 确定基准
-2. 运行 `git diff <base>...HEAD --stat` 查看改动文件列表
-3. 对每个非二进制的改动文件，运行 `git diff <base>...HEAD -- <path>` 查看具体变更
-4. 检查以下维度：
+1. 确定基准分支（先试 main，失败再试 master）：
+   - 运行 `git diff main...HEAD --stat`，若报错则改用 `git diff master...HEAD --stat`
+2. 对每个非二进制的改动文件，运行 `git diff <base>...HEAD -- <path>` 查看具体变更
+3. 检查以下维度：
    - **逻辑错误** — 条件判断、循环边界、空值处理、类型错误
    - **安全漏洞** — SQL 注入、XSS、路径遍历、命令注入、敏感信息泄露
    - **边界情况** — 空数组、空字符串、极值、网络超时
