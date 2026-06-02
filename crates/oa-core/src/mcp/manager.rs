@@ -55,8 +55,7 @@ impl McpManager {
                     let tool_count = client.tools().len();
                     for tool in client.tools() {
                         let full_name = mcp_tool_name(name, &tool.name);
-                        tool_index
-                            .insert(full_name.clone(), (name.clone(), tool.name.clone()));
+                        tool_index.insert(full_name.clone(), (name.clone(), tool.name.clone()));
                         tool_defs.push((full_name, tool.clone()));
                     }
                     clients.insert(name.clone(), Arc::new(Mutex::new(client)));
@@ -91,9 +90,10 @@ impl McpManager {
     ///
     /// `full_name` 格式：`mcp__{server}__{tool}`
     pub async fn execute(&self, full_name: &str, args: Value) -> Result<String, String> {
-        let (server, tool) = self.tool_index.get(full_name).ok_or_else(|| {
-            format!("未找到 MCP 工具：{full_name}")
-        })?;
+        let (server, tool) = self
+            .tool_index
+            .get(full_name)
+            .ok_or_else(|| format!("未找到 MCP 工具：{full_name}"))?;
 
         let client = self
             .clients

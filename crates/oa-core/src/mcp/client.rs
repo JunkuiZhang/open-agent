@@ -194,8 +194,7 @@ impl McpClient {
             method: method.into(),
             params,
         };
-        let json =
-            serde_json::to_string(&request).map_err(|e| format!("JSON 序列化失败：{e}"))?;
+        let json = serde_json::to_string(&request).map_err(|e| format!("JSON 序列化失败：{e}"))?;
         self.write_line(&json).await?;
 
         // 读取响应，带超时保护（防止 server 挂死）
@@ -215,10 +214,7 @@ impl McpClient {
                     .await
                     .map_err(|e| format!("读取 stdout 失败：{e}"))?
                     .ok_or_else(|| {
-                        format!(
-                            "MCP server '{}' stdout 已关闭（进程可能已退出）",
-                            self.name
-                        )
+                        format!("MCP server '{}' stdout 已关闭（进程可能已退出）", self.name)
                     })?;
 
                 let line = line.trim();
@@ -243,7 +239,13 @@ impl McpClient {
 
         tokio::time::timeout(self.timeout, read_future)
             .await
-            .map_err(|_| format!("MCP server '{}' 响应超时（{}s）", self.name, self.timeout.as_secs()))?
+            .map_err(|_| {
+                format!(
+                    "MCP server '{}' 响应超时（{}s）",
+                    self.name,
+                    self.timeout.as_secs()
+                )
+            })?
     }
 
     /// 发送 JSON-RPC 通知（无需响应）
@@ -257,8 +259,8 @@ impl McpClient {
             "method": method,
             "params": params
         });
-        let json = serde_json::to_string(&notification)
-            .map_err(|e| format!("JSON 序列化失败：{e}"))?;
+        let json =
+            serde_json::to_string(&notification).map_err(|e| format!("JSON 序列化失败：{e}"))?;
         self.write_line(&json).await
     }
 }

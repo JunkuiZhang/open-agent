@@ -8,4 +8,6 @@ pub mod executors;
 pub mod types;
 
 pub use dispatcher::HookDispatcher;
-pub use types::{load_project_hooks, HookContext, HookDefinition, HookEvent, HookOutcome, HookType, HooksConfig};
+pub use types::{
+    HookContext, HookDefinition, HookEvent, HookOutcome, HookType, HooksConfig, load_project_hooks,
+};

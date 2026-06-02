@@ -17,12 +17,12 @@ use std::path::PathBuf;
 use super::state::AgentState;
 use super::sub_agent::{SubAgentResult, SubAgentType};
 use crate::config::settings::{AgentConfig, CompactionStrategy, ContextConfig, PermissionMode};
+use crate::conversation::store::ConversationStore;
 use crate::error::AgentError;
+use crate::hooks::{HookContext, HookDispatcher, HookEvent, HookOutcome};
 use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
-use crate::conversation::store::ConversationStore;
-use crate::hooks::{HookContext, HookDispatcher, HookEvent, HookOutcome};
 use crate::mcp::{McpManager, McpPermission};
 use crate::tools::{ToolContext, ToolRegistry};
 
@@ -864,10 +864,7 @@ impl AgentEngine {
 
                             match permission {
                                 McpPermission::Deny => {
-                                    info!(
-                                        "MCP 工具被 deny 拒绝：{}",
-                                        call.function.name
-                                    );
+                                    info!("MCP 工具被 deny 拒绝：{}", call.function.name);
                                     self.history.push(ChatMessage::tool(
                                         call.id.clone(),
                                         format!("MCP 工具 {} 已被管理员禁用", call.function.name),
@@ -907,10 +904,7 @@ impl AgentEngine {
                             match mcp.execute(&tool_name, args).await {
                                 Ok(result) => {
                                     let dur = start.elapsed().as_millis() as u64;
-                                    info!(
-                                        "MCP 工具 {} 完成 ({}ms)",
-                                        tool_name, dur
-                                    );
+                                    info!("MCP 工具 {} 完成 ({}ms)", tool_name, dur);
                                     self.history.push(ChatMessage::tool(
                                         call.id.clone(),
                                         result,
@@ -919,11 +913,8 @@ impl AgentEngine {
                                 }
                                 Err(e) => {
                                     warn!("MCP 工具 {} 执行失败：{e}", tool_name);
-                                    self.history.push(ChatMessage::tool(
-                                        call.id.clone(),
-                                        e,
-                                        true,
-                                    ));
+                                    self.history
+                                        .push(ChatMessage::tool(call.id.clone(), e, true));
                                 }
                             }
                             tool_calls_count += 1;
@@ -1040,10 +1031,7 @@ impl AgentEngine {
                     // ── skill：激活技能，注入 body ──
                     if call.function.name == "skill" {
                         let args = Self::parse_tool_args(call);
-                        let skill_name = args
-                            .get("name")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("");
+                        let skill_name = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
 
                         if skill_name.is_empty() {
                             self.history.push(ChatMessage::tool(
@@ -1060,14 +1048,20 @@ impl AgentEngine {
                                 info!("[Agent] Skill 已激活：{skill_name}");
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
-                                    format!("技能「{skill_name}」已激活。按以下指令执行：\n\n{body}"),
+                                    format!(
+                                        "技能「{skill_name}」已激活。按以下指令执行：\n\n{body}"
+                                    ),
                                     false,
                                 ));
                             }
                             None => {
                                 warn!("[Agent] Skill 未找到：{skill_name}");
-                                let available: Vec<&str> =
-                                    self.agent_config.skills.keys().map(|s| s.as_str()).collect();
+                                let available: Vec<&str> = self
+                                    .agent_config
+                                    .skills
+                                    .keys()
+                                    .map(|s| s.as_str())
+                                    .collect();
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
                                     format!(
@@ -1282,7 +1276,8 @@ impl AgentEngine {
                                 false,
                                 Some(&workspace_root),
                             );
-                            let outcomes = hook_dispatcher.dispatch(&hook_ctx, Some(&llm_client)).await;
+                            let outcomes =
+                                hook_dispatcher.dispatch(&hook_ctx, Some(&llm_client)).await;
                             for outcome in &outcomes {
                                 if let HookOutcome::Block { reason } = outcome {
                                     return (
@@ -1324,7 +1319,8 @@ impl AgentEngine {
                                 result.is_error,
                                 Some(&workspace_root),
                             );
-                            let outcomes = hook_dispatcher.dispatch(&hook_ctx, Some(&llm_client)).await;
+                            let outcomes =
+                                hook_dispatcher.dispatch(&hook_ctx, Some(&llm_client)).await;
                             for outcome in outcomes {
                                 if let HookOutcome::Context { content } = outcome {
                                     result.content.push_str("\n\n[Hook] ");
@@ -1427,11 +1423,8 @@ impl AgentEngine {
                             .await;
 
                             // 完整结果写入文件
-                            let file_result = save_agent_output(
-                                &workspace,
-                                &call_id,
-                                &result.output,
-                            ).await;
+                            let file_result =
+                                save_agent_output(&workspace, &call_id, &result.output).await;
 
                             // 构建精简通知
                             let preview = truncate_for_notification(&result.output, 300);
@@ -1440,9 +1433,7 @@ impl AgentEngine {
                                 Ok(path) => format!(
                                     "完整输出：{path}\n\n如需完整结果，使用 read_file 读取输出文件。"
                                 ),
-                                Err(e) => format!(
-                                    "（{e}）\n\n完整结果：\n{}", result.output
-                                ),
+                                Err(e) => format!("（{e}）\n\n完整结果：\n{}", result.output),
                             };
                             let notification = format!(
                                 "<task-notification>\n\
@@ -1456,7 +1447,8 @@ impl AgentEngine {
                             );
 
                             if let Some(store) = &conv_store {
-                                let msg = crate::conversation::message::Message::user(&notification);
+                                let msg =
+                                    crate::conversation::message::Message::user(&notification);
                                 if let Err(e) = store.write().append_message(conv_id, msg) {
                                     tracing::warn!("后台 Agent 结果写入失败：{e}");
                                 }
@@ -1472,8 +1464,9 @@ impl AgentEngine {
                         results_so_far.push((
                             call,
                             Ok(crate::tools::ToolOutput {
-                                content: "后台子任务已启动。结果将在完成后以通知形式送达，无需轮询。"
-                                    .into(),
+                                content:
+                                    "后台子任务已启动。结果将在完成后以通知形式送达，无需轮询。"
+                                        .into(),
                                 is_error: false,
                             }),
                         ));
@@ -1859,8 +1852,6 @@ impl EventEmitter for SubAgentEmitter {
         self.parent.emit_sub_agent(&self.sub_agent_id, event);
     }
 }
-
-// ── 简易事件发射器（用于测试）──
 
 // ── 后台 Agent 辅助 ──
 

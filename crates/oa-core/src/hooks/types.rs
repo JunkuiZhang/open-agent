@@ -219,11 +219,7 @@ pub enum HookOutcome {
     /// 继续正常流程
     Continue,
     /// 阻断当前操作
-    Block {
-        reason: String,
-    },
+    Block { reason: String },
     /// 阻断并附加额外上下文（command hook 的 stdout 输出）
-    Context {
-        content: String,
-    },
+    Context { content: String },
 }

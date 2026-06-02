@@ -16,10 +16,7 @@ use super::types::{HookContext, HookDefinition, HookOutcome};
 /// - 成功 + stdout 非空 → Context（附加内容）
 /// - 成功 + stdout 为空 → Continue
 /// - 失败 → 仅 warn，返回 Continue（不阻断）
-pub(super) async fn execute_command_hook(
-    hook: &HookDefinition,
-    ctx: &HookContext,
-) -> HookOutcome {
+pub(super) async fn execute_command_hook(hook: &HookDefinition, ctx: &HookContext) -> HookOutcome {
     let cmd = match &hook.command {
         Some(c) => substitute_env_vars(c, ctx),
         None => return HookOutcome::Continue,
@@ -159,9 +156,6 @@ fn inject_hook_env(cmd: &mut tokio::process::Command, ctx: &HookContext) {
         .env("OA_TOOL_NAME", ctx.tool_name.as_deref().unwrap_or(""))
         .env("OA_TOOL_ARGS", ctx.tool_args_json())
         .env("OA_TOOL_RESULT", ctx.tool_result.as_deref().unwrap_or(""))
-        .env(
-            "OA_USER_MESSAGE",
-            ctx.user_message.as_deref().unwrap_or(""),
-        )
+        .env("OA_USER_MESSAGE", ctx.user_message.as_deref().unwrap_or(""))
         .env("OA_WORKSPACE", ctx.workspace_root_str());
 }

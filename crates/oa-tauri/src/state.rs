@@ -10,8 +10,8 @@ use std::sync::Arc;
 use oa_core::agent::engine::{ContextFileEntry, EventEmitter};
 use oa_core::config::settings::AppConfig;
 use oa_core::conversation::store::ConversationStore;
-use oa_core::llm::client::LlmClient;
 use oa_core::hooks::HookDispatcher;
+use oa_core::llm::client::LlmClient;
 use oa_core::mcp::McpManager;
 use oa_core::skills::SkillRegistry;
 use oa_core::tools::ToolRegistry;
@@ -40,7 +40,11 @@ pub struct AppState {
     pub active_task: Arc<RwLock<Option<tokio::task::JoinHandle<()>>>>,
     /// 待处理的工具审批通道（engine 等待，前端通过 Tauri 命令响应）
     /// "deny"=拒绝, "approve"=批准, "approve_auto"=批准并切到 Auto
-    pub pending_approval: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<oa_core::agent::approval::ApprovalAction>>>>,
+    pub pending_approval: Arc<
+        parking_lot::Mutex<
+            Option<tokio::sync::oneshot::Sender<oa_core::agent::approval::ApprovalAction>>,
+        >,
+    >,
     /// Agent 已读/已修改的文件列表（engine 写入，get_active_context 命令读取）
     pub context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
     /// 待处理的用户提问通道（engine 等待，前端通过 Tauri 命令响应）
@@ -182,8 +186,10 @@ fn load_skills(workspace: Option<&std::path::Path>) -> SkillRegistry {
     registry.load_builtin();
 
     // 用户级 skills（~/.open-agent/skills/）
-    let home: Option<std::path::PathBuf> =
-        std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).ok().map(Into::into);
+    let home: Option<std::path::PathBuf> = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(Into::into);
     if let Some(home) = home {
         let user_skills = home.join(".open-agent").join("skills");
         if user_skills.is_dir() {
@@ -375,12 +381,22 @@ impl EventEmitter for TauriEventEmitter {
     fn emit_sub_agent(&self, sub_agent_id: &str, event: oa_core::agent::engine::AgentEvent<'_>) {
         use oa_core::agent::engine::AgentEvent;
         let payload = match event {
-            AgentEvent::ToolCall { id, name, arguments } => serde_json::json!({
+            AgentEvent::ToolCall {
+                id,
+                name,
+                arguments,
+            } => serde_json::json!({
                 "subAgentId": sub_agent_id,
                 "kind": "tool_call",
                 "id": id, "name": name, "arguments": arguments,
             }),
-            AgentEvent::ToolResult { id, name, is_error, duration_ms, .. } => serde_json::json!({
+            AgentEvent::ToolResult {
+                id,
+                name,
+                is_error,
+                duration_ms,
+                ..
+            } => serde_json::json!({
                 "subAgentId": sub_agent_id,
                 "kind": "tool_result",
                 "id": id, "name": name,

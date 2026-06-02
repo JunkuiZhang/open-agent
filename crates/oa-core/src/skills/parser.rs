@@ -83,7 +83,9 @@ pub fn parse_skill_file(content: &str) -> Result<SkillDefinition, String> {
 
     // name 必须是 kebab-case
     if name.contains(char::is_whitespace) || name.contains('/') {
-        return Err(format!("name 必须是 kebab-case 格式，不能包含空格或斜杠：{name}"));
+        return Err(format!(
+            "name 必须是 kebab-case 格式，不能包含空格或斜杠：{name}"
+        ));
     }
 
     Ok(SkillDefinition {

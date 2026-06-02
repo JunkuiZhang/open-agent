@@ -191,11 +191,7 @@ pub async fn send_message(
             .unwrap_or_default()
     };
 
-    let mcp_manager = state
-        .mcp_manager
-        .read()
-        .expect("mcp_manager lock")
-        .clone();
+    let mcp_manager = state.mcp_manager.read().expect("mcp_manager lock").clone();
     let hook_dispatcher = Arc::new(
         state
             .hook_dispatcher
@@ -261,7 +257,13 @@ pub async fn send_message(
             )
         };
 
-        match engine.run(msg, emitter.clone() as std::sync::Arc<dyn oa_core::agent::engine::EventEmitter>).await {
+        match engine
+            .run(
+                msg,
+                emitter.clone() as std::sync::Arc<dyn oa_core::agent::engine::EventEmitter>,
+            )
+            .await
+        {
             Ok(summary) => {
                 info!(
                     "Agent 运行完成：{} 个工具调用，{} tokens，{}ms",
@@ -651,11 +653,7 @@ pub async fn approve_tool(
     } else {
         ApprovalAction::Approve
     };
-    if let Some(sender) = state
-        .pending_approval
-        .lock()
-        .take()
-    {
+    if let Some(sender) = state.pending_approval.lock().take() {
         sender
             .send(action)
             .map_err(|_| "审批通道已关闭".to_string())
@@ -668,11 +666,7 @@ pub async fn approve_tool(
 #[tauri::command]
 pub async fn deny_tool(state: State<'_, AppState>) -> Result<(), String> {
     use oa_core::agent::approval::ApprovalAction;
-    if let Some(sender) = state
-        .pending_approval
-        .lock()
-        .take()
-    {
+    if let Some(sender) = state.pending_approval.lock().take() {
         sender
             .send(ApprovalAction::Deny)
             .map_err(|_| "审批通道已关闭".to_string())
@@ -687,11 +681,7 @@ pub async fn answer_question(
     state: State<'_, AppState>,
     answer: serde_json::Value,
 ) -> Result<(), String> {
-    if let Some(sender) = state
-        .pending_question
-        .lock()
-        .take()
-    {
+    if let Some(sender) = state.pending_question.lock().take() {
         sender
             .send(answer)
             .map_err(|_| "提问通道已关闭".to_string())
@@ -706,11 +696,7 @@ pub async fn review_plan(
     state: State<'_, AppState>,
     feedback: serde_json::Value,
 ) -> Result<(), String> {
-    if let Some(sender) = state
-        .pending_plan_review
-        .lock()
-        .take()
-    {
+    if let Some(sender) = state.pending_plan_review.lock().take() {
         sender
             .send(feedback)
             .map_err(|_| "审查通道已关闭".to_string())
@@ -824,7 +810,8 @@ fn build_skill_help(registry: &oa_core::skills::SkillRegistry) -> String {
     if visible.is_empty() {
         return "当前没有可用的技能 (skills)。\n\n\
 在 .open-agent/skills/ 目录下创建 .md 文件来定义技能。\
-格式参见 docs/SKILLS_DESIGN.md。".to_string();
+格式参见 docs/SKILLS_DESIGN.md。"
+            .to_string();
     }
 
     let mut lines = vec!["## 可用技能 (Skills)\n".to_string()];

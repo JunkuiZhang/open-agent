@@ -7,5 +7,5 @@ pub mod client;
 pub mod manager;
 pub mod types;
 
-pub use manager::{load_mcp_config, McpManager, MCP_PREFIX};
+pub use manager::{MCP_PREFIX, McpManager, load_mcp_config};
 pub use types::{McpConfig, McpPermission, McpServerConfig, McpToolDef};
