@@ -660,10 +660,9 @@ fn build_system_prompt(
     ));
 
     // 记忆系统使用说明
-    builder.add(PromptSection::global_cached(
-        "memory_instructions",
-        || format!("\n\n{}", oa_core::prompts::MEMORY_PROMPT),
-    ));
+    builder.add(PromptSection::global_cached("memory_instructions", || {
+        format!("\n\n{}", oa_core::prompts::MEMORY_PROMPT)
+    }));
 
     // Skills 列表（session 级，支持热加载）
     builder.add(PromptSection::session_cached("skills", move || {
@@ -686,10 +685,7 @@ fn build_system_prompt(
     }));
 
     // ── NoCache: 当前日期 ──
-    builder.add(PromptSection::uncached(
-        "current_date",
-        inject_date,
-    ));
+    builder.add(PromptSection::uncached("current_date", inject_date));
 
     // ── SessionCache: 项目上下文 ──
     let ws_for_project = ws_owned.clone();
@@ -720,16 +716,13 @@ fn build_system_prompt(
     ));
 
     // 用户级记忆索引（session 级）
-    builder.add(PromptSection::session_cached(
-        "user_memory_index",
-        || {
-            let mut text = String::new();
-            if let Some(home) = oa_core::home_dir() {
-                inject_memory_index(&mut text, &home.join(".open-agent/memory"), "用户级");
-            }
-            text
-        },
-    ));
+    builder.add(PromptSection::session_cached("user_memory_index", || {
+        let mut text = String::new();
+        if let Some(home) = oa_core::home_dir() {
+            inject_memory_index(&mut text, &home.join(".open-agent/memory"), "用户级");
+        }
+        text
+    }));
 
     builder.build()
 }

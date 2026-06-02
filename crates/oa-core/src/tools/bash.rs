@@ -34,7 +34,9 @@ impl Tool for BashTool {
     fn description(&self) -> &'static str {
         // 两个平台的描述仅 Git 提交多行消息格式不同：
         // Unix 用 heredoc，Windows 用 PowerShell Here-String
-        const UNIX_DESC: &str = "\
+        #[cfg(unix)]
+        {
+            "\
             执行 shell 命令并返回 stdout、stderr 和退出码。\
             \n\n何时使用: 运行构建/测试/格式化命令、安装依赖、启动开发服务器、执行项目特定脚本。\
             \n\n何时不使用: 不要用 Bash 执行已有专用工具的功能——使用 Read 读文件、Edit/Write 文件、Grep 搜代码、Glob 找文件。\
@@ -53,8 +55,11 @@ impl Tool for BashTool {
             \n  )\"\
             \n  ```\
             \n\n工作目录: 使用绝对路径。命令在工作区根目录执行。\
-            \n\n超时: 默认 30 秒，长任务可通过 timeout 参数延长。";
-        const WINDOWS_DESC: &str = "\
+            \n\n超时: 默认 30 秒，长任务可通过 timeout 参数延长。"
+        }
+        #[cfg(windows)]
+        {
+            "\
             执行 shell 命令并返回 stdout、stderr 和退出码。\
             \n\n何时使用: 运行构建/测试/格式化命令、安装依赖、启动开发服务器、执行项目特定脚本。\
             \n\n何时不使用: 不要用 Bash 执行已有专用工具的功能——使用 Read 读文件、Edit/Write 文件、Grep 搜代码、Glob 找文件。\
@@ -72,14 +77,7 @@ impl Tool for BashTool {
             \n  '@\
             \n  ```\
             \n\n工作目录: 使用绝对路径。命令在工作区根目录执行。\
-            \n\n超时: 默认 30 秒，长任务可通过 timeout 参数延长。";
-        #[cfg(windows)]
-        {
-            WINDOWS_DESC
-        }
-        #[cfg(unix)]
-        {
-            UNIX_DESC
+            \n\n超时: 默认 30 秒，长任务可通过 timeout 参数延长。"
         }
     }
     fn schema(&self) -> Value {
