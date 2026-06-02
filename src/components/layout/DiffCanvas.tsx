@@ -39,6 +39,7 @@ export default function DiffCanvas() {
   useTauriEvent<{ content: string }>("plan:review", (event) => {
     setPlanContent(event.content);
     setInReview(true);
+    setActualRender(true);
     setRightPanelOpen(true);
   });
 
@@ -46,6 +47,7 @@ export default function DiffCanvas() {
     await reviewPlan({ action, ...(action === "modify" ? { comment: reviewComment } : {}) });
     setInReview(false);
     setReviewComment("");
+    if (!hasDiff) setActualRender(false);
     // 批准后自动切换到 Edit 模式，模型会直接开始执行计划
     if (action === "approve") setPermissionMode("edit");
   };
