@@ -283,6 +283,30 @@ impl AgentEngine {
         }
     }
 
+    /// 等待用户审查计划，返回 action 和 comment
+    async fn request_plan_review(&mut self) -> Result<(String, String), ()> {
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut guard = self.pending_plan_review.lock();
+            *guard = Some(tx);
+        }
+        let feedback: Value = match rx.await {
+            Ok(f) => f,
+            Err(_) => return Err(()),
+        };
+        let action = feedback
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let comment = feedback
+            .get("comment")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        Ok((action, comment))
+    }
+
     /// 解析工具调用参数，失败时返回空对象并记录日志
     fn parse_tool_args(call: &crate::llm::types::ToolCall) -> Value {
         serde_json::from_str(&call.function.arguments).unwrap_or_else(|e| {
@@ -1233,15 +1257,9 @@ impl AgentEngine {
                             plan_content: &plan_content,
                         });
 
-                        // 等待用户审批
-                        let (tx, rx) = oneshot::channel();
-                        {
-                            let mut guard = self.pending_plan_review.lock();
-                            *guard = Some(tx);
-                        }
-                        let feedback: Value = match rx.await {
-                            Ok(f) => f,
-                            Err(_) => {
+                        let (action, comment) = match self.request_plan_review().await {
+                            Ok(r) => r,
+                            Err(()) => {
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
                                     "用户取消了计划审查".into(),
@@ -1251,16 +1269,7 @@ impl AgentEngine {
                             }
                         };
 
-                        let action = feedback
-                            .get("action")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("");
-                        let comment = feedback
-                            .get("comment")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("");
-
-                        match action {
+                        match action.as_str() {
                             "approve" => {
                                 // 恢复 pre_plan_mode
                                 let restored = self
@@ -1315,8 +1324,7 @@ impl AgentEngine {
                             _ => {
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
-                                    serde_json::to_string(&feedback)
-                                        .unwrap_or_else(|_| feedback.to_string()),
+                                    format!("收到未知审查结果：{action}"),
                                     false,
                                 ));
                             }
@@ -1362,14 +1370,9 @@ impl AgentEngine {
                         info!("[Agent] 等待用户审查计划...");
 
                         // Plan 模式：阻塞等待用户反馈
-                        let (tx, rx) = oneshot::channel();
-                        {
-                            let mut guard = self.pending_plan_review.lock();
-                            *guard = Some(tx);
-                        }
-                        let feedback = match rx.await {
-                            Ok(f) => f,
-                            Err(_) => {
+                        let (action, comment) = match self.request_plan_review().await {
+                            Ok(r) => r,
+                            Err(()) => {
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
                                     "用户取消了计划审查".into(),
@@ -1379,16 +1382,7 @@ impl AgentEngine {
                             }
                         };
 
-                        let action = feedback
-                            .get("action")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("");
-                        let comment = feedback
-                            .get("comment")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("");
-
-                        let fb_text = match action {
+                        let fb_text = match action.as_str() {
                             "approve" => {
                                 // 批准后自动退出 Plan 模式，后续工具调用走 Edit 审批流程
                                 self.agent_config.permission_mode = PermissionMode::Edit;
@@ -1411,8 +1405,7 @@ impl AgentEngine {
                                 "用户拒绝了此计划。请重新设计方案，考虑不同的技术路线或架构。"
                                     .to_string()
                             }
-                            _ => serde_json::to_string(&feedback)
-                                .unwrap_or_else(|_| feedback.to_string()),
+                            _ => format!("收到未知审查结果：{action}"),
                         };
                         self.history.push(ChatMessage::tool(
                             call.id.clone(),
