@@ -165,7 +165,7 @@ pub async fn send_message(
                          4. 更新 MEMORY.md 索引\n\
                          完成后将 `.consolidate-lock` 文件 touch 更新时间戳。\n\
                          在后台 agent 中执行以非阻塞方式完成。\n\
-                         </system-reminder>"
+                         </system-reminder>",
                     );
                 }
             }
@@ -738,7 +738,11 @@ fn build_system_prompt(
                                 }
                             }
 
-                            inject_memory_index(&mut text, &ws_path.join(".open-agent/memory"), "项目级");
+                            inject_memory_index(
+                                &mut text,
+                                &ws_path.join(".open-agent/memory"),
+                                "项目级",
+                            );
 
                             text
                         }

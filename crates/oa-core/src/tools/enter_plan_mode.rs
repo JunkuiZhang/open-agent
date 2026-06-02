@@ -10,12 +10,16 @@ use super::trait_def::{Tool, ToolContext, ToolOutput};
 pub struct EnterPlanModeTool;
 
 impl EnterPlanModeTool {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 #[async_trait]
 impl Tool for EnterPlanModeTool {
-    fn name(&self) -> &'static str { "enter_plan_mode" }
+    fn name(&self) -> &'static str {
+        "enter_plan_mode"
+    }
 
     fn description(&self) -> &'static str {
         "请求进入 Plan 模式。用于复杂任务需要先设计方案再执行的场景。\
@@ -44,8 +48,12 @@ impl Tool for EnterPlanModeTool {
         })
     }
 
-    fn is_read_only(&self) -> bool { true }
-    fn requires_user_interaction(&self) -> bool { true }
+    fn is_read_only(&self) -> bool {
+        true
+    }
+    fn requires_user_interaction(&self) -> bool {
+        true
+    }
 
     async fn call(&self, _ctx: ToolContext, _args: Value) -> ToolOutput {
         ToolOutput::error("EnterPlanMode 由引擎内部处理")

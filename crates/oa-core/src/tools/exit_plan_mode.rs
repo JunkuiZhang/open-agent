@@ -10,12 +10,16 @@ use super::trait_def::{Tool, ToolContext, ToolOutput};
 pub struct ExitPlanModeTool;
 
 impl ExitPlanModeTool {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 #[async_trait]
 impl Tool for ExitPlanModeTool {
-    fn name(&self) -> &'static str { "exit_plan_mode" }
+    fn name(&self) -> &'static str {
+        "exit_plan_mode"
+    }
 
     fn description(&self) -> &'static str {
         "退出 Plan 模式并提交计划供用户审查。\
@@ -46,7 +50,9 @@ impl Tool for ExitPlanModeTool {
         })
     }
 
-    fn requires_user_interaction(&self) -> bool { true }
+    fn requires_user_interaction(&self) -> bool {
+        true
+    }
 
     async fn call(&self, _ctx: ToolContext, _args: Value) -> ToolOutput {
         ToolOutput::error("ExitPlanMode 由引擎内部处理")

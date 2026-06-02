@@ -1205,8 +1205,7 @@ impl AgentEngine {
                             &self.workspace_root,
                             &self.agent_config.system_prompt,
                         );
-                        self.history
-                            .push(ChatMessage::user(&reminder));
+                        self.history.push(ChatMessage::user(&reminder));
                         self.history.push(ChatMessage::tool(
                             call.id.clone(),
                             "已进入 Plan 模式。只能读文件、写计划文件和操作任务列表。完成后调用 exit_plan_mode 提交计划。".into(),
@@ -1228,8 +1227,7 @@ impl AgentEngine {
                         }
 
                         // 读取计划文件
-                        let plan_path =
-                            self.workspace_root.join(crate::prompts::PLAN_FILENAME);
+                        let plan_path = self.workspace_root.join(crate::prompts::PLAN_FILENAME);
                         let plan_content = std::fs::read_to_string(&plan_path)
                             .unwrap_or_else(|_| "(计划文件不存在或无法读取)".into());
 
@@ -1255,8 +1253,14 @@ impl AgentEngine {
                             }
                         };
 
-                        let action = feedback.get("action").and_then(|v| v.as_str()).unwrap_or("");
-                        let comment = feedback.get("comment").and_then(|v| v.as_str()).unwrap_or("");
+                        let action = feedback
+                            .get("action")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let comment = feedback
+                            .get("comment")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
 
                         match action {
                             "approve" => {
@@ -1278,9 +1282,8 @@ impl AgentEngine {
                                 self.history.push(ChatMessage::user(&exit_reminder));
 
                                 // 返回计划内容
-                                let allowed_prompts_text = comment
-                                    .strip_prefix("allowed_prompts:")
-                                    .unwrap_or("");
+                                let allowed_prompts_text =
+                                    comment.strip_prefix("allowed_prompts:").unwrap_or("");
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
                                     format!(
@@ -1306,7 +1309,8 @@ impl AgentEngine {
                             "reject" => {
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
-                                    "用户拒绝了此计划。请重新设计方案，考虑不同的技术路线或架构。".into(),
+                                    "用户拒绝了此计划。请重新设计方案，考虑不同的技术路线或架构。"
+                                        .into(),
                                     true,
                                 ));
                             }
@@ -1549,7 +1553,7 @@ impl AgentEngine {
                             workspace_root: self.workspace_root.clone(),
                             timeout_ms: self.agent_config.tool_timeout_ms,
                             dry_run: true,
-                                                    };
+                        };
                         let dry_result = self
                             .tool_registry
                             .execute(&call.function.name, dry_ctx, args.clone())

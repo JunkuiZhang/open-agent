@@ -44,10 +44,7 @@ pub fn touch_consolidation_lock(mem_dir: &Path) -> Result<(), String> {
 }
 
 /// 判断是否应该触发整合（检查时间门和会话门）
-pub fn should_consolidate(
-    mem_dir: &Path,
-    session_count_since_last: usize,
-) -> bool {
+pub fn should_consolidate(mem_dir: &Path, session_count_since_last: usize) -> bool {
     let Some(last_at) = read_last_consolidated(mem_dir) else {
         // 从未整合过 → 直接进入会话门检查
         return session_count_since_last >= MIN_SESSIONS;
