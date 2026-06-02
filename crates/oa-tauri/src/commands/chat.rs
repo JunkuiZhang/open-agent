@@ -561,6 +561,36 @@ fn inject_platform_info(prompt: &mut String) {
     ));
 }
 
+/// 注入记忆索引（从多文件记忆目录构建）
+fn inject_memory_index(prompt: &mut String, mem_dir: &std::path::Path) {
+    // 旧格式兼容：如果存在旧版单文件 MEMORY.md（非索引格式），全量注入
+    if oa_core::memory::is_legacy_memory_file(mem_dir) {
+        let path = mem_dir.join("MEMORY.md");
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            prompt.push_str(&format!("\n\n<memory>\n{content}\n</memory>"));
+            info!("已注入旧格式记忆文件：{}", path.display());
+        }
+        return;
+    }
+
+    let entries = oa_core::memory::load_memories(mem_dir);
+    if entries.is_empty() {
+        return;
+    }
+
+    let index = oa_core::memory::build_memory_index(&entries);
+    let truncated = oa_core::memory::truncate_index(&index);
+    let label = if mem_dir.starts_with(std::path::Path::new("/home"))
+        || mem_dir.starts_with(std::path::Path::new("/Users"))
+    {
+        "（用户级）"
+    } else {
+        "（项目级）"
+    };
+    prompt.push_str(&format!("\n\n## 记忆索引{label}\n\n{truncated}"));
+    info!("已注入记忆索引{}：{:?}", label, mem_dir);
+}
+
 /// 构建系统提示词：基础提示 + 日期 + 平台信息 + 项目文档 + 工作空间上下文 + Skills
 fn build_system_prompt(
     base_prompt: &str,
@@ -616,17 +646,14 @@ fn build_system_prompt(
                 }
             }
 
-            // 注入跨会话记忆文件
-            let memory_path = ws.join(".open-agent/memory/MEMORY.md");
-            if memory_path.exists() {
-                if let Ok(content) = std::fs::read_to_string(&memory_path) {
-                    prompt.push_str(&format!("\n\n<memory>\n{content}\n</memory>"));
-                    info!("已注入记忆文件：{}", memory_path.display());
-                }
-            }
+            // 注入记忆索引（项目级）
+            inject_memory_index(&mut prompt, &ws.join(".open-agent/memory"));
         }
         _ => inject_no_project_hint(&mut prompt),
     }
+
+    // 注入记忆索引（用户级 — 始终注入，不依赖 workspace）
+    inject_memory_index(&mut prompt, &oa_core::home_dir().unwrap_or_default().join(".open-agent/memory"));
 
     // Git 提交署名：告知模型在 commit message 末尾追加 Co-Authored-By
     let coauthor = format!("Co-Authored-By: Open-Agent ({model_name}) <noreply@open-agent.dev>");

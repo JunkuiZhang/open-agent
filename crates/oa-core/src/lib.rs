@@ -11,6 +11,7 @@ pub mod error;
 pub mod hooks;
 pub mod llm;
 pub mod mcp;
+pub mod memory;
 pub mod project;
 pub mod prompts;
 pub mod skills;
