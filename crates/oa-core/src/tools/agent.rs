@@ -29,7 +29,10 @@ impl Tool for AgentTool {
          \n参数：\
          \n- description: 3-5 词简短描述\
          \n- prompt: 自包含任务描述（子 Agent 看不到主对话，所有必要信息必须在 prompt 中）\
-         \n- subagent_type: \"general-purpose\" | \"explore\" | \"plan\"\
+         \n- subagent_type: 子 Agent 类型\
+         \n  · explore: 只读工具（read_file/grep/glob/list_dir/web_search），只能搜索代码和定位\
+         \n  · plan: explore 工具 + bash + manage_todo_list，用于设计方案，不能写文件\
+         \n  · general-purpose: 所有工具（不含 agent），用于需要写文件的实现任务\
          \n- run_in_background: 后台运行（默认 false）"
     }
 
@@ -48,7 +51,7 @@ impl Tool for AgentTool {
                 "subagent_type": {
                     "type": "string",
                     "enum": ["general-purpose", "explore", "plan"],
-                    "description": "子 Agent 类型"
+                    "description": "子 Agent 类型。explore=只读搜索，plan=设计不考虑写入，general-purpose=所有工具含写入"
                 },
                 "run_in_background": {
                     "type": "boolean",
