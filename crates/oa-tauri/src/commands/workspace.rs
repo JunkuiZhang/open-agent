@@ -67,6 +67,7 @@ pub fn set_workspace(
     }
 
     state.reload_skills(Some(&p));
+    state.reload_hooks(Some(&p));
 
     // 异步加载 MCP 配置（避免阻塞 workspace 切换响应）
     let mcp_state = state.mcp_manager.clone();

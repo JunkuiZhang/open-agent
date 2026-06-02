@@ -4,6 +4,7 @@
 //! get_conversation_history、list_conversations、delete_conversation、new_conversation。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use crate::events::EVENT_ERROR;
 use uuid::Uuid;
@@ -195,7 +196,13 @@ pub async fn send_message(
         .read()
         .expect("mcp_manager lock")
         .clone();
-    let hook_dispatcher = state.hook_dispatcher.clone();
+    let hook_dispatcher = Arc::new(
+        state
+            .hook_dispatcher
+            .read()
+            .expect("hook_dispatcher lock")
+            .clone(),
+    );
 
     // ── UserPromptSubmit hook ──
     {

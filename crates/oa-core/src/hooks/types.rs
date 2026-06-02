@@ -76,6 +76,29 @@ impl HooksConfig {
         }
         map
     }
+
+    /// 合并另一个 HooksConfig（other 的 hook 追加到对应事件末尾）
+    pub fn merge(&mut self, other: &HooksConfig) {
+        self.pre_tool_use.extend(other.pre_tool_use.clone());
+        self.post_tool_use.extend(other.post_tool_use.clone());
+        self.user_prompt_submit
+            .extend(other.user_prompt_submit.clone());
+        self.session_start.extend(other.session_start.clone());
+        self.notification.extend(other.notification.clone());
+    }
+}
+
+/// 加载项目级 hooks 配置（{workspace}/.open-agent/hooks.json）
+pub fn load_project_hooks(workspace: &std::path::Path) -> Option<HooksConfig> {
+    let path = workspace.join(".open-agent").join("hooks.json");
+    let content = std::fs::read_to_string(&path).ok()?;
+    match serde_json::from_str::<HooksConfig>(&content) {
+        Ok(config) => Some(config),
+        Err(e) => {
+            tracing::warn!("解析项目 hooks 配置失败 {}：{e}", path.display());
+            None
+        }
+    }
 }
 
 // ── 事件枚举 ──

@@ -53,8 +53,8 @@ pub struct AppState {
     pub skill_registry: Arc<RwLock<SkillRegistry>>,
     /// MCP 连接管理器（None = 未配置或未连接任何 server）
     pub mcp_manager: Arc<std::sync::RwLock<Option<Arc<McpManager>>>>,
-    /// Hook 分发器
-    pub hook_dispatcher: Arc<HookDispatcher>,
+    /// Hook 分发器（workspace 切换时重建）
+    pub hook_dispatcher: Arc<std::sync::RwLock<HookDispatcher>>,
 }
 
 impl AppState {
@@ -79,8 +79,16 @@ impl AppState {
         // 加载 Skills（项目级 + 用户级）
         let skill_registry = load_skills(workspace_path.as_deref());
 
-        // 构建 Hook 分发器
-        let hook_dispatcher = Arc::new(HookDispatcher::from_config(&config.hooks));
+        // 构建 Hook 分发器（仅全局配置，项目级在 workspace 加载时合并）
+        let hook_dispatcher = {
+            let mut hooks = config.hooks.clone();
+            if let Some(ref ws) = workspace_path {
+                if let Some(proj) = oa_core::hooks::load_project_hooks(ws) {
+                    hooks.merge(&proj);
+                }
+            }
+            Arc::new(std::sync::RwLock::new(HookDispatcher::from_config(&hooks)))
+        };
 
         // 初始化全局工具注册表（工具无状态，workspace 通过 ToolContext 注入）
         let tool_registry = Arc::new(ToolRegistry::with_all_tools());
@@ -150,6 +158,20 @@ impl AppState {
         let count = registry.count();
         *self.skill_registry.write() = registry;
         info!("Skills 已重新加载，共 {count} 个");
+    }
+
+    /// 重新加载 Hooks（合并项目级配置）
+    pub fn reload_hooks(&self, workspace: Option<&std::path::Path>) {
+        let config = self.config.read();
+        let mut hooks = config.hooks.clone();
+        if let Some(ws) = workspace {
+            if let Some(proj) = oa_core::hooks::load_project_hooks(ws) {
+                hooks.merge(&proj);
+            }
+        }
+        *self.hook_dispatcher.write().expect("hook_dispatcher lock") =
+            HookDispatcher::from_config(&hooks);
+        info!("Hooks 已重新加载");
     }
 }
 
