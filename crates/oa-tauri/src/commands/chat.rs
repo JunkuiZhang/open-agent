@@ -607,11 +607,6 @@ fn inject_memory_index(prompt: &mut String, mem_dir: &std::path::Path, label: &s
 }
 
 /// 构建系统提示词：基础提示 + 日期 + 平台信息 + 项目文档 + 工作空间上下文 + Skills
-///
-/// 使用 SystemPromptBuilder 实现分层缓存（借鉴 cc-haha systemPromptSections）：
-/// - GlobalCache sections：基础提示词、平台信息、记忆说明、署名格式（进程级缓存）
-/// - SessionCache sections：项目上下文、计划文件、记忆索引（/clear 时失效）
-/// - NoCache sections：当前日期（每天变化）
 fn build_system_prompt(
     base_prompt: &str,
     workspace: Option<&std::path::Path>,
@@ -619,180 +614,64 @@ fn build_system_prompt(
     model_name: &str,
     skill_list: &str,
 ) -> String {
-    use oa_core::prompts::builder::SystemPromptBuilder;
-    use oa_core::prompts::section::PromptSection;
+    let mut prompt = base_prompt.to_string();
 
-    let bp = base_prompt.to_string();
-    let pm = permission_mode.clone();
-    let mn = model_name.to_string();
-    let sl = skill_list.to_string();
-    let ws_owned = std::sync::Arc::new(workspace.map(|p| p.to_path_buf()));
+    // Plan 模式指令
+    if *permission_mode == PermissionMode::Plan {
+        prompt.push_str("\n\n");
+        prompt.push_str(oa_core::prompts::PLAN_PROMPT);
+        if let Some(ws) = workspace {
+            let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
+            prompt.push_str(&format!(
+                "\n- 计划文件路径：{}\n- 计划文件{}存在",
+                plan_path.display(),
+                if plan_path.exists() { "" } else { "不" }
+            ));
+        }
+    }
 
-    let mut builder = SystemPromptBuilder::new();
+    inject_date(&mut prompt);
+    inject_platform_info(&mut prompt);
+    prompt.push_str("\n\n");
+    prompt.push_str(oa_core::prompts::MEMORY_PROMPT);
 
-    // ── GlobalCache: 静态内容，进程生命周期内不变 ──
-    builder.add(PromptSection::global_cached_sync(
-        "core_prompt",
-        move || bp.clone(),
-    ));
-
-    // Plan 模式指令（静态，仅权限模式相关）
-    if pm == PermissionMode::Plan {
-        let ws = ws_owned.clone();
-        builder.add(PromptSection::global_cached_sync(
-            "plan_mode_instructions",
-            move || {
-                let mut text = oa_core::prompts::PLAN_PROMPT.to_string();
-                if let Some(ref ws) = *ws {
-                    let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
-                    let exists = plan_path.exists();
-                    text.push_str(&format!(
-                        "\n- 计划文件路径：{}\n- 计划文件{}存在",
-                        plan_path.display(),
-                        if exists { "" } else { "不" }
-                    ));
-                }
-                text
-            },
+    // Skills 列表
+    if !skill_list.is_empty() {
+        prompt.push_str(&format!(
+            "\n\n## 可用技能 (Skills)\n\n使用方式：用户输入 /<name> 显式调用。\n\n{skill_list}"
         ));
     }
 
-    // 平台信息（编译时常量，全局缓存）
-    builder.add(PromptSection::global_cached_sync("platform_info", || {
-        let os = std::env::consts::OS;
-        let arch = std::env::consts::ARCH;
-        let shell = if cfg!(windows) {
-            "PowerShell"
-        } else {
-            "sh (POSIX)"
-        };
-        format!("\n\n<env>\nPlatform: {os}\nArchitecture: {arch}\nShell: {shell}\n</env>")
-    }));
-
-    // 记忆系统使用说明（静态文本，全局缓存）
-    builder.add(PromptSection::global_cached_sync(
-        "memory_instructions",
-        || format!("\n\n{}", oa_core::prompts::MEMORY_PROMPT),
+    // Git 提交署名
+    prompt.push_str(&format!(
+        "\n\n# Git 提交署名\n创建 git commit 时，在提交信息的末尾附加以下署名行：\n\
+         Co-Authored-By: Open-Agent ({model_name}) <noreply@open-agent.dev>"
     ));
 
-    // Skills 列表（session 级，用户可能热加载 skill）
-    builder.add(PromptSection::session_cached_sync("skills", move || {
-        if sl.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "\n\n## 可用技能 (Skills)\n\n用户已定义以下可调用技能。\
-使用方式：用户输入 /<name> 显式调用，或当用户意图匹配某个技能的描述时，主动建议用户使用。\n\n{sl}"
-            )
-        }
-    }));
+    // 项目上下文
+    match workspace {
+        Some(ws) if ws.exists() => {
+            inject_project_docs(&mut prompt, ws);
+            inject_project_context(&mut prompt, ws);
 
-    // Git 提交署名（仅依赖 model_name，全局缓存）
-    builder.add(PromptSection::global_cached_sync(
-        "git_coauthor",
-        move || {
-            let coauthor = format!("Co-Authored-By: Open-Agent ({mn}) <noreply@open-agent.dev>");
-            format!(
-                "\n\n# Git 提交署名\n\
-             创建 git commit 时，在提交信息的末尾附加以下署名行：\n\
-             {coauthor}\n\
-             示例：git commit -m \"$(cat <<'EOF'\n\
-             简短标题\n\n\
-             详细说明。\n\n\
-             {coauthor}\n\
-             EOF\n\
-             )\""
-            )
-        },
-    ));
-
-    // ── NoCache: 当前日期（每天变化）──
-    builder.add(PromptSection::sync(
-        "current_date",
-        oa_core::prompts::section::CacheStrategy::NoCache,
-        || {
-            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-            format!("\n\n当前日期：{today}")
-        },
-    ));
-
-    // ── SessionCache: 项目相关，工作区切换或 /clear 时失效 ──
-    let ws_for_project = ws_owned.clone();
-    builder.add(PromptSection::new(
-        "project_context",
-        oa_core::prompts::section::CacheStrategy::SessionCache,
-        {
-            move || {
-                let ws = ws_for_project.clone();
-                Box::pin(async move {
-                    match ws.as_ref() {
-                        Some(ws_path) if ws_path.exists() => {
-                            let mut text = String::new();
-                            inject_project_docs(&mut text, ws_path);
-                            inject_project_context(&mut text, ws_path);
-
-                            let plan_path = ws_path.join(oa_core::prompts::PLAN_FILENAME);
-                            if plan_path.exists() {
-                                if let Ok(content) = std::fs::read_to_string(&plan_path) {
-                                    text.push_str(&format!("\n\n<plan>\n{content}\n</plan>"));
-                                }
-                            }
-
-                            inject_memory_index(
-                                &mut text,
-                                &ws_path.join(".open-agent/memory"),
-                                "项目级",
-                            );
-
-                            text
-                        }
-                        _ => {
-                            let mut text = String::new();
-                            inject_no_project_hint(&mut text);
-                            text
-                        }
-                    }
-                })
-                    as std::pin::Pin<Box<dyn std::future::Future<Output = String> + Send>>
-            }
-        },
-    ));
-
-    // 注入记忆索引（用户级 — 始终注入，不依赖 workspace）
-    builder.add(PromptSection::session_cached_sync(
-        "user_memory_index",
-        || {
-            let mut text = String::new();
-            if let Some(home) = oa_core::home_dir() {
-                inject_memory_index(&mut text, &home.join(".open-agent/memory"), "用户级");
-            }
-            text
-        },
-    ));
-
-    // 使用 block_on 同步构建（Tauri command 已经是 async，但这里出于简单性我们使用同步解析）
-    // 所有 section 都是同步计算（sync 或 session_cached_sync），所以可以安全 block_on
-    tokio::runtime::Handle::try_current()
-        .map(|rt| rt.block_on(builder.build()))
-        .unwrap_or_else(|_| {
-            // fallback: 如果没有 tokio runtime，使用原有的简单拼接方式
-            let mut prompt = base_prompt.to_string();
-            inject_date(&mut prompt);
-            inject_platform_info(&mut prompt);
-            prompt.push_str("\n\n");
-            prompt.push_str(oa_core::prompts::MEMORY_PROMPT);
-            if !skill_list.is_empty() {
-                prompt.push_str(&format!("\n\n## 可用技能 (Skills)\n\n{}", skill_list));
-            }
-            match workspace {
-                Some(ws) if ws.exists() => {
-                    inject_project_docs(&mut prompt, ws);
-                    inject_project_context(&mut prompt, ws);
+            let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
+            if plan_path.exists() {
+                if let Ok(content) = std::fs::read_to_string(&plan_path) {
+                    prompt.push_str(&format!("\n\n<plan>\n{content}\n</plan>"));
                 }
-                _ => inject_no_project_hint(&mut prompt),
             }
-            prompt
-        })
+
+            inject_memory_index(&mut prompt, &ws.join(".open-agent/memory"), "项目级");
+        }
+        _ => inject_no_project_hint(&mut prompt),
+    }
+
+    // 用户级记忆索引
+    if let Some(home) = oa_core::home_dir() {
+        inject_memory_index(&mut prompt, &home.join(".open-agent/memory"), "用户级");
+    }
+
+    prompt
 }
 
 /// 批准当前待处理的工具调用
