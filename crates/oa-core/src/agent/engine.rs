@@ -1415,6 +1415,7 @@ impl AgentEngine {
                     if bg {
                         let conv_store = self.conversation_store.clone();
                         let conv_id = self.conversation_id;
+                        let prompt_clone = prompt.clone();
                         tokio::spawn(async move {
                             let result = Self::run_sub_agent_detached(
                                 sub_engine,
@@ -1425,9 +1426,13 @@ impl AgentEngine {
                             )
                             .await;
 
-                            // 写入 conversation store（模型在下轮对话中可见）
+                            // 以 <task-notification> 格式写入 conversation store（触发自动续接）
                             if let Some(store) = &conv_store {
-                                let msg = crate::conversation::message::Message::assistant_text(&result.output);
+                                let truncated = truncate_for_notification(&result.output, 2000);
+                                let notification = format!(
+                                    "<task-notification>\n后台子 Agent 已完成。\n\n任务：{prompt_clone}\n\n结果：\n{truncated}\n</task-notification>"
+                                );
+                                let msg = crate::conversation::message::Message::user(&notification);
                                 if let Err(e) = store.write().append_message(conv_id, msg) {
                                     tracing::warn!("后台 Agent 结果写入失败：{e}");
                                 }
@@ -1835,6 +1840,18 @@ impl EventEmitter for SubAgentEmitter {
 // ── 简易事件发射器（用于测试）──
 
 /// 不执行任何操作的事件发射器（用于测试或不需要事件的场景）
+/// 截断通知文本（确保不截断在 UTF-8 字符中间）
+fn truncate_for_notification(text: &str, max_chars: usize) -> &str {
+    if text.len() <= max_chars {
+        return text;
+    }
+    let mut end = max_chars;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
 pub struct NoOpEmitter;
 
 impl EventEmitter for NoOpEmitter {

@@ -206,7 +206,7 @@ export function useChat() {
         content: `${match.content}\n${resultText}`,
       });
 
-      // 后台 Agent：结果已写入 store，在消息流中追加通知
+      // 后台 Agent：通知已以 user 消息写入 store，触发自动续接
       if (event.output) {
         appendMessage({
           id: crypto.randomUUID(),
@@ -214,6 +214,11 @@ export function useChat() {
           content: `[后台任务完成] ${resultText}`,
           timestamp: Date.now(),
         });
+        // 自动触发新一轮 LLM 调用，让模型处理 task-notification
+        const state = useChatStore.getState();
+        if (state.activeId) {
+          apiSendMessage(state.activeId, "", state.permissionMode).catch(console.error);
+        }
       }
     }
     setAgentState("responding");
