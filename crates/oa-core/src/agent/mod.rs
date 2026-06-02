@@ -4,6 +4,7 @@
 //! 这是 Open-Agent 的核心工作流程。
 
 pub mod approval;
+pub mod compaction;
 pub mod engine;
 pub mod state;
 pub mod streaming_executor;

@@ -3,6 +3,7 @@
 //! 基于文件的记忆系统：一个记忆一个 .md 文件，
 //! MEMORY.md 只存索引，模型按需 read_file 读取具体记忆。
 
+pub mod relevance;
 use std::path::{Path, PathBuf};
 
 // ── 类型 ──
@@ -67,7 +68,7 @@ pub struct IndexEntry {
 
 /// 生成 MEMORY.md 索引文本
 ///
-/// 格式：每行 `- [标题](file.md) — 摘要`
+/// 格式：每行 `- [标题](file.md) — 摘要`，并附加老化标记
 pub fn build_memory_index(entries: &[MemoryEntry]) -> String {
     let lines: Vec<String> = entries
         .iter()
@@ -77,7 +78,19 @@ pub fn build_memory_index(entries: &[MemoryEntry]) -> String {
                 .file_name()
                 .and_then(|f| f.to_str())
                 .unwrap_or(&e.name);
-            format!("- [{}]({filename}) — {}", e.description, e.name)
+            // 检查记忆老化并附加标记
+            let age_hint = relevance::memory_age(e)
+                .map(|days| {
+                    if days > 7 {
+                        format!(" [已过{days}天，可能陈旧]")
+                    } else if days > 1 {
+                        format!(" [{days}天前]")
+                    } else {
+                        String::new()
+                    }
+                })
+                .unwrap_or_default();
+            format!("- [{}]({filename}) — {}{}", e.description, e.name, age_hint)
         })
         .collect();
 
@@ -95,7 +108,10 @@ pub fn truncate_index(index: &str) -> String {
         return index.to_string();
     }
 
-    let mut truncated: String = lines.iter().take(200).copied()
+    let mut truncated: String = lines
+        .iter()
+        .take(200)
+        .copied()
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -246,5 +262,4 @@ type: user
         assert!(index.contains("[测试摘要](test.md)"));
         assert!(index.contains("test"));
     }
-
 }

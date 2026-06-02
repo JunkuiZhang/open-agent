@@ -15,7 +15,7 @@
 use std::sync::Mutex;
 use tracing::{debug, info};
 
-use super::section::{CacheStrategy, PromptSection, PROMPT_DYNAMIC_BOUNDARY};
+use super::section::{CacheStrategy, PROMPT_DYNAMIC_BOUNDARY, PromptSection};
 
 /// System Prompt 构建器
 ///

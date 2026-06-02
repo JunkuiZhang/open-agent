@@ -188,6 +188,8 @@ pub struct AgentEngine {
     pub(crate) hook_dispatcher: Arc<HookDispatcher>,
     /// 对话存储（后台子 Agent 完成时写入结果）
     pub(crate) conversation_store: Option<Arc<parking_lot::RwLock<ConversationStore>>>,
+    /// 多层次上下文压缩管道
+    pub(crate) compaction_pipeline: crate::agent::compaction::CompactionPipeline,
 }
 
 impl AgentEngine {
@@ -209,6 +211,8 @@ impl AgentEngine {
         hook_dispatcher: Arc<HookDispatcher>,
         conversation_store: Option<Arc<parking_lot::RwLock<ConversationStore>>>,
     ) -> Self {
+        let mut pipeline = crate::agent::compaction::CompactionPipeline::new(3);
+        pipeline.add_layer(Box::new(crate::agent::compaction::SnipLayer::new(100_000)));
         Self {
             conversation_id: Uuid::new_v4(),
             llm_client,
@@ -227,6 +231,7 @@ impl AgentEngine {
             mcp_manager,
             hook_dispatcher,
             conversation_store,
+            compaction_pipeline: pipeline,
         }
     }
 
@@ -250,6 +255,8 @@ impl AgentEngine {
         hook_dispatcher: Arc<HookDispatcher>,
         conversation_store: Option<Arc<parking_lot::RwLock<ConversationStore>>>,
     ) -> Self {
+        let mut pipeline = crate::agent::compaction::CompactionPipeline::new(3);
+        pipeline.add_layer(Box::new(crate::agent::compaction::SnipLayer::new(100_000)));
         Self {
             conversation_id,
             llm_client,
@@ -268,6 +275,7 @@ impl AgentEngine {
             mcp_manager,
             hook_dispatcher,
             conversation_store,
+            compaction_pipeline: pipeline,
         }
     }
 
@@ -604,8 +612,21 @@ impl AgentEngine {
                 tool_count,
             });
 
-            // 发送流式 LLM 请求
-            let stream = self
+            // 发送流式 LLM 请求（带模型回退）
+            let fallback = self.agent_config.fallback_model.clone();
+            let stream_result: Result<
+                std::pin::Pin<
+                    Box<
+                        dyn futures_util::Stream<
+                                Item = Result<
+                                    crate::llm::types::StreamChunk,
+                                    crate::error::LlmError,
+                                >,
+                            > + Send,
+                    >,
+                >,
+                crate::error::AgentError,
+            > = match self
                 .llm_client
                 .chat_stream(
                     &self.history,
@@ -615,14 +636,53 @@ impl AgentEngine {
                     self.agent_config.reasoning_effort.as_ref(),
                 )
                 .await
-                .map_err(|e| {
-                    self.state = AgentState::Error {
-                        message: e.to_string(),
-                        recoverable: matches!(e, crate::error::LlmError::RateLimited { .. }),
-                    };
-                    emitter.emit(AgentEvent::StateChanged("error"));
-                    AgentError::Llm(e)
-                })?;
+            {
+                Ok(s) => Ok(Box::pin(s)),
+                Err(e) => {
+                    if let Some(ref fb) = fallback {
+                        info!("主模型请求失败（{e}），尝试回退模型：{fb}");
+                        match self
+                            .llm_client
+                            .chat_stream_with_model(
+                                &self.history,
+                                tools.as_deref(),
+                                Some(self.agent_config.max_tokens),
+                                Some(self.agent_config.temperature),
+                                self.agent_config.reasoning_effort.as_ref(),
+                                Some(fb),
+                            )
+                            .await
+                        {
+                            Ok(s) => Ok(Box::pin(s)),
+                            Err(fb_err) => {
+                                info!("回退模型也失败：{fb_err}");
+                                self.state = AgentState::Error {
+                                    message: format!(
+                                        "主模型失败（{e}），回退模型也失败（{fb_err}）"
+                                    ),
+                                    recoverable: matches!(
+                                        e,
+                                        crate::error::LlmError::RateLimited { .. }
+                                    ) || matches!(
+                                        fb_err,
+                                        crate::error::LlmError::RateLimited { .. }
+                                    ),
+                                };
+                                emitter.emit(AgentEvent::StateChanged("error"));
+                                Err(AgentError::Llm(fb_err))
+                            }
+                        }
+                    } else {
+                        self.state = AgentState::Error {
+                            message: e.to_string(),
+                            recoverable: matches!(e, crate::error::LlmError::RateLimited { .. }),
+                        };
+                        emitter.emit(AgentEvent::StateChanged("error"));
+                        Err(AgentError::Llm(e))
+                    }
+                }
+            };
+            let stream = stream_result?;
 
             // 收集流式响应的文本和工具调用（每轮重置）
             full_text.clear();
@@ -641,8 +701,8 @@ impl AgentEngine {
                 );
 
             use futures_util::StreamExt;
-            tokio::pin!(stream);
-            while let Some(chunk_result) = stream.next().await {
+            let mut stream = stream; // make it mut for .next()
+            while let Some(chunk_result) = stream.as_mut().next().await {
                 if self.cancellation_token.is_cancelled() {
                     return Err(AgentError::Cancelled);
                 }
@@ -809,10 +869,7 @@ impl AgentEngine {
                 RECOVERY_COUNT.store(0, std::sync::atomic::Ordering::Relaxed);
             } else if was_truncated && has_tool_calls {
                 // 生成工具调用时被截断 — 无法可靠恢复
-                warn!(
-                    "LLM 回复在生成工具调用时被截断（{} 字符）",
-                    full_text.len()
-                );
+                warn!("LLM 回复在生成工具调用时被截断（{} 字符）", full_text.len());
                 full_text.push_str("\n\n*[回复因 token 限制被截断，可能不完整]*");
             }
 
@@ -865,6 +922,95 @@ impl AgentEngine {
 
                 info!("[Agent] 开始执行 {} 个工具调用", tool_calls.len());
 
+                // ── 流式提前执行：并发安全的工具无需等待审批，直接启动 ──
+                // 借鉴 cc-haha StreamingToolExecutor 的提前执行优化：
+                // 只读/并发安全工具在流结束后就立即执行，与非安全工具的
+                // 审批流程并行进行，减少端到端延迟。
+                let mut stream_executed: std::collections::HashMap<
+                    String,
+                    crate::tools::ToolOutput,
+                > = std::collections::HashMap::new();
+                {
+                    let safe_calls: Vec<_> = tool_calls
+                        .iter()
+                        .filter(|tc| {
+                            // 跳过特殊工具（agent, skill 等由引擎拦截）
+                            if matches!(
+                                tc.function.name.as_str(),
+                                "agent" | "skill" | "ask_user_question" | "plan_write"
+                            ) || tc.function.name.starts_with(crate::mcp::MCP_PREFIX)
+                            {
+                                return false;
+                            }
+                            // 检查是否需要审批
+                            !self.needs_approval(&tc.function.name)
+                        })
+                        .collect();
+
+                    if !safe_calls.is_empty() {
+                        info!("流式提前执行：启动 {} 个并发安全工具", safe_calls.len());
+                        let mut safe_futures: Vec<
+                            std::pin::Pin<
+                                Box<
+                                    dyn std::future::Future<
+                                            Output = (String, crate::tools::ToolOutput),
+                                        > + Send,
+                                >,
+                            >,
+                        > = Vec::new();
+
+                        let registry = self.tool_registry.clone();
+                        let workspace = self.workspace_root.clone();
+                        let timeout = self.agent_config.tool_timeout_ms;
+                        let cancel = self.cancellation_token.clone();
+                        let emitter = emitter.clone();
+
+                        for tc in &safe_calls {
+                            let args: Value =
+                                serde_json::from_str(&tc.function.arguments).unwrap_or_default();
+                            let tool_name = tc.function.name.clone();
+                            let call_id = tc.id.clone();
+                            let registry = registry.clone();
+                            let workspace = workspace.clone();
+                            let cancel = cancel.clone();
+                            let emitter = emitter.clone();
+
+                            safe_futures.push(Box::pin(async move {
+                                if cancel.is_cancelled() {
+                                    return (call_id, crate::tools::ToolOutput::error("已取消"));
+                                }
+                                let ctx = ToolContext {
+                                    workspace_root: workspace,
+                                    timeout_ms: timeout,
+                                    dry_run: false,
+                                };
+                                emitter.emit(AgentEvent::ToolCall {
+                                    id: &call_id,
+                                    name: &tool_name,
+                                    arguments: &args,
+                                });
+                                let start = Instant::now();
+                                let result = registry.execute(&tool_name, ctx, args).await;
+                                let dur = start.elapsed().as_millis() as u64;
+                                emitter.emit(AgentEvent::ToolResult {
+                                    id: &call_id,
+                                    name: &tool_name,
+                                    content: &result.content,
+                                    is_error: result.is_error,
+                                    duration_ms: dur,
+                                });
+                                (call_id, result)
+                            }));
+                        }
+
+                        let pre_results = futures_util::future::join_all(safe_futures).await;
+                        for (call_id, result) in pre_results {
+                            stream_executed.insert(call_id, result);
+                        }
+                        info!("流式提前执行完成：{} 个工具已执行", stream_executed.len());
+                    }
+                }
+
                 // 并发执行所有工具调用（不相互依赖的批量操作）
                 self.state = AgentState::ExecutingTool {
                     tool_call_id: String::new(),
@@ -891,6 +1037,18 @@ impl AgentEngine {
                 let is_edit_mode = self.agent_config.permission_mode == PermissionMode::Edit;
 
                 for call in &tool_calls {
+                    // 跳过已在流式阶段提前执行完成的工具
+                    if let Some(pre_result) = stream_executed.get(&call.id) {
+                        results_so_far.push((
+                            call.clone(),
+                            Ok(crate::tools::ToolOutput {
+                                content: pre_result.content.clone(),
+                                is_error: pre_result.is_error,
+                            }),
+                        ));
+                        continue;
+                    }
+
                     // ── AskUserQuestion：拦截提问工具，在引擎层处理 ──
                     if call.function.name == "ask_user_question" {
                         let args = Self::parse_tool_args(call);
@@ -1467,6 +1625,9 @@ impl AgentEngine {
                     sub_config.max_tool_rounds = self.agent_config.max_tool_rounds.min(15);
                     sub_config.permission_mode = PermissionMode::Auto;
 
+                    let mut sub_pipeline = crate::agent::compaction::CompactionPipeline::new(3);
+                    sub_pipeline
+                        .add_layer(Box::new(crate::agent::compaction::SnipLayer::new(100_000)));
                     let sub_engine = AgentEngine {
                         conversation_id: Uuid::new_v4(),
                         llm_client: std::sync::Arc::clone(&self.llm_client),
@@ -1485,6 +1646,7 @@ impl AgentEngine {
                         mcp_manager: None,
                         hook_dispatcher: self.hook_dispatcher.clone(),
                         conversation_store: self.conversation_store.clone(),
+                        compaction_pipeline: sub_pipeline,
                     };
 
                     let call_id = call.id.clone();
@@ -1598,9 +1760,24 @@ impl AgentEngine {
                             );
                             context_changed = true;
 
+                            // Snip 压缩：截断过大的工具结果
+                            let max_chars = self
+                                .tool_registry
+                                .get_metadata(&call.function.name)
+                                .map(|m| m.max_result_size_chars)
+                                .unwrap_or(100_000);
+                            let snipped_content = if result.content.len() > max_chars {
+                                crate::agent::compaction::SnipLayer::snip_result(
+                                    &result.content,
+                                    max_chars,
+                                )
+                            } else {
+                                result.content.clone()
+                            };
+
                             self.history.push(ChatMessage::tool(
                                 call.id,
-                                result.content,
+                                snipped_content,
                                 result.is_error,
                             ));
                             tool_calls_count += 1;
@@ -1753,6 +1930,28 @@ impl AgentEngine {
     ) -> Result<(), AgentError> {
         let total_tokens = self.token_counter.count_messages(&self.history);
         let threshold = self.context_config.window_size * 80 / 100;
+
+        // 运行多层次压缩管道（snip 等轻量层始终适用）
+        {
+            let ctx = crate::agent::compaction::CompactionContext {
+                current_tokens: total_tokens,
+                window_size: self.context_config.window_size,
+                keep_recent: self.context_config.keep_recent_messages,
+            };
+            let results = self
+                .compaction_pipeline
+                .compact(&mut self.history, &ctx)
+                .await;
+            for r in &results {
+                if r.did_compact {
+                    debug!("CompactionPipeline: {}", r.description);
+                }
+            }
+            // Reset circuit breaker if any layer succeeded
+            if results.iter().any(|r| r.did_compact) {
+                self.compaction_pipeline.breaker().reset();
+            }
+        }
 
         if total_tokens < threshold {
             return Ok(());

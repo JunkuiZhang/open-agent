@@ -50,12 +50,16 @@ impl McpClient {
         cmd.stderr(std::process::Stdio::inherit());
         cmd.kill_on_drop(true);
 
-        let mut process = cmd
-            .spawn()
-            .map_err(|e| McpError::Spawn(name.into(), e))?;
+        let mut process = cmd.spawn().map_err(|e| McpError::Spawn(name.into(), e))?;
 
-        let stdin = process.stdin.take().ok_or_else(|| McpError::NoStdio(name.into()))?;
-        let stdout = process.stdout.take().ok_or_else(|| McpError::NoStdio(name.into()))?;
+        let stdin = process
+            .stdin
+            .take()
+            .ok_or_else(|| McpError::NoStdio(name.into()))?;
+        let stdout = process
+            .stdout
+            .take()
+            .ok_or_else(|| McpError::NoStdio(name.into()))?;
 
         let mut client = Self {
             name: name.to_string(),
@@ -80,7 +84,9 @@ impl McpClient {
         let _response = client.send_request("initialize", Some(init_params)).await?;
 
         // 2. initialized 通知
-        client.send_notification("notifications/initialized", None).await?;
+        client
+            .send_notification("notifications/initialized", None)
+            .await?;
 
         // 3. tools/list
         let tools_response = client.send_request("tools/list", None).await?;
@@ -104,11 +110,7 @@ impl McpClient {
         let response = self.send_request("tools/call", Some(params)).await?;
 
         if let Some(err) = response.error {
-            return Err(McpError::ToolError(
-                tool_name.into(),
-                err.code,
-                err.message,
-            ));
+            return Err(McpError::ToolError(tool_name.into(), err.code, err.message));
         }
 
         let result = response.result.unwrap_or(Value::Null);
@@ -181,7 +183,11 @@ impl McpClient {
                 if attempts > 100 {
                     return Err(McpError::Disconnected(self.name.clone()));
                 }
-                let line = self.stdout_lines.next_line().await.map_err(McpError::Io)?
+                let line = self
+                    .stdout_lines
+                    .next_line()
+                    .await
+                    .map_err(McpError::Io)?
                     .ok_or_else(|| McpError::Disconnected(self.name.clone()))?;
 
                 let line = line.trim();
@@ -193,7 +199,11 @@ impl McpClient {
                     Ok(response) if response.id == id => return Ok(response),
                     Ok(_) => continue,
                     Err(_) => {
-                        warn!("MCP server '{}' 输出非 JSON：{}", self.name, &line[..line.len().min(120)]);
+                        warn!(
+                            "MCP server '{}' 输出非 JSON：{}",
+                            self.name,
+                            &line[..line.len().min(120)]
+                        );
                         continue;
                     }
                 }
@@ -205,7 +215,11 @@ impl McpClient {
             .map_err(|_| McpError::Timeout(self.name.clone(), self.timeout.as_secs()))?
     }
 
-    async fn send_notification(&mut self, method: &str, params: Option<Value>) -> Result<(), McpError> {
+    async fn send_notification(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+    ) -> Result<(), McpError> {
         let notification = serde_json::json!({
             "jsonrpc": "2.0",
             "method": method,
@@ -217,9 +231,13 @@ impl McpClient {
 }
 
 fn parse_tools_list(response: &JsonRpcResponse) -> Result<Vec<McpToolDef>, McpError> {
-    let result = response.result.as_ref()
+    let result = response
+        .result
+        .as_ref()
         .ok_or_else(|| McpError::Protocol("tools/list".into(), "响应无 result 字段".into()))?;
-    let tools = result.get("tools").and_then(|v| v.as_array())
+    let tools = result
+        .get("tools")
+        .and_then(|v| v.as_array())
         .ok_or_else(|| McpError::Protocol("tools/list".into(), "缺少 tools 数组".into()))?;
 
     let mut parsed = Vec::new();

@@ -118,16 +118,15 @@ impl StreamingToolExecutor {
     /// 删除内部的 pending 条目。
     pub fn take_tool_call(&mut self, index: usize) -> Option<(String, String, Value)> {
         let key = format!("__idx_{index}__");
-        self.pending.remove(&key).map(|e| (e.id, e.name, e.arguments))
+        self.pending
+            .remove(&key)
+            .map(|e| (e.id, e.name, e.arguments))
     }
 
     /// 启动所有就绪的并发安全工具，返回已启动的数量。
     ///
     /// 在流式响应仍在进行时调用。
-    pub async fn start_ready_safe(
-        &mut self,
-        registry: &Arc<ToolRegistry>,
-    ) -> Vec<ToolResult> {
+    pub async fn start_ready_safe(&mut self, registry: &Arc<ToolRegistry>) -> Vec<ToolResult> {
         let mut started = Vec::new();
 
         for entry in self.pending.values_mut() {
@@ -194,16 +193,14 @@ impl StreamingToolExecutor {
         }));
         // 移除已完成的条目（通过 take）
         let completed_ids: Vec<String> = started.iter().map(|r| r.tool_call_id.clone()).collect();
-        self.pending.retain(|_, entry| !completed_ids.contains(&entry.id));
+        self.pending
+            .retain(|_, entry| !completed_ids.contains(&entry.id));
 
         started
     }
 
     /// 执行剩余的非并发安全工具（在流结束后调用）。
-    pub async fn execute_remaining(
-        &mut self,
-        registry: &Arc<ToolRegistry>,
-    ) -> Vec<ToolResult> {
+    pub async fn execute_remaining(&mut self, registry: &Arc<ToolRegistry>) -> Vec<ToolResult> {
         let mut results = Vec::new();
 
         for entry in self.pending.values() {
@@ -262,7 +259,10 @@ impl StreamingToolExecutor {
 
     /// 获取待处理的数量
     pub fn pending_count(&self) -> usize {
-        self.pending.iter().filter(|(_, e)| e.is_complete && !e.started).count()
+        self.pending
+            .iter()
+            .filter(|(_, e)| e.is_complete && !e.started)
+            .count()
     }
 
     /// 是否所有工具都已执行完成

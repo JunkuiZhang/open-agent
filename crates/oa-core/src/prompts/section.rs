@@ -149,8 +149,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_session_cache_hit() {
-        use std::sync::atomic::{AtomicU32, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicU32, Ordering};
         let call_count = Arc::new(AtomicU32::new(0));
         let cc = call_count.clone();
         let section = PromptSection::new("test", CacheStrategy::SessionCache, move || {

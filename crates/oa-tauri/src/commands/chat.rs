@@ -613,40 +613,49 @@ fn build_system_prompt(
     let mut builder = SystemPromptBuilder::new();
 
     // ── GlobalCache: 静态内容，进程生命周期内不变 ──
-    builder.add(PromptSection::global_cached_sync("core_prompt", move || {
-        bp.clone()
-    }));
+    builder.add(PromptSection::global_cached_sync(
+        "core_prompt",
+        move || bp.clone(),
+    ));
 
     // Plan 模式指令（静态，仅权限模式相关）
     if pm == PermissionMode::Plan {
         let ws = ws_owned.clone();
-        builder.add(PromptSection::global_cached_sync("plan_mode_instructions", move || {
-            let mut text = oa_core::prompts::PLAN_PROMPT.to_string();
-            if let Some(ref ws) = *ws {
-                let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
-                let exists = plan_path.exists();
-                text.push_str(&format!(
-                    "\n- 计划文件路径：{}\n- 计划文件{}存在",
-                    plan_path.display(),
-                    if exists { "" } else { "不" }
-                ));
-            }
-            text
-        }));
+        builder.add(PromptSection::global_cached_sync(
+            "plan_mode_instructions",
+            move || {
+                let mut text = oa_core::prompts::PLAN_PROMPT.to_string();
+                if let Some(ref ws) = *ws {
+                    let plan_path = ws.join(oa_core::prompts::PLAN_FILENAME);
+                    let exists = plan_path.exists();
+                    text.push_str(&format!(
+                        "\n- 计划文件路径：{}\n- 计划文件{}存在",
+                        plan_path.display(),
+                        if exists { "" } else { "不" }
+                    ));
+                }
+                text
+            },
+        ));
     }
 
     // 平台信息（编译时常量，全局缓存）
     builder.add(PromptSection::global_cached_sync("platform_info", || {
         let os = std::env::consts::OS;
         let arch = std::env::consts::ARCH;
-        let shell = if cfg!(windows) { "PowerShell" } else { "sh (POSIX)" };
+        let shell = if cfg!(windows) {
+            "PowerShell"
+        } else {
+            "sh (POSIX)"
+        };
         format!("\n\n<env>\nPlatform: {os}\nArchitecture: {arch}\nShell: {shell}\n</env>")
     }));
 
     // 记忆系统使用说明（静态文本，全局缓存）
-    builder.add(PromptSection::global_cached_sync("memory_instructions", || {
-        format!("\n\n{}", oa_core::prompts::MEMORY_PROMPT)
-    }));
+    builder.add(PromptSection::global_cached_sync(
+        "memory_instructions",
+        || format!("\n\n{}", oa_core::prompts::MEMORY_PROMPT),
+    ));
 
     // Skills 列表（session 级，用户可能热加载 skill）
     builder.add(PromptSection::session_cached_sync("skills", move || {
@@ -661,10 +670,12 @@ fn build_system_prompt(
     }));
 
     // Git 提交署名（仅依赖 model_name，全局缓存）
-    builder.add(PromptSection::global_cached_sync("git_coauthor", move || {
-        let coauthor = format!("Co-Authored-By: Open-Agent ({mn}) <noreply@open-agent.dev>");
-        format!(
-            "\n\n# Git 提交署名\n\
+    builder.add(PromptSection::global_cached_sync(
+        "git_coauthor",
+        move || {
+            let coauthor = format!("Co-Authored-By: Open-Agent ({mn}) <noreply@open-agent.dev>");
+            format!(
+                "\n\n# Git 提交署名\n\
              创建 git commit 时，在提交信息的末尾附加以下署名行：\n\
              {coauthor}\n\
              示例：git commit -m \"$(cat <<'EOF'\n\
@@ -673,57 +684,70 @@ fn build_system_prompt(
              {coauthor}\n\
              EOF\n\
              )\""
-        )
-    }));
+            )
+        },
+    ));
 
     // ── NoCache: 当前日期（每天变化）──
-    builder.add(PromptSection::sync("current_date", oa_core::prompts::section::CacheStrategy::NoCache, || {
-        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-        format!("\n\n当前日期：{today}")
-    }));
+    builder.add(PromptSection::sync(
+        "current_date",
+        oa_core::prompts::section::CacheStrategy::NoCache,
+        || {
+            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+            format!("\n\n当前日期：{today}")
+        },
+    ));
 
     // ── SessionCache: 项目相关，工作区切换或 /clear 时失效 ──
     let ws_for_project = ws_owned.clone();
-    builder.add(PromptSection::new("project_context", oa_core::prompts::section::CacheStrategy::SessionCache, {
-        move || {
-            let ws = ws_for_project.clone();
-            Box::pin(async move {
-                match ws.as_ref() {
-                    Some(ws_path) if ws_path.exists() => {
-                        let mut text = String::new();
-                        inject_project_docs(&mut text, ws_path);
-                        inject_project_context(&mut text, ws_path);
+    builder.add(PromptSection::new(
+        "project_context",
+        oa_core::prompts::section::CacheStrategy::SessionCache,
+        {
+            move || {
+                let ws = ws_for_project.clone();
+                Box::pin(async move {
+                    match ws.as_ref() {
+                        Some(ws_path) if ws_path.exists() => {
+                            let mut text = String::new();
+                            inject_project_docs(&mut text, ws_path);
+                            inject_project_context(&mut text, ws_path);
 
-                        let plan_path = ws_path.join(oa_core::prompts::PLAN_FILENAME);
-                        if plan_path.exists() {
-                            if let Ok(content) = std::fs::read_to_string(&plan_path) {
-                                text.push_str(&format!("\n\n<plan>\n{content}\n</plan>"));
+                            let plan_path = ws_path.join(oa_core::prompts::PLAN_FILENAME);
+                            if plan_path.exists() {
+                                if let Ok(content) = std::fs::read_to_string(&plan_path) {
+                                    text.push_str(&format!("\n\n<plan>\n{content}\n</plan>"));
+                                }
                             }
+
+                            inject_memory_index(&mut text, &ws_path.join(".open-agent/memory"));
+
+                            text
                         }
-
-                        inject_memory_index(&mut text, &ws_path.join(".open-agent/memory"));
-
-                        text
+                        _ => {
+                            let mut text = String::new();
+                            inject_no_project_hint(&mut text);
+                            text
+                        }
                     }
-                    _ => {
-                        let mut text = String::new();
-                        inject_no_project_hint(&mut text);
-                        text
-                    }
-                }
-            }) as std::pin::Pin<Box<dyn std::future::Future<Output = String> + Send>>
-        }
-    }));
+                })
+                    as std::pin::Pin<Box<dyn std::future::Future<Output = String> + Send>>
+            }
+        },
+    ));
 
     // 注入记忆索引（用户级 — 始终注入，不依赖 workspace）
-    builder.add(PromptSection::session_cached_sync("user_memory_index", || {
-        let mut text = String::new();
-        let home_mem = oa_core::home_dir()
-            .unwrap_or_default()
-            .join(".open-agent/memory");
-        inject_memory_index(&mut text, &home_mem);
-        text
-    }));
+    builder.add(PromptSection::session_cached_sync(
+        "user_memory_index",
+        || {
+            let mut text = String::new();
+            let home_mem = oa_core::home_dir()
+                .unwrap_or_default()
+                .join(".open-agent/memory");
+            inject_memory_index(&mut text, &home_mem);
+            text
+        },
+    ));
 
     // 使用 block_on 同步构建（Tauri command 已经是 async，但这里出于简单性我们使用同步解析）
     // 所有 section 都是同步计算（sync 或 session_cached_sync），所以可以安全 block_on

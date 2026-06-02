@@ -86,7 +86,6 @@ pub(crate) struct JsonRpcError {
     pub message: String,
 }
 
-
 // ── 错误类型 ──
 
 #[derive(Debug, thiserror::Error)]

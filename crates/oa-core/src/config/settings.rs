@@ -211,6 +211,13 @@ pub struct AgentConfig {
     /// 主模型失败时使用的回退模型（model id），None 表示不启用回退
     #[serde(default)]
     pub fallback_model: Option<String>,
+    // TODO(#7): 模型特定 prompt 覆盖 — HashMap<model_id, extra_instructions>
+    // 借鉴 cc-haha 的 per-model prompt overrides，在 build_system_prompt 时
+    // 根据 model_name 匹配注入额外的指令段。需要：
+    // 1. AgentConfig 添加 prompt_overrides: HashMap<String, String>
+    // 2. build_system_prompt() 接受 model_name 参数并应用覆盖
+    // 3. 前端 SettingsPanel 添加 Prompt Overrides 编辑区域
+    // pub prompt_overrides: HashMap<String, String>,
 }
 
 /// 功能开关
