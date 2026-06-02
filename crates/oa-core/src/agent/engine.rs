@@ -1255,7 +1255,7 @@ impl AgentEngine {
                         };
                         self.history.push(ChatMessage::tool(
                             call.id.clone(),
-                            format!("已进入 Plan 模式。\n\n{reminder}"),
+                            format!("已进入 Plan 模式。只能读文件、写计划文件和操作任务列表。完成后调用 exit_plan_mode 提交计划。\n\n{reminder}"),
                             false,
                         ));
                         emitter.emit(AgentEvent::StateChanged("plan"));
