@@ -1246,17 +1246,16 @@ impl AgentEngine {
                             Some(self.agent_config.permission_mode.clone());
                         self.agent_config.permission_mode = PermissionMode::Plan;
 
-                        // 注入 plan_mode system reminder
+                        // 注入 plan_mode system reminder（嵌入 tool_result，不单独 push user 消息）
                         let plan_path = self.workspace_root.join(crate::prompts::PLAN_FILENAME);
                         let reminder = if plan_path.exists() {
                             build_plan_mode_reentry_reminder(&self.workspace_root)
                         } else {
                             build_plan_mode_reminder(&self.workspace_root)
                         };
-                        self.history.push(ChatMessage::user(&reminder));
                         self.history.push(ChatMessage::tool(
                             call.id.clone(),
-                            "已进入 Plan 模式。只能读文件、写计划文件和操作任务列表。完成后调用 exit_plan_mode 提交计划。".into(),
+                            format!("已进入 Plan 模式。\n\n{reminder}"),
                             false,
                         ));
                         emitter.emit(AgentEvent::StateChanged("plan"));
@@ -1306,24 +1305,21 @@ impl AgentEngine {
                                     .unwrap_or(PermissionMode::Edit);
                                 self.agent_config.permission_mode = restored;
 
-                                // 注入退出提示
+                                // 注入退出提示（嵌入 tool_result，不单独 push user 消息）
                                 let exit_reminder = format!(
-                                    "<system-reminder>\n\
+                                    "\n\n<system-reminder>\n\
                                      ## 已退出 Plan 模式\n\n\
                                      现在可以编辑文件、执行工具和修改代码。\n\
                                      计划文件位于 {} 供参考。\n\
                                      </system-reminder>",
                                     plan_path.display()
                                 );
-                                self.history.push(ChatMessage::user(&exit_reminder));
-
-                                // 返回计划内容
                                 let allowed_prompts_text =
                                     comment.strip_prefix("allowed_prompts:").unwrap_or("");
                                 self.history.push(ChatMessage::tool(
                                     call.id.clone(),
                                     format!(
-                                        "计划已批准，权限模式已恢复。\n\n## 计划内容\n\n{plan_content}\n\n## 声明的 Bash 权限\n{allowed_prompts_text}"
+                                        "计划已批准，权限模式已恢复。\n\n## 计划内容\n\n{plan_content}\n\n## 声明的 Bash 权限\n{allowed_prompts_text}{exit_reminder}"
                                     ),
                                     false,
                                 ));
