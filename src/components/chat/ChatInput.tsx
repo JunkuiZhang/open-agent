@@ -127,11 +127,28 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
         );
         return;
       }
-      if (e.key === "Tab" || (e.key === "Enter" && filteredCommands.length > 0)) {
+      if (e.key === "Enter" && filteredCommands.length > 0) {
         e.preventDefault();
         const cmd = filteredCommands[selectedIndex];
         if (cmd) {
           executeSlashCommand(cmd);
+        }
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const cmd = filteredCommands[0]; // Tab 始终补全第一候选项
+        if (cmd) {
+          setInput(`/${cmd} `);
+          setShowCommands(false);
+          // 将光标移到末尾并聚焦
+          requestAnimationFrame(() => {
+            const el = textareaRef.current;
+            if (el) {
+              el.focus();
+              el.setSelectionRange(el.value.length, el.value.length);
+            }
+          });
         }
         return;
       }
