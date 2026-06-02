@@ -1427,7 +1427,7 @@ impl AgentEngine {
                             .await;
 
                             // 完整结果写入文件
-                            let output_path = save_agent_output(
+                            let file_result = save_agent_output(
                                 &workspace,
                                 &call_id,
                                 &result.output,
@@ -1436,12 +1436,13 @@ impl AgentEngine {
                             // 构建精简通知
                             let preview = truncate_for_notification(&result.output, 300);
                             let status = if result.is_error { "失败" } else { "完成" };
-                            let has_file = !output_path.starts_with('（');
-                            let file_instruction = if has_file {
-                                format!("完整输出：{output_path}\n\n如需完整结果，使用 read_file 读取输出文件。")
-                            } else {
-                                // 写入文件失败 → 内联完整内容
-                                format!("（文件写入失败：{output_path}）\n\n完整结果：\n{}", result.output)
+                            let file_instruction = match file_result {
+                                Ok(path) => format!(
+                                    "完整输出：{path}\n\n如需完整结果，使用 read_file 读取输出文件。"
+                                ),
+                                Err(e) => format!(
+                                    "（{e}）\n\n完整结果：\n{}", result.output
+                                ),
                             };
                             let notification = format!(
                                 "<task-notification>\n\
@@ -1875,20 +1876,19 @@ fn truncate_for_notification(text: &str, max_chars: usize) -> &str {
     &text[..end]
 }
 
-/// 保存后台 Agent 完整输出到文件，返回路径或错误描述
+/// 保存后台 Agent 完整输出到文件
 async fn save_agent_output(
     workspace: &std::path::Path,
     agent_id: &str,
     output: &str,
-) -> String {
+) -> Result<String, String> {
     let dir = workspace.join(".open-agent").join("tasks");
     let _ = tokio::fs::create_dir_all(&dir).await;
     let path = dir.join(format!("{agent_id}.output"));
-    let display = path.display().to_string();
-    match tokio::fs::write(&path, output).await {
-        Ok(()) => display,
-        Err(e) => format!("（写入失败：{e}）"),
-    }
+    tokio::fs::write(&path, output)
+        .await
+        .map(|()| path.display().to_string())
+        .map_err(|e| format!("写入输出文件失败：{e}"))
 }
 
 // ── 简易事件发射器（用于测试）──
