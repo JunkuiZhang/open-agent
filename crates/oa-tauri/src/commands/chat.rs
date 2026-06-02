@@ -569,7 +569,7 @@ fn inject_platform_info(prompt: &mut String) {
     ));
 }
 
-fn inject_memory_index(prompt: &mut String, mem_dir: &std::path::Path) {
+fn inject_memory_index(prompt: &mut String, mem_dir: &std::path::Path, label: &str) {
     let entries = oa_core::memory::load_memories(mem_dir);
     if entries.is_empty() {
         return;
@@ -577,15 +577,8 @@ fn inject_memory_index(prompt: &mut String, mem_dir: &std::path::Path) {
 
     let index = oa_core::memory::build_memory_index(&entries);
     let truncated = oa_core::memory::truncate_index(&index);
-    let label = if mem_dir.starts_with(std::path::Path::new("/home"))
-        || mem_dir.starts_with(std::path::Path::new("/Users"))
-    {
-        "（用户级）"
-    } else {
-        "（项目级）"
-    };
-    prompt.push_str(&format!("\n\n## 记忆索引{label}\n\n{truncated}"));
-    info!("已注入记忆索引{}：{:?}", label, mem_dir);
+    prompt.push_str(&format!("\n\n## 记忆索引（{label}）\n\n{truncated}"));
+    tracing::debug!("已注入记忆索引（{label}）");
 }
 
 /// 构建系统提示词：基础提示 + 日期 + 平台信息 + 项目文档 + 工作空间上下文 + Skills
@@ -720,7 +713,7 @@ fn build_system_prompt(
                                 }
                             }
 
-                            inject_memory_index(&mut text, &ws_path.join(".open-agent/memory"));
+                            inject_memory_index(&mut text, &ws_path.join(".open-agent/memory"), "项目级");
 
                             text
                         }
@@ -741,10 +734,9 @@ fn build_system_prompt(
         "user_memory_index",
         || {
             let mut text = String::new();
-            let home_mem = oa_core::home_dir()
-                .unwrap_or_default()
-                .join(".open-agent/memory");
-            inject_memory_index(&mut text, &home_mem);
+            if let Some(home) = oa_core::home_dir() {
+                inject_memory_index(&mut text, &home.join(".open-agent/memory"), "用户级");
+            }
             text
         },
     ));

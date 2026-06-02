@@ -57,13 +57,6 @@ pub struct MemoryEntry {
     pub body: String,
 }
 
-/// 索引条目（一行 = 一个记忆的快速引用）
-pub struct IndexEntry {
-    pub name: String,
-    pub description: String,
-    pub filename: String,
-}
-
 // ── 索引构建 ──
 
 /// 生成 MEMORY.md 索引文本
@@ -208,15 +201,6 @@ fn parse_memory_file(content: &str, path: &Path) -> Option<MemoryEntry> {
     if name.is_empty() || description.is_empty() {
         tracing::warn!("记忆文件 {} 缺少必填字段 name/description", path.display());
         return None;
-    }
-
-    // 从文件名 fallback name
-    if name.is_empty() {
-        name = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("unknown")
-            .to_string();
     }
 
     Some(MemoryEntry {
