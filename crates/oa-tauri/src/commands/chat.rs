@@ -188,6 +188,7 @@ pub async fn send_message(
             reasoning_effort: model.reasoning_effort.clone(),
             skills: skills_map,
             fallback_model,
+            pre_plan_mode: None,
         };
         let cc = ContextConfig {
             window_size: model.context_window,

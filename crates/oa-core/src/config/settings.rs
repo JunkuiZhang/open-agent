@@ -208,6 +208,9 @@ pub struct AgentConfig {
     /// Skill name → body 映射（运行时注入，非持久化）
     #[serde(skip)]
     pub skills: std::collections::HashMap<String, String>,
+    /// 进入 Plan 之前的权限模式，ExitPlanMode 时恢复
+    #[serde(skip, default)]
+    pub pre_plan_mode: Option<PermissionMode>,
     /// 主模型失败时使用的回退模型（model id），None 表示不启用回退
     #[serde(default)]
     pub fallback_model: Option<String>,
@@ -280,6 +283,7 @@ impl Default for AgentConfig {
             reasoning_effort: None,
             skills: std::collections::HashMap::new(),
             fallback_model: None,
+            pre_plan_mode: None,
         }
     }
 }

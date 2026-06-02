@@ -1175,6 +1175,155 @@ impl AgentEngine {
                         }
                     }
 
+                    // ── enter_plan_mode：进入 Plan 模式 ──
+                    if call.function.name == "enter_plan_mode" {
+                        // 子 Agent 中禁止
+                        if self.is_sub_agent {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "EnterPlanMode 不能在子 Agent 中使用".into(),
+                                true,
+                            ));
+                            continue;
+                        }
+
+                        if self.agent_config.permission_mode == PermissionMode::Plan {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "已在 Plan 模式中".into(),
+                                false,
+                            ));
+                            continue;
+                        }
+
+                        // 保存退出模式
+                        self.agent_config.pre_plan_mode =
+                            Some(self.agent_config.permission_mode.clone());
+                        self.agent_config.permission_mode = PermissionMode::Plan;
+
+                        // 注入 plan_mode system reminder
+                        let reminder = build_plan_mode_reminder(
+                            &self.workspace_root,
+                            &self.agent_config.system_prompt,
+                        );
+                        self.history
+                            .push(ChatMessage::user(&reminder));
+                        self.history.push(ChatMessage::tool(
+                            call.id.clone(),
+                            "已进入 Plan 模式。只能读文件、写计划文件和操作任务列表。完成后调用 exit_plan_mode 提交计划。".into(),
+                            false,
+                        ));
+                        emitter.emit(AgentEvent::StateChanged("plan"));
+                        continue;
+                    }
+
+                    // ── exit_plan_mode：退出 Plan 模式，提交计划审查 ──
+                    if call.function.name == "exit_plan_mode" {
+                        if self.agent_config.permission_mode != PermissionMode::Plan {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "当前不在 Plan 模式".into(),
+                                true,
+                            ));
+                            continue;
+                        }
+
+                        // 读取计划文件
+                        let plan_path =
+                            self.workspace_root.join(crate::prompts::PLAN_FILENAME);
+                        let plan_content = std::fs::read_to_string(&plan_path)
+                            .unwrap_or_else(|_| "(计划文件不存在或无法读取)".into());
+
+                        emitter.emit(AgentEvent::PlanReviewRequested {
+                            plan_content: &plan_content,
+                        });
+
+                        // 等待用户审批
+                        let (tx, rx) = oneshot::channel();
+                        {
+                            let mut guard = self.pending_plan_review.lock();
+                            *guard = Some(tx);
+                        }
+                        let feedback: Value = match rx.await {
+                            Ok(f) => f,
+                            Err(_) => {
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    "用户取消了计划审查".into(),
+                                    true,
+                                ));
+                                continue;
+                            }
+                        };
+
+                        let action = feedback.get("action").and_then(|v| v.as_str()).unwrap_or("");
+                        let comment = feedback.get("comment").and_then(|v| v.as_str()).unwrap_or("");
+
+                        match action {
+                            "approve" => {
+                                // 恢复 pre_plan_mode
+                                let restored = self
+                                    .agent_config
+                                    .pre_plan_mode
+                                    .take()
+                                    .unwrap_or(PermissionMode::Edit);
+                                self.agent_config.permission_mode = restored;
+
+                                // 注入退出提示
+                                let exit_reminder = format!(
+                                    "## Exited Plan Mode\n\n\
+                                     You can now make edits, run tools, and take actions.\n\
+                                     Plan file at {} for reference.",
+                                    plan_path.display()
+                                );
+                                self.history.push(ChatMessage::user(&exit_reminder));
+
+                                // 返回计划内容
+                                let allowed_prompts_text = comment
+                                    .strip_prefix("allowed_prompts:")
+                                    .unwrap_or("");
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    format!(
+                                        "计划已批准，权限模式已恢复。\n\n## 计划内容\n\n{plan_content}\n\n## 声明的 Bash 权限\n{allowed_prompts_text}"
+                                    ),
+                                    false,
+                                ));
+                                emitter.emit(AgentEvent::StateChanged("edit"));
+                            }
+                            "modify" => {
+                                let fb = if comment.is_empty() {
+                                    "用户要求修改计划，但未给出具体意见。请询问具体需要调整的内容。"
+                                        .to_string()
+                                } else {
+                                    format!(
+                                        "用户审查了计划，提出以下修改意见：\n\n{comment}\n\n\
+                                         请根据意见修订计划，然后重新调用 exit_plan_mode 提交。"
+                                    )
+                                };
+                                self.history
+                                    .push(ChatMessage::tool(call.id.clone(), fb, false));
+                            }
+                            "reject" => {
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    "用户拒绝了此计划。请重新设计方案，考虑不同的技术路线或架构。".into(),
+                                    true,
+                                ));
+                            }
+                            _ => {
+                                self.history.push(ChatMessage::tool(
+                                    call.id.clone(),
+                                    serde_json::to_string(&feedback)
+                                        .unwrap_or_else(|_| feedback.to_string()),
+                                    false,
+                                ));
+                            }
+                        }
+                        tool_calls_count += 1;
+                        continue;
+                    }
+
                     // ── plan_write：Plan 模式下阻塞等审查，其他模式直接写入 ──
                     if call.function.name == "plan_write" {
                         let args = Self::parse_tool_args(call);
@@ -2145,6 +2294,40 @@ impl EventEmitter for SubAgentEmitter {
 // ── 后台 Agent 辅助 ──
 
 /// 截断通知文本（确保不截断在 UTF-8 字符中间）
+/// 构建 Plan 模式 system reminder
+fn build_plan_mode_reminder(workspace: &std::path::Path, base_prompt: &str) -> String {
+    let plan_path = workspace.join(crate::prompts::PLAN_FILENAME);
+    let exists = plan_path.exists();
+    format!(
+        "{base_prompt}\n\n\
+         <system-reminder>\n\
+         Plan mode is active. You MUST NOT make any edits (except the plan file), \
+         run non-readonly tools, or make any changes to the system.\n\
+         \n\
+         ## Plan File Info\n\
+         - 路径: {path}\n\
+         - 状态: {status}\n\
+         \n\
+         ## Plan Workflow\n\
+         1. 探索代码，理解现有模式（用 Explore agent 并行读文件）\n\
+         2. 设计方案（用 Plan agent），提供上下文\n\
+         3. 写计划到 .open-agent-plan.md（Context / Files / Verification）\n\
+         4. 调用 exit_plan_mode 提交审查\n\
+         \n\
+         计划文件格式：\n\
+         - Context: 为什么需要此变更\n\
+         - Recommended approach（不是所有方案）\n\
+         - Files to modify（路径）\n\
+         - Existing functions to reuse（file:line）\n\
+         - Verification: 如何端到端测试\n\
+         \n\
+         End your turn ONLY with exit_plan_mode.\n\
+         </system-reminder>",
+        path = plan_path.display(),
+        status = if exists { "已存在" } else { "不存在" },
+    )
+}
+
 fn truncate_for_notification(text: &str, max_chars: usize) -> &str {
     if text.len() <= max_chars {
         return text;

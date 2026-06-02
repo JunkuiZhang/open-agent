@@ -7,6 +7,8 @@ pub mod agent;
 pub mod ask_user_question;
 pub mod bash;
 pub mod edit_file;
+pub mod enter_plan_mode;
+pub mod exit_plan_mode;
 pub mod glob;
 pub mod grep;
 pub mod list_dir;

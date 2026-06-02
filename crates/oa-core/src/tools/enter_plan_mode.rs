@@ -1,0 +1,53 @@
+//! EnterPlanMode 工具 — 模型主动请求进入 Plan 模式。
+//!
+//! 引擎层拦截执行，此处的 call() 是哨兵。
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+
+use super::trait_def::{Tool, ToolContext, ToolOutput};
+
+pub struct EnterPlanModeTool;
+
+impl EnterPlanModeTool {
+    pub fn new() -> Self { Self }
+}
+
+#[async_trait]
+impl Tool for EnterPlanModeTool {
+    fn name(&self) -> &'static str { "enter_plan_mode" }
+
+    fn description(&self) -> &'static str {
+        "请求进入 Plan 模式。用于复杂任务需要先设计方案再执行的场景。\
+         \n\n使用场景（主动调用）：\
+         \n- 新功能实现（多文件、多方案可选）\
+         \n- 多个有效方案需要比较（如缓存选 Redis / 内存 / 文件）\
+         \n- 影响已有行为的代码修改\
+         \n- 架构决策（如 WebSocket vs SSE）\
+         \n- 涉及 3+ 文件的变更\
+         \n- 需求不清晰需要先探索代码\
+         \n- 用户偏好影响方案选择\
+         \n\n不使用场景：\
+         \n- 单行修复（typo、bugfix）\
+         \n- 新增单个函数（需求清晰）\
+         \n- 用户已给详细指令\
+         \n- 纯探索/研究任务（用 Explore agent）\
+         \n\n注意：Plan 模式下只能读文件、写计划文件和任务列表，禁止修改代码。\
+         子 Agent 中不能调用此工具。"
+    }
+
+    fn schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {},
+            "required": []
+        })
+    }
+
+    fn is_read_only(&self) -> bool { true }
+    fn requires_user_interaction(&self) -> bool { true }
+
+    async fn call(&self, _ctx: ToolContext, _args: Value) -> ToolOutput {
+        ToolOutput::error("EnterPlanMode 由引擎内部处理")
+    }
+}
