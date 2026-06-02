@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::llm::client::LlmClient;
 
@@ -53,14 +53,22 @@ impl HookDispatcher {
                 hook_type_str(&hook.hook_type)
             );
 
-            let outcome = match hook.hook_type {
+            let result = match hook.hook_type {
                 HookType::Command => execute_command_hook(hook, ctx).await,
                 HookType::Prompt => {
                     if let Some(client) = llm_client {
                         execute_prompt_hook(hook, ctx, client).await
                     } else {
-                        HookOutcome::Continue
+                        Ok(HookOutcome::Continue)
                     }
+                }
+            };
+
+            let outcome = match result {
+                Ok(outcome) => outcome,
+                Err(e) => {
+                    warn!("Hook 执行失败：{e}");
+                    HookOutcome::Continue
                 }
             };
 

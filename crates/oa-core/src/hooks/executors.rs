@@ -3,8 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tracing::warn;
-
 use crate::llm::client::LlmClient;
 use crate::llm::types::ChatMessage;
 
@@ -13,13 +11,16 @@ use super::types::{HookContext, HookDefinition, HookOutcome};
 /// 执行 command 类型 hook
 ///
 /// 启动 shell 子进程，注入环境变量，捕获 stdout/stderr。
-/// - 成功 + stdout 非空 → Context（附加内容）
+/// - 成功 + stdout 非空 → Context
 /// - 成功 + stdout 为空 → Continue
-/// - 失败 → 仅 warn，返回 Continue（不阻断）
-pub(super) async fn execute_command_hook(hook: &HookDefinition, ctx: &HookContext) -> HookOutcome {
+/// - 失败 → Err（由 dispatcher 决定如何处理）
+pub(super) async fn execute_command_hook(
+    hook: &HookDefinition,
+    ctx: &HookContext,
+) -> Result<HookOutcome, String> {
     let cmd = match &hook.command {
         Some(c) => substitute_env_vars(c, ctx),
-        None => return HookOutcome::Continue,
+        None => return Ok(HookOutcome::Continue),
     };
 
     let timeout = Duration::from_millis(hook.timeout_ms);
@@ -33,45 +34,39 @@ pub(super) async fn execute_command_hook(hook: &HookDefinition, ctx: &HookContex
     match result {
         Ok(Ok(out)) if out.status.success() => {
             let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if stdout.is_empty() {
+            Ok(if stdout.is_empty() {
                 HookOutcome::Continue
             } else {
                 HookOutcome::Context { content: stdout }
-            }
+            })
         }
         Ok(Ok(out)) => {
             let stderr = String::from_utf8_lossy(&out.stderr);
-            warn!(
+            Err(format!(
                 "Hook command 执行失败（exit {}）：{}",
                 out.status,
                 stderr.trim()
-            );
-            HookOutcome::Continue
+            ))
         }
-        Ok(Err(e)) => {
-            warn!("Hook command 启动失败：{e}");
-            HookOutcome::Continue
-        }
-        Err(_) => {
-            warn!("Hook command 超时（{}ms）", hook.timeout_ms);
-            HookOutcome::Continue
-        }
+        Ok(Err(e)) => Err(format!("Hook command 启动失败：{e}")),
+        Err(_) => Err(format!("Hook command 超时（{}ms）", hook.timeout_ms)),
     }
 }
 
 /// 执行 prompt 类型 hook
 ///
-/// 调 LLM 处理 hook prompt，根据返回内容决定是否阻断。
-/// - LLM 返回含 "block" → Block
-/// - LLM 调用失败/超时 → Continue
+/// 调 LLM 处理 hook prompt，根据返回内容决定。
+/// - LLM 返回含 "BLOCK" → Block
+/// - 成功但无 BLOCK → Continue
+/// - 失败 → Err（由 dispatcher 决定如何处理）
 pub(super) async fn execute_prompt_hook(
     hook: &HookDefinition,
     ctx: &HookContext,
     llm_client: &Arc<LlmClient>,
-) -> HookOutcome {
+) -> Result<HookOutcome, String> {
     let prompt = match &hook.prompt {
         Some(p) => substitute_env_vars(p, ctx),
-        None => return HookOutcome::Continue,
+        None => return Ok(HookOutcome::Continue),
     };
 
     let messages = vec![
@@ -97,22 +92,16 @@ pub(super) async fn execute_prompt_hook(
                 .first()
                 .and_then(|c| c.message.content.as_deref())
                 .unwrap_or("");
-            if text.to_uppercase().contains("BLOCK") {
+            Ok(if text.to_uppercase().contains("BLOCK") {
                 HookOutcome::Block {
                     reason: text.to_string(),
                 }
             } else {
                 HookOutcome::Continue
-            }
+            })
         }
-        Ok(Err(e)) => {
-            warn!("Prompt hook LLM 调用失败：{e}");
-            HookOutcome::Continue
-        }
-        Err(_) => {
-            warn!("Prompt hook 超时（{}ms）", hook.timeout_ms);
-            HookOutcome::Continue
-        }
+        Ok(Err(e)) => Err(format!("Prompt hook LLM 调用失败：{e}")),
+        Err(_) => Err(format!("Prompt hook 超时（{}ms）", hook.timeout_ms)),
     }
 }
 
