@@ -561,18 +561,7 @@ fn inject_platform_info(prompt: &mut String) {
     ));
 }
 
-/// 注入记忆索引（从多文件记忆目录构建）
 fn inject_memory_index(prompt: &mut String, mem_dir: &std::path::Path) {
-    // 旧格式兼容：如果存在旧版单文件 MEMORY.md（非索引格式），全量注入
-    if oa_core::memory::is_legacy_memory_file(mem_dir) {
-        let path = mem_dir.join("MEMORY.md");
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            prompt.push_str(&format!("\n\n<memory>\n{content}\n</memory>"));
-            info!("已注入旧格式记忆文件：{}", path.display());
-        }
-        return;
-    }
-
     let entries = oa_core::memory::load_memories(mem_dir);
     if entries.is_empty() {
         return;

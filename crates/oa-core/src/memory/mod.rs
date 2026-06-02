@@ -212,26 +212,6 @@ fn parse_memory_file(content: &str, path: &Path) -> Option<MemoryEntry> {
     })
 }
 
-// ── 迁移 ──
-
-/// 检查目录中的 MEMORY.md 是否为旧格式（包含实际内容而非索引）
-pub fn is_legacy_memory_file(dir: &Path) -> bool {
-    let path = dir.join("MEMORY.md");
-    if !path.exists() {
-        return false;
-    }
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return false;
-    };
-    let trimmed = content.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-    // 新格式：每行以 "- [" 开头
-    // 旧格式：自由文本
-    !trimmed.lines().all(|l| l.is_empty() || l.starts_with("- [") || l.starts_with('*'))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,10 +247,4 @@ type: user
         assert!(index.contains("test"));
     }
 
-    #[test]
-    fn test_is_legacy_detection() {
-        let dir = std::env::temp_dir();
-        // 临时目录可能没有 MEMORY.md，旧格式检测返回 false
-        assert!(!is_legacy_memory_file(&dir));
-    }
 }
