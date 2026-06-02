@@ -48,6 +48,7 @@ pub async fn execute_tool(
         workspace_root: ws,
         timeout_ms: 30_000,
         dry_run: false,
+        is_sub_agent: false,
     };
     let result = state.tool_registry.execute(&name, ctx, args).await;
     Ok(serde_json::json!({

@@ -161,6 +161,7 @@ impl StreamingToolExecutor {
                 workspace_root: workspace,
                 timeout_ms: timeout,
                 dry_run: false,
+                is_sub_agent: false,
             };
             let result = registry.execute(&tool_name, ctx, args).await;
             let dur = start.elapsed().as_millis() as u64;
@@ -217,6 +218,7 @@ impl StreamingToolExecutor {
                 workspace_root: self.workspace_root.clone(),
                 timeout_ms: self.timeout_ms,
                 dry_run: false,
+                is_sub_agent: false,
             };
             let result = registry.execute(&tool_name, ctx, args).await;
             let dur = start.elapsed().as_millis() as u64;

@@ -24,6 +24,8 @@ pub struct ToolContext {
     pub timeout_ms: u64,
     /// 预览模式：不实际修改文件，仅返回将要变更的内容
     pub dry_run: bool,
+    /// 是否在子 Agent 中执行（限制某些工具如 EnterPlanMode）
+    pub is_sub_agent: bool,
 }
 
 /// 工具定义（用于发送给 LLM）
@@ -72,6 +74,7 @@ pub struct ToolMetadata {
     pub is_file_writer: bool,
     pub is_concurrency_safe: bool,
     pub is_destructive: bool,
+    pub requires_user_interaction: bool,
     pub max_result_size_chars: usize,
 }
 
@@ -85,6 +88,7 @@ impl ToolMetadata {
             is_file_writer: tool.is_file_writer(),
             is_concurrency_safe: tool.is_concurrency_safe(),
             is_destructive: tool.is_destructive(),
+            requires_user_interaction: tool.requires_user_interaction(),
             max_result_size_chars: tool.max_result_size_chars(),
         }
     }
@@ -137,6 +141,11 @@ pub trait Tool: Send + Sync {
     /// 默认 100KB，大输出工具（如 web_fetch）可调高。
     fn max_result_size_chars(&self) -> usize {
         100_000
+    }
+
+    /// 是否需要用户交互（如 EnterPlanMode、ExitPlanMode）
+    fn requires_user_interaction(&self) -> bool {
+        false
     }
 
     /// 调用前验证参数，返回 Ok(()) 或错误描述。
