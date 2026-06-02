@@ -4,6 +4,7 @@
  */
 import { useState, useRef, useCallback, useEffect, useMemo, type KeyboardEvent } from "react";
 import { getCommandNames, getCommand } from "../../lib/slashCommands";
+import { listSkills } from "../../lib/api";
 import { useChatStore } from "../../stores/chatStore";
 
 interface Props {
@@ -19,7 +20,22 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const appendMessage = useChatStore((s) => s.appendMessage);
-  const commands = useMemo(() => getCommandNames(), []);
+  const workspacePath = useChatStore((s) => s.workspacePath);
+
+  // 前端命令（有 handler 的才能执行）
+  const frontendCommands = useMemo(() => getCommandNames(), []);
+
+  // 后端 skill 名（异步加载，用于补全提示）
+  const [skillNames, setSkillNames] = useState<string[]>([]);
+  useEffect(() => {
+    listSkills().then((skills) => setSkillNames(skills.map((s) => s.name))).catch(() => {});
+  }, [workspacePath]);
+
+  // 合并的补全列表：前端命令 + 后端 skills
+  const allCommands = useMemo(
+    () => [...frontendCommands, ...skillNames.filter((n) => !frontendCommands.includes(n))],
+    [frontendCommands, skillNames],
+  );
 
   // 检测 / 前缀，显示命令列表
   const [slashMatch, setSlashMatch] = useState<string>("");
@@ -37,7 +53,7 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
   }, [input]);
 
   // 过滤匹配的命令
-  const filteredCommands = commands.filter((c) =>
+  const filteredCommands = allCommands.filter((c) =>
     slashMatch === "" || c.startsWith(slashMatch)
   );
 
@@ -82,7 +98,7 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
     // 如果是 slash 命令，且匹配到完整命令，则执行命令
     if (trimmed.startsWith("/") && !trimmed.includes(" ")) {
       const commandName = trimmed.slice(1);
-      if (commands.includes(commandName)) {
+      if (frontendCommands.includes(commandName)) {
         executeSlashCommand(commandName);
         return;
       }
@@ -93,7 +109,7 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
-  }, [input, isGenerating, disabled, onSend, commands, executeSlashCommand]);
+  }, [input, isGenerating, disabled, onSend, frontendCommands, executeSlashCommand]);
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (showCommands) {
