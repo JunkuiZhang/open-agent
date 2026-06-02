@@ -43,14 +43,12 @@
 //!    - 用户 cancel 时通过 CancellationToken 取消正在进行的 side-query
 //!    - 用 tokio::select! 同时等待 prefetch 和 cancel token
 
-use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use tokio::sync::oneshot;
 
-use super::{MemoryEntry, MemoryType};
+use super::MemoryEntry;
 use crate::llm::client::LlmClient;
 use crate::llm::types::ChatMessage;
 

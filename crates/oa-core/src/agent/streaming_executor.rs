@@ -12,15 +12,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::Value;
-use tokio::sync::Semaphore;
-use tracing::{debug, info, warn};
+use tracing::warn;
 
-use crate::error::AgentError;
 use crate::llm::types::StreamToolCallDelta;
 use crate::tools::{ToolContext, ToolOutput, ToolRegistry};
-
-/// 最大并发工具执行数
-const MAX_CONCURRENT_TOOLS: usize = 8;
 
 /// 流式工具执行器
 ///
@@ -31,8 +26,6 @@ pub struct StreamingToolExecutor {
     pending: HashMap<String, PendingTool>,
     /// 已完成的工具结果
     completed: Vec<ToolResult>,
-    /// 并发控制信号量
-    concurrency_semaphore: Arc<Semaphore>,
     /// 工作区根目录
     workspace_root: std::path::PathBuf,
     /// 工具超时（毫秒）
@@ -64,7 +57,6 @@ impl StreamingToolExecutor {
         Self {
             pending: HashMap::new(),
             completed: Vec::new(),
-            concurrency_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_TOOLS)),
             workspace_root,
             timeout_ms,
         }
@@ -151,7 +143,6 @@ impl StreamingToolExecutor {
             let registry = registry.clone();
             let workspace = self.workspace_root.clone();
             let timeout = self.timeout_ms;
-            let semaphore = self.concurrency_semaphore.clone();
 
             // 注意：这里我们同步返回结果，不 spawn 后台任务。
             // 调用者负责在继续处理流的同时轮询完成状态。

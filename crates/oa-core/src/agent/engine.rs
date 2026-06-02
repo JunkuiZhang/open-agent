@@ -317,6 +317,15 @@ impl AgentEngine {
 
     /// 判断工具是否需要用户审批
     fn needs_approval(&self, tool_name: &str) -> bool {
+        // 需要用户交互的工具始终审批（如 enter_plan_mode、exit_plan_mode）
+        let requires_interaction = self
+            .tool_registry
+            .get_metadata(tool_name)
+            .map(|m| m.requires_user_interaction)
+            .unwrap_or(false);
+        if requires_interaction {
+            return true;
+        }
         if self.agent_config.permission_mode == PermissionMode::Auto {
             return false;
         }
@@ -324,12 +333,11 @@ impl AgentEngine {
         if matches!(tool_name, "plan_write" | "manage_todo_list") {
             return false;
         }
-        // Plan 模式的分发在预审批循环中处理（直接 approve/reject），不走到此处
         // Edit 模式：只读工具自动通过，写入/执行需审批
         self.tool_registry
-            .get(tool_name)
-            .map(|t| !t.is_read_only())
-            .unwrap_or(true) // 未知工具默认需要审批
+            .get_metadata(tool_name)
+            .map(|m| !m.is_read_only)
+            .unwrap_or(true)
     }
 
     /// 请求用户审批工具调用，返回 true 表示批准。
@@ -1215,6 +1223,20 @@ impl AgentEngine {
                                 call.id.clone(),
                                 "已在 Plan 模式中".into(),
                                 false,
+                            ));
+                            continue;
+                        }
+
+                        // 请求用户确认（requires_user_interaction）
+                        let args = Self::parse_tool_args(call);
+                        if !self
+                            .request_approval("enter_plan_mode", &args, None, emitter.clone())
+                            .await
+                        {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                "用户取消了进入 Plan 模式".into(),
+                                true,
                             ));
                             continue;
                         }

@@ -13,7 +13,6 @@
 use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::llm::client::LlmClient;
 use crate::llm::types::ChatMessage;
 
 /// 压缩上下文信息

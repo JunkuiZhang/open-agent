@@ -545,9 +545,9 @@ fn truncate_for_title(s: &str, max_chars: usize) -> String {
     }
 }
 
-fn inject_date(prompt: &mut String) {
+fn inject_date() -> String {
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    prompt.push_str(&format!("\n\n当前日期：{today}"));
+    format!("\n\n当前日期：{today}")
 }
 
 fn inject_project_docs(prompt: &mut String, workspace: &std::path::Path) {
@@ -580,7 +580,7 @@ fn inject_no_project_hint(prompt: &mut String) {
     );
 }
 
-fn inject_platform_info(prompt: &mut String) {
+fn inject_platform_info() -> String {
     let os = std::env::consts::OS;
     let arch = std::env::consts::ARCH;
     let shell = if cfg!(windows) {
@@ -588,10 +588,7 @@ fn inject_platform_info(prompt: &mut String) {
     } else {
         "sh (POSIX)"
     };
-
-    prompt.push_str(&format!(
-        "\n\n<env>\nPlatform: {os}\nArchitecture: {arch}\nShell: {shell}\n</env>"
-    ));
+    format!("\n\n<env>\nPlatform: {os}\nArchitecture: {arch}\nShell: {shell}\n</env>")
 }
 
 fn inject_memory_index(prompt: &mut String, mem_dir: &std::path::Path, label: &str) {
@@ -632,14 +629,14 @@ fn build_system_prompt(
     let mut builder = SystemPromptBuilder::new();
 
     // ── GlobalCache: 静态内容 ──
-    builder.add(PromptSection::global_cached_sync("core_prompt", move || {
+    builder.add(PromptSection::global_cached("core_prompt", move || {
         bp.clone()
     }));
 
     // Plan 模式指令
     if pm == PermissionMode::Plan {
         let ws = ws_owned.clone();
-        builder.add(PromptSection::global_cached_sync(
+        builder.add(PromptSection::global_cached(
             "plan_mode_instructions",
             move || {
                 let mut text = oa_core::prompts::PLAN_PROMPT.to_string();
@@ -657,25 +654,19 @@ fn build_system_prompt(
     }
 
     // 平台信息（编译时常量）
-    builder.add(PromptSection::global_cached_sync("platform_info", || {
-        let os = std::env::consts::OS;
-        let arch = std::env::consts::ARCH;
-        let shell = if cfg!(windows) {
-            "PowerShell"
-        } else {
-            "sh (POSIX)"
-        };
-        format!("\n\n<env>\nPlatform: {os}\nArchitecture: {arch}\nShell: {shell}\n</env>")
-    }));
+    builder.add(PromptSection::global_cached(
+        "platform_info",
+        inject_platform_info,
+    ));
 
     // 记忆系统使用说明
-    builder.add(PromptSection::global_cached_sync(
+    builder.add(PromptSection::global_cached(
         "memory_instructions",
         || format!("\n\n{}", oa_core::prompts::MEMORY_PROMPT),
     ));
 
     // Skills 列表（session 级，支持热加载）
-    builder.add(PromptSection::session_cached_sync("skills", move || {
+    builder.add(PromptSection::session_cached("skills", move || {
         if sl.is_empty() {
             String::new()
         } else {
@@ -687,7 +678,7 @@ fn build_system_prompt(
     }));
 
     // Git 提交署名
-    builder.add(PromptSection::global_cached_sync("git_coauthor", move || {
+    builder.add(PromptSection::global_cached("git_coauthor", move || {
         format!(
             "\n\n# Git 提交署名\n创建 git commit 时在提交信息末尾附加：\n\
              Co-Authored-By: Open-Agent ({mn}) <noreply@open-agent.dev>"
@@ -695,18 +686,14 @@ fn build_system_prompt(
     }));
 
     // ── NoCache: 当前日期 ──
-    builder.add(PromptSection::sync(
+    builder.add(PromptSection::uncached(
         "current_date",
-        oa_core::prompts::section::CacheStrategy::NoCache,
-        || {
-            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-            format!("\n\n当前日期：{today}")
-        },
+        inject_date,
     ));
 
     // ── SessionCache: 项目上下文 ──
     let ws_for_project = ws_owned.clone();
-    builder.add(PromptSection::session_cached_sync(
+    builder.add(PromptSection::session_cached(
         "project_context",
         move || match ws_for_project.as_ref() {
             Some(ws) if ws.exists() => {
@@ -733,7 +720,7 @@ fn build_system_prompt(
     ));
 
     // 用户级记忆索引（session 级）
-    builder.add(PromptSection::session_cached_sync(
+    builder.add(PromptSection::session_cached(
         "user_memory_index",
         || {
             let mut text = String::new();
@@ -744,7 +731,7 @@ fn build_system_prompt(
         },
     ));
 
-    builder.build_sync()
+    builder.build()
 }
 
 /// 批准当前待处理的工具调用
