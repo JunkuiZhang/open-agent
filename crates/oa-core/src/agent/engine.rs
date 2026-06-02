@@ -1431,20 +1431,25 @@ impl AgentEngine {
                                 &workspace,
                                 &call_id,
                                 &result.output,
-                            );
+                            ).await;
 
-                            // 构建精简通知（摘要 + 文件路径）
+                            // 构建精简通知
                             let preview = truncate_for_notification(&result.output, 300);
                             let status = if result.is_error { "失败" } else { "完成" };
+                            let has_file = !output_path.starts_with('（');
+                            let file_instruction = if has_file {
+                                format!("完整输出：{output_path}\n\n如需完整结果，使用 read_file 读取输出文件。")
+                            } else {
+                                // 写入文件失败 → 内联完整内容
+                                format!("（文件写入失败：{output_path}）\n\n完整结果：\n{}", result.output)
+                            };
                             let notification = format!(
                                 "<task-notification>\n\
                                  后台子 Agent 已{status}。\n\
                                  工具调用：{} 次，耗时：{}ms\n\
-                                 完整输出：{output_path}\n\
+                                 {file_instruction}\n\
                                  \n\
                                  预览：\n{preview}\n\
-                                 \n\
-                                 如需完整结果，使用 read_file 读取输出文件。\n\
                                  </task-notification>",
                                 result.tool_calls, result.elapsed_ms,
                             );
@@ -1856,7 +1861,8 @@ impl EventEmitter for SubAgentEmitter {
 
 // ── 简易事件发射器（用于测试）──
 
-/// 不执行任何操作的事件发射器（用于测试或不需要事件的场景）
+// ── 后台 Agent 辅助 ──
+
 /// 截断通知文本（确保不截断在 UTF-8 字符中间）
 fn truncate_for_notification(text: &str, max_chars: usize) -> &str {
     if text.len() <= max_chars {
@@ -1869,18 +1875,25 @@ fn truncate_for_notification(text: &str, max_chars: usize) -> &str {
     &text[..end]
 }
 
-/// 保存后台 Agent 完整输出到文件
-fn save_agent_output(workspace: &std::path::Path, agent_id: &str, output: &str) -> String {
+/// 保存后台 Agent 完整输出到文件，返回路径或错误描述
+async fn save_agent_output(
+    workspace: &std::path::Path,
+    agent_id: &str,
+    output: &str,
+) -> String {
     let dir = workspace.join(".open-agent").join("tasks");
-    let _ = std::fs::create_dir_all(&dir);
+    let _ = tokio::fs::create_dir_all(&dir).await;
     let path = dir.join(format!("{agent_id}.output"));
     let display = path.display().to_string();
-    match std::fs::write(&path, output) {
+    match tokio::fs::write(&path, output).await {
         Ok(()) => display,
-        Err(e) => format!("写入失败：{e}"),
+        Err(e) => format!("（写入失败：{e}）"),
     }
 }
 
+// ── 简易事件发射器（用于测试）──
+
+/// 不执行任何操作的事件发射器（用于测试或不需要事件的场景）
 pub struct NoOpEmitter;
 
 impl EventEmitter for NoOpEmitter {
