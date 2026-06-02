@@ -126,8 +126,8 @@ pub fn load_mcp_config(workspace: Option<&Path>) -> McpConfig {
     let mut config = McpConfig::default();
 
     // 用户级配置（~/.open-agent/mcp.json）
-    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-        let user_path = Path::new(&home).join(".open-agent").join("mcp.json");
+    if let Some(home) = crate::home_dir() {
+        let user_path = home.join(".open-agent").join("mcp.json");
         if let Some(c) = read_config_file(&user_path) {
             config.mcp_servers.extend(c.mcp_servers);
         }

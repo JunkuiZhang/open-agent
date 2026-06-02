@@ -186,11 +186,7 @@ fn load_skills(workspace: Option<&std::path::Path>) -> SkillRegistry {
     registry.load_builtin();
 
     // 用户级 skills（~/.open-agent/skills/）
-    let home: Option<std::path::PathBuf> = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok()
-        .map(Into::into);
-    if let Some(home) = home {
+    if let Some(home) = oa_core::home_dir() {
         let user_skills = home.join(".open-agent").join("skills");
         if user_skills.is_dir() {
             let n = registry.load_from_dir(&user_skills);

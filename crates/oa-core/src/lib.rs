@@ -15,6 +15,15 @@ pub mod project;
 pub mod prompts;
 pub mod skills;
 pub mod tools;
+/// 跨平台获取用户家目录
+pub fn home_dir() -> Option<std::path::PathBuf> {
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(Into::into)
+}
+
+#[cfg(test)]
 pub fn test_send() {
     fn assert_send<T: Send>() {}
     assert_send::<crate::agent::engine::AgentEngine>();
