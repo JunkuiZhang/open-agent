@@ -361,11 +361,12 @@ impl EventEmitter for TauriEventEmitter {
             ),
             AgentEvent::SubAgentCompleted {
                 id,
+                output,
                 tool_calls,
                 elapsed_ms,
             } => (
                 EVENT_SUB_AGENT_COMPLETED,
-                serde_json::json!({ "id": id, "toolCalls": tool_calls, "elapsedMs": elapsed_ms }),
+                serde_json::json!({ "id": id, "output": output, "toolCalls": tool_calls, "elapsedMs": elapsed_ms }),
             ),
         };
         self.emit(event_name, payload);

@@ -205,6 +205,16 @@ export function useChat() {
         toolDurationMs: event.elapsedMs,
         content: `${match.content}\n${resultText}`,
       });
+
+      // 后台 Agent：结果已写入 store，在消息流中追加通知
+      if (event.output) {
+        appendMessage({
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: `[后台任务完成] ${resultText}`,
+          timestamp: Date.now(),
+        });
+      }
     }
     setAgentState("responding");
   });

@@ -239,6 +239,7 @@ pub async fn send_message(
                 context_files,
                 mcp_manager,
                 hook_dispatcher,
+                Some(conversation_store.clone()),
             )
         } else {
             oa_core::agent::engine::AgentEngine::with_conversation(
@@ -256,6 +257,7 @@ pub async fn send_message(
                 context_files,
                 mcp_manager,
                 hook_dispatcher,
+                Some(conversation_store.clone()),
             )
         };
 

@@ -64,6 +64,7 @@ export interface SubAgentStartedEvent {
 /** 子 Agent 完成事件 */
 export interface SubAgentCompletedEvent {
   id: string;
+  output?: string;
   toolCalls: number;
   elapsedMs: number;
 }

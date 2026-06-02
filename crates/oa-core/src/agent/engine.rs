@@ -21,6 +21,7 @@ use crate::error::AgentError;
 use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
+use crate::conversation::store::ConversationStore;
 use crate::hooks::{HookContext, HookDispatcher, HookEvent, HookOutcome};
 use crate::mcp::{McpManager, McpPermission};
 use crate::tools::{ToolContext, ToolRegistry};
@@ -90,6 +91,7 @@ pub enum AgentEvent<'a> {
     /// 子 Agent 已完成
     SubAgentCompleted {
         id: &'a str,
+        output: &'a str,
         tool_calls: u32,
         elapsed_ms: u64,
     },
@@ -184,6 +186,8 @@ pub struct AgentEngine {
     pub(crate) mcp_manager: Option<Arc<McpManager>>,
     /// Hook 分发器
     pub(crate) hook_dispatcher: Arc<HookDispatcher>,
+    /// 对话存储（后台子 Agent 完成时写入结果）
+    pub(crate) conversation_store: Option<Arc<parking_lot::RwLock<ConversationStore>>>,
 }
 
 impl AgentEngine {
@@ -203,6 +207,7 @@ impl AgentEngine {
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
         mcp_manager: Option<Arc<McpManager>>,
         hook_dispatcher: Arc<HookDispatcher>,
+        conversation_store: Option<Arc<parking_lot::RwLock<ConversationStore>>>,
     ) -> Self {
         Self {
             conversation_id: Uuid::new_v4(),
@@ -221,6 +226,7 @@ impl AgentEngine {
             context_files,
             mcp_manager,
             hook_dispatcher,
+            conversation_store,
         }
     }
 
@@ -242,6 +248,7 @@ impl AgentEngine {
         context_files: Arc<std::sync::RwLock<Vec<ContextFileEntry>>>,
         mcp_manager: Option<Arc<McpManager>>,
         hook_dispatcher: Arc<HookDispatcher>,
+        conversation_store: Option<Arc<parking_lot::RwLock<ConversationStore>>>,
     ) -> Self {
         Self {
             conversation_id,
@@ -260,6 +267,7 @@ impl AgentEngine {
             context_files,
             mcp_manager,
             hook_dispatcher,
+            conversation_store,
         }
     }
 
@@ -1398,29 +1406,46 @@ impl AgentEngine {
                         context_files: self.context_files.clone(),
                         mcp_manager: None,
                         hook_dispatcher: self.hook_dispatcher.clone(),
+                        conversation_store: self.conversation_store.clone(),
                     };
 
                     let call_id = call.id.clone();
                     let parent_emitter = emitter.clone();
 
                     if bg {
+                        let conv_store = self.conversation_store.clone();
+                        let conv_id = self.conversation_id;
                         tokio::spawn(async move {
-                            let _ = Self::run_sub_agent_detached(
+                            let result = Self::run_sub_agent_detached(
                                 sub_engine,
                                 prompt,
-                                call_id,
+                                call_id.clone(),
                                 parent_emitter.clone(),
                                 tool_defs,
                             )
                             .await;
-                            parent_emitter.emit(AgentEvent::StateChanged("idle"));
+
+                            // 写入 conversation store（模型在下轮对话中可见）
+                            if let Some(store) = &conv_store {
+                                let msg = crate::conversation::message::Message::assistant_text(&result.output);
+                                if let Err(e) = store.write().append_message(conv_id, msg) {
+                                    tracing::warn!("后台 Agent 结果写入失败：{e}");
+                                }
+                            }
+
+                            // 通知前端
+                            parent_emitter.emit(AgentEvent::SubAgentCompleted {
+                                id: &call_id,
+                                output: &result.output,
+                                tool_calls: result.tool_calls,
+                                elapsed_ms: result.elapsed_ms,
+                            });
                         });
                         results_so_far.push((
                             call,
                             Ok(crate::tools::ToolOutput {
-                                content:
-                                    "后台子任务已启动并脱离主循环运行。执行完毕后将会有事件通知。"
-                                        .into(),
+                                content: "后台子任务已启动。结果将在完成后以通知形式送达，无需轮询。"
+                                    .into(),
                                 is_error: false,
                             }),
                         ));
@@ -1436,6 +1461,7 @@ impl AgentEngine {
                             .await;
                             parent_emitter.emit(AgentEvent::SubAgentCompleted {
                                 id: &call_id,
+                                output: &result.output,
                                 tool_calls: result.tool_calls,
                                 elapsed_ms: result.elapsed_ms,
                             });
