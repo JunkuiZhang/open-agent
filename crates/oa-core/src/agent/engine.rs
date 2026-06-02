@@ -1266,18 +1266,15 @@ impl AgentEngine {
 
                         // ── PreToolUse hook ──
                         {
-                            let hook_ctx = HookContext {
-                                event: HookEvent::PreToolUse,
-                                tool_name: Some(call.function.name.clone()),
-                                tool_args: Some(args.clone()),
-                                tool_result: None,
-                                tool_is_error: false,
-                                user_message: None,
-                                workspace_root: Some(workspace_root.clone()),
-                            };
-                            let outcomes = hook_dispatcher
-                                .dispatch(HookEvent::PreToolUse, &hook_ctx, Some(&llm_client))
-                                .await;
+                            let hook_ctx = HookContext::for_tool(
+                                HookEvent::PreToolUse,
+                                &call.function.name,
+                                &args,
+                                None,
+                                false,
+                                Some(&workspace_root),
+                            );
+                            let outcomes = hook_dispatcher.dispatch(&hook_ctx, Some(&llm_client)).await;
                             for outcome in &outcomes {
                                 if let HookOutcome::Block { reason } = outcome {
                                     return (
@@ -1289,7 +1286,6 @@ impl AgentEngine {
                                     );
                                 }
                             }
-                            // Context 仅日志记录（工具尚未执行，无法注入结果）
                             for outcome in &outcomes {
                                 if let HookOutcome::Context { content } = outcome {
                                     info!("PreToolUse hook 上下文：{}", content);
@@ -1312,19 +1308,15 @@ impl AgentEngine {
 
                         // ── PostToolUse hook ──
                         {
-                            let hook_ctx = HookContext {
-                                event: HookEvent::PostToolUse,
-                                tool_name: Some(call.function.name.clone()),
-                                tool_args: Some(serde_json::from_str(&call.function.arguments).unwrap_or_default()),
-                                tool_result: Some(result.content.clone()),
-                                tool_is_error: result.is_error,
-                                user_message: None,
-                                workspace_root: Some(workspace_root),
-                            };
-                            let outcomes = hook_dispatcher
-                                .dispatch(HookEvent::PostToolUse, &hook_ctx, Some(&llm_client))
-                                .await;
-                            // Context 附加到工具结果末尾
+                            let hook_ctx = HookContext::for_tool(
+                                HookEvent::PostToolUse,
+                                &call.function.name,
+                                &serde_json::from_str(&call.function.arguments).unwrap_or_default(),
+                                Some(&result.content),
+                                result.is_error,
+                                Some(&workspace_root),
+                            );
+                            let outcomes = hook_dispatcher.dispatch(&hook_ctx, Some(&llm_client)).await;
                             for outcome in outcomes {
                                 if let HookOutcome::Context { content } = outcome {
                                     result.content.push_str("\n\n[Hook] ");

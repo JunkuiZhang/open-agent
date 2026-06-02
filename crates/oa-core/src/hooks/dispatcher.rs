@@ -20,13 +20,6 @@ pub struct HookDispatcher {
 }
 
 impl HookDispatcher {
-    /// 创建空的分发器（hooks 未配置时）
-    pub fn empty() -> Self {
-        Self {
-            hooks: HashMap::new(),
-        }
-    }
-
     /// 从 HooksConfig 构建分发器
     pub fn from_config(config: &HooksConfig) -> Self {
         Self {
@@ -36,14 +29,14 @@ impl HookDispatcher {
 
     /// 分发事件，执行所有匹配的 hooks（按注册顺序）
     ///
+    /// 事件类型从 ctx.event 自动获取。
     /// `llm_client` 仅在 prompt 类型 hook 时需要。
     pub async fn dispatch(
         &self,
-        event: HookEvent,
         ctx: &HookContext,
         llm_client: Option<&Arc<LlmClient>>,
     ) -> Vec<HookOutcome> {
-        let hooks = match self.hooks.get(&event) {
+        let hooks = match self.hooks.get(&ctx.event) {
             Some(h) => h,
             None => return Vec::new(),
         };
@@ -54,7 +47,11 @@ impl HookDispatcher {
                 continue;
             }
 
-            info!("Hook 触发：{} → {}", event.as_str(), hook_type_str(&hook.hook_type));
+            info!(
+                "Hook 触发：{} → {}",
+                ctx.event.as_str(),
+                hook_type_str(&hook.hook_type)
+            );
 
             let outcome = match hook.hook_type {
                 HookType::Command => execute_command_hook(hook, ctx).await,
@@ -62,13 +59,11 @@ impl HookDispatcher {
                     if let Some(client) = llm_client {
                         execute_prompt_hook(hook, ctx, client).await
                     } else {
-                        // 没有 LLM 客户端 → 跳过 prompt hook
                         HookOutcome::Continue
                     }
                 }
             };
 
-            // Block 立即返回，后续 hook 不再执行
             if matches!(outcome, HookOutcome::Block { .. }) {
                 outcomes.push(outcome);
                 return outcomes;

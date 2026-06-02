@@ -199,34 +199,22 @@ pub async fn send_message(
 
     // ── UserPromptSubmit hook ──
     {
-        let ctx = oa_core::hooks::HookContext {
-            event: oa_core::hooks::HookEvent::UserPromptSubmit,
-            tool_name: None,
-            tool_args: None,
-            tool_result: None,
-            tool_is_error: false,
-            user_message: Some(resolved_message.clone()),
-            workspace_root: workspace.clone(),
-        };
-        hook_dispatcher
-            .dispatch(oa_core::hooks::HookEvent::UserPromptSubmit, &ctx, Some(&llm_client))
-            .await;
+        let ctx = oa_core::hooks::HookContext::for_message(
+            oa_core::hooks::HookEvent::UserPromptSubmit,
+            Some(&resolved_message),
+            workspace.as_ref(),
+        );
+        hook_dispatcher.dispatch(&ctx, Some(&llm_client)).await;
     }
 
     // ── SessionStart hook ──
     {
-        let ctx = oa_core::hooks::HookContext {
-            event: oa_core::hooks::HookEvent::SessionStart,
-            tool_name: None,
-            tool_args: None,
-            tool_result: None,
-            tool_is_error: false,
-            user_message: Some(resolved_message.clone()),
-            workspace_root: workspace.clone(),
-        };
-        hook_dispatcher
-            .dispatch(oa_core::hooks::HookEvent::SessionStart, &ctx, Some(&llm_client))
-            .await;
+        let ctx = oa_core::hooks::HookContext::for_message(
+            oa_core::hooks::HookEvent::SessionStart,
+            Some(&resolved_message),
+            workspace.as_ref(),
+        );
+        hook_dispatcher.dispatch(&ctx, Some(&llm_client)).await;
     }
 
     let task_handle = tokio::spawn(async move {

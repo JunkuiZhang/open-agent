@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 // ── Hook 配置 ──
 
@@ -128,6 +129,43 @@ pub struct HookContext {
 }
 
 impl HookContext {
+    /// PreToolUse / PostToolUse 用
+    pub fn for_tool(
+        event: HookEvent,
+        tool_name: &str,
+        tool_args: &Value,
+        tool_result: Option<&str>,
+        tool_is_error: bool,
+        workspace_root: Option<&PathBuf>,
+    ) -> Self {
+        Self {
+            event,
+            tool_name: Some(tool_name.into()),
+            tool_args: Some(tool_args.clone()),
+            tool_result: tool_result.map(String::from),
+            tool_is_error,
+            user_message: None,
+            workspace_root: workspace_root.cloned(),
+        }
+    }
+
+    /// UserPromptSubmit / SessionStart / Notification 用
+    pub fn for_message(
+        event: HookEvent,
+        user_message: Option<&str>,
+        workspace_root: Option<&PathBuf>,
+    ) -> Self {
+        Self {
+            event,
+            tool_name: None,
+            tool_args: None,
+            tool_result: None,
+            tool_is_error: false,
+            user_message: user_message.map(String::from),
+            workspace_root: workspace_root.cloned(),
+        }
+    }
+
     /// 事件名称字符串
     pub fn event_name(&self) -> &str {
         self.event.as_str()
