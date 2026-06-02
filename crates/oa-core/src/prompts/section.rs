@@ -39,16 +39,16 @@ pub struct PromptSection {
     pub name: &'static str,
     /// 缓存策略
     pub cache_strategy: CacheStrategy,
-    /// 计算函数 — 返回该 section 的文本内容。
-    /// 同名的 session-cached section 只在首次调用时执行 compute，
-    /// 之后使用缓存值直到调用 `clear_session_cache()`。
+    /// 异步计算函数（保留兼容，部分测试用）
     compute: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String> + Send>> + Send + Sync>,
+    /// 同步计算函数 — `resolve_sync()` 和 `build_sync()` 使用此路径
+    compute_sync: Option<Box<dyn Fn() -> String + Send + Sync>>,
     /// 缓存值（None = 未缓存或策略为 NoCache）
     cached_value: Mutex<Option<String>>,
 }
 
 impl PromptSection {
-    /// 创建一个新的 prompt section
+    /// 创建一个新的 prompt section（异步版，保留兼容）
     pub fn new(
         name: &'static str,
         cache_strategy: CacheStrategy,
@@ -58,6 +58,7 @@ impl PromptSection {
             name,
             cache_strategy,
             compute: Box::new(compute),
+            compute_sync: None,
             cached_value: Mutex::new(None),
         }
     }
@@ -70,15 +71,19 @@ impl PromptSection {
         Self::new(name, CacheStrategy::NoCache, compute)
     }
 
-    /// 创建一个同步计算函数的便捷方法（转换为 async）
+    /// 创建一个同步计算函数的 section（推荐，无死锁风险）
     pub fn sync<F>(name: &'static str, cache_strategy: CacheStrategy, f: F) -> Self
     where
         F: Fn() -> String + Send + Sync + 'static,
     {
-        Self::new(name, cache_strategy, move || {
-            let result = f();
-            Box::pin(std::future::ready(result))
-        })
+        // 同步 section 不使用 async compute，设占位闭包
+        Self {
+            name,
+            cache_strategy,
+            compute: Box::new(|| Box::pin(std::future::ready(String::new()))),
+            compute_sync: Some(Box::new(f)),
+            cached_value: Mutex::new(None),
+        }
     }
 
     /// 创建一个有会话缓存的同步 section
@@ -97,19 +102,48 @@ impl PromptSection {
         Self::sync(name, CacheStrategy::GlobalCache, f)
     }
 
-    /// 解析此 section 的内容（如果已缓存，使用缓存；否则计算并缓存）
-    pub async fn resolve(&self) -> String {
+    /// 同步解析（推荐，无死锁风险）。
+    /// 要求 section 通过 sync / session_cached_sync / global_cached_sync 创建。
+    ///
+    /// # Panics
+    /// 如果 section 通过异步构造（new / uncached）创建且无 compute_sync。
+    pub fn resolve_sync(&self) -> String {
         match self.cache_strategy {
-            CacheStrategy::NoCache => (self.compute)().await,
+            CacheStrategy::NoCache => {
+                let f = self.compute_sync.as_ref().expect(
+                    "PromptSection::resolve_sync() 要求 section 通过 sync() 创建，非 new()/uncached()",
+                );
+                f()
+            }
             CacheStrategy::SessionCache | CacheStrategy::GlobalCache => {
-                // 先尝试读缓存
                 {
                     let cached = self.cached_value.lock().unwrap();
                     if let Some(ref val) = *cached {
                         return val.clone();
                     }
                 }
-                // 缓存未命中，计算
+                let f = self.compute_sync.as_ref().expect(
+                    "PromptSection::resolve_sync() 要求 section 通过 sync() 创建，非 new()/uncached()",
+                );
+                let result = f();
+                let mut cached = self.cached_value.lock().unwrap();
+                *cached = Some(result.clone());
+                result
+            }
+        }
+    }
+
+    /// 解析此 section 的内容（异步版，保留兼容）
+    pub async fn resolve(&self) -> String {
+        match self.cache_strategy {
+            CacheStrategy::NoCache => (self.compute)().await,
+            CacheStrategy::SessionCache | CacheStrategy::GlobalCache => {
+                {
+                    let cached = self.cached_value.lock().unwrap();
+                    if let Some(ref val) = *cached {
+                        return val.clone();
+                    }
+                }
                 let result = (self.compute)().await;
                 let mut cached = self.cached_value.lock().unwrap();
                 *cached = Some(result.clone());
@@ -169,38 +203,38 @@ mod tests {
         assert_eq!(call_count.load(Ordering::SeqCst), 1);
     }
 
-    #[tokio::test]
-    async fn test_no_cache_recomputes() {
+    #[test]
+    fn test_no_cache_recomputes() {
         let section = PromptSection::sync("no_cache", CacheStrategy::NoCache, || {
             use std::sync::atomic::{AtomicU32, Ordering};
             static COUNTER: AtomicU32 = AtomicU32::new(0);
             format!("value_{}", COUNTER.fetch_add(1, Ordering::SeqCst))
         });
 
-        let r1 = section.resolve().await;
-        let r2 = section.resolve().await;
+        let r1 = section.resolve_sync();
+        let r2 = section.resolve_sync();
         assert_ne!(r1, r2, "NoCache sections should recompute each time");
     }
 
-    #[tokio::test]
-    async fn test_invalidate() {
+    #[test]
+    fn test_invalidate() {
         use std::sync::atomic::{AtomicU32, Ordering};
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let section = PromptSection::sync("inval_test", CacheStrategy::SessionCache, || {
             format!("value_{}", COUNTER.fetch_add(1, Ordering::SeqCst))
         });
 
-        let r1 = section.resolve().await;
-        let r2 = section.resolve().await;
+        let r1 = section.resolve_sync();
+        let r2 = section.resolve_sync();
         assert_eq!(r1, r2);
 
         section.invalidate();
-        let r3 = section.resolve().await;
+        let r3 = section.resolve_sync();
         assert_ne!(r3, r1, "after invalidate, should recompute");
     }
 
-    #[tokio::test]
-    async fn test_clear_session_keeps_global() {
+    #[test]
+    fn test_clear_session_keeps_global() {
         use std::sync::atomic::{AtomicU32, Ordering};
         static G_COUNTER: AtomicU32 = AtomicU32::new(0);
         static S_COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -212,14 +246,14 @@ mod tests {
             format!("session_{}", S_COUNTER.fetch_add(1, Ordering::SeqCst))
         });
 
-        let g1 = global.resolve().await;
-        let s1 = session.resolve().await;
+        let g1 = global.resolve_sync();
+        let s1 = session.resolve_sync();
 
         global.clear_session_cache();
         session.clear_session_cache();
 
-        let g2 = global.resolve().await;
-        let s2 = session.resolve().await;
+        let g2 = global.resolve_sync();
+        let s2 = session.resolve_sync();
 
         assert_eq!(g1, g2, "GlobalCache should survive clear_session_cache");
         assert_ne!(s1, s2, "SessionCache should be cleared");

@@ -49,26 +49,23 @@ impl SystemPromptBuilder {
         self.sections.is_empty()
     }
 
-    /// 构建完整的 system prompt 字符串。
+    /// 同步构建 system prompt（推荐，无死锁风险）。
     ///
-    /// 并行解析所有 section，在有/无缓存策略的 section 之间插入
+    /// 按顺序解析所有 section，在有/无缓存策略的 section 之间插入
     /// `PROMPT_DYNAMIC_BOUNDARY` 标记。
-    pub async fn build(&mut self) -> String {
-        // 并行解析所有 section
-        let futures: Vec<_> = self
+    /// 所有 section 需通过 sync / session_cached_sync / global_cached_sync 创建。
+    pub fn build_sync(&mut self) -> String {
+        // 顺序解析所有 section（全为同步计算，无需并行）
+        let results: Vec<(&str, String)> = self
             .sections
             .iter()
             .map(|section| {
                 let name = section.name;
-                async move {
-                    let content = section.resolve().await;
-                    debug!("Prompt section [{name}] resolved ({} chars)", content.len());
-                    (name, content)
-                }
+                let content = section.resolve_sync();
+                debug!("Prompt section [{name}] resolved ({} chars)", content.len());
+                (name, content)
             })
             .collect();
-
-        let results: Vec<(&str, String)> = futures_util::future::join_all(futures).await;
 
         // 按顺序拼接，在静态/动态边界插入标记
         let mut prompt = String::new();
@@ -109,6 +106,56 @@ impl SystemPromptBuilder {
         prompt
     }
 
+    /// 异步构建（保留兼容，推荐使用 build_sync）
+    pub async fn build(&mut self) -> String {
+        let futures: Vec<_> = self
+            .sections
+            .iter()
+            .map(|section| {
+                let name = section.name;
+                async move {
+                    let content = section.resolve().await;
+                    debug!("Prompt section [{name}] resolved ({} chars)", content.len());
+                    (name, content)
+                }
+            })
+            .collect();
+
+        let results: Vec<(&str, String)> = futures_util::future::join_all(futures).await;
+
+        let mut prompt = String::new();
+        let mut last_strategy: Option<CacheStrategy> = None;
+        let mut boundary_needed = false;
+
+        for (i, (_name, content)) in results.iter().enumerate() {
+            if content.is_empty() {
+                continue;
+            }
+            let current_strategy = self.sections[i].cache_strategy;
+            if let Some(prev) = last_strategy {
+                if prev == CacheStrategy::GlobalCache
+                    && current_strategy != CacheStrategy::GlobalCache
+                    && !boundary_needed
+                {
+                    prompt.push_str(PROMPT_DYNAMIC_BOUNDARY);
+                    boundary_needed = true;
+                    info!("已插入 SYSTEM_PROMPT_DYNAMIC_BOUNDARY 标记");
+                }
+            }
+            if prompt.is_empty() {
+                prompt.push_str(content);
+            } else if prompt.ends_with('\n') || content.starts_with('\n') {
+                prompt.push_str(content);
+            } else {
+                prompt.push_str("\n\n");
+                prompt.push_str(content);
+            }
+            last_strategy = Some(current_strategy);
+        }
+
+        prompt
+    }
+
     /// 清除所有会话级缓存（GlobalCache 保留）。
     /// 在 /clear 或切换会话时调用。
     pub fn clear_session_cache(&self) {
@@ -138,6 +185,10 @@ impl GlobalPromptBuilder {
         Self {
             inner: Mutex::new(builder),
         }
+    }
+
+    pub fn build_sync(&self) -> String {
+        self.inner.lock().unwrap().build_sync()
     }
 
     pub async fn build(&self) -> String {
