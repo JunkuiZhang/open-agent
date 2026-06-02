@@ -1415,7 +1415,7 @@ impl AgentEngine {
                     if bg {
                         let conv_store = self.conversation_store.clone();
                         let conv_id = self.conversation_id;
-                        let prompt_clone = prompt.clone();
+                        let workspace = self.workspace_root.clone();
                         tokio::spawn(async move {
                             let result = Self::run_sub_agent_detached(
                                 sub_engine,
@@ -1426,19 +1426,36 @@ impl AgentEngine {
                             )
                             .await;
 
-                            // 以 <task-notification> 格式写入 conversation store（触发自动续接）
+                            // 完整结果写入文件
+                            let output_path = save_agent_output(
+                                &workspace,
+                                &call_id,
+                                &result.output,
+                            );
+
+                            // 构建精简通知（摘要 + 文件路径）
+                            let preview = truncate_for_notification(&result.output, 300);
+                            let status = if result.is_error { "失败" } else { "完成" };
+                            let notification = format!(
+                                "<task-notification>\n\
+                                 后台子 Agent 已{status}。\n\
+                                 工具调用：{} 次，耗时：{}ms\n\
+                                 完整输出：{output_path}\n\
+                                 \n\
+                                 预览：\n{preview}\n\
+                                 \n\
+                                 如需完整结果，使用 read_file 读取输出文件。\n\
+                                 </task-notification>",
+                                result.tool_calls, result.elapsed_ms,
+                            );
+
                             if let Some(store) = &conv_store {
-                                let truncated = truncate_for_notification(&result.output, 2000);
-                                let notification = format!(
-                                    "<task-notification>\n后台子 Agent 已完成。\n\n任务：{prompt_clone}\n\n结果：\n{truncated}\n</task-notification>"
-                                );
                                 let msg = crate::conversation::message::Message::user(&notification);
                                 if let Err(e) = store.write().append_message(conv_id, msg) {
                                     tracing::warn!("后台 Agent 结果写入失败：{e}");
                                 }
                             }
 
-                            // 通知前端
                             parent_emitter.emit(AgentEvent::SubAgentCompleted {
                                 id: &call_id,
                                 output: &result.output,
@@ -1850,6 +1867,18 @@ fn truncate_for_notification(text: &str, max_chars: usize) -> &str {
         end -= 1;
     }
     &text[..end]
+}
+
+/// 保存后台 Agent 完整输出到文件
+fn save_agent_output(workspace: &std::path::Path, agent_id: &str, output: &str) -> String {
+    let dir = workspace.join(".open-agent").join("tasks");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join(format!("{agent_id}.output"));
+    let display = path.display().to_string();
+    match std::fs::write(&path, output) {
+        Ok(()) => display,
+        Err(e) => format!("写入失败：{e}"),
+    }
 }
 
 pub struct NoOpEmitter;
