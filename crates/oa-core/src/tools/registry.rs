@@ -7,11 +7,13 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::trait_def::{Tool, ToolContext, ToolDefinition, ToolOutput};
+use super::trait_def::{Tool, ToolContext, ToolDefinition, ToolMetadata, ToolOutput};
 
 /// 工具注册表，管理所有已注册的工具
 pub struct ToolRegistry {
     tools: HashMap<String, Arc<dyn Tool>>,
+    /// 工具元数据缓存（注册时提取，用于快速查询无需虚函数调用）
+    metadata: HashMap<String, ToolMetadata>,
 }
 
 impl ToolRegistry {
@@ -19,12 +21,16 @@ impl ToolRegistry {
     pub fn new() -> Self {
         Self {
             tools: HashMap::new(),
+            metadata: HashMap::new(),
         }
     }
 
     /// 注册一个工具
     pub fn register<T: Tool + 'static>(&mut self, tool: T) {
-        self.tools.insert(tool.name().to_string(), Arc::new(tool));
+        let name = tool.name().to_string();
+        let meta = ToolMetadata::from_tool(&tool);
+        self.tools.insert(name.clone(), Arc::new(tool));
+        self.metadata.insert(name, meta);
     }
 
     /// 创建包含所有内置工具的注册表
@@ -81,13 +87,27 @@ impl ToolRegistry {
     /// 返回仅包含指定工具的新注册表（用于子 Agent 工具限制）
     /// 空 allowed 表示全部工具可用
     pub fn filter(&self, allowed: &[&str]) -> Self {
-        let tools: HashMap<_, _> = self
-            .tools
-            .iter()
-            .filter(|(name, _)| allowed.contains(&name.as_str()))
-            .map(|(k, v)| (k.clone(), Arc::clone(v)))
-            .collect();
-        Self { tools }
+        let mut tools = HashMap::new();
+        let mut metadata = HashMap::new();
+        for (name, tool) in &self.tools {
+            if allowed.contains(&name.as_str()) {
+                if let Some(meta) = self.metadata.get(name) {
+                    metadata.insert(name.clone(), meta.clone());
+                }
+                tools.insert(name.clone(), Arc::clone(tool));
+            }
+        }
+        Self { tools, metadata }
+    }
+
+    /// 获取工具元数据（用于权限检查和 UI 渲染，无需虚函数调用）
+    pub fn get_metadata(&self, name: &str) -> Option<&ToolMetadata> {
+        self.metadata.get(name)
+    }
+
+    /// 获取所有工具的元数据
+    pub fn all_metadata(&self) -> Vec<&ToolMetadata> {
+        self.metadata.values().collect()
     }
 
     /// 执行指定工具（传入运行时上下文）

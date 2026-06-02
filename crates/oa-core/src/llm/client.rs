@@ -89,8 +89,21 @@ impl LlmClient {
         temperature: Option<f64>,
         reasoning_effort: Option<&crate::config::settings::ReasoningEffort>,
     ) -> Result<LlmResponse, LlmError> {
+        self.chat_with_model(messages, tools, max_tokens, temperature, reasoning_effort, None).await
+    }
+
+    /// 带模型覆盖的聊天补全（用于回退模型）
+    pub async fn chat_with_model(
+        &self,
+        messages: &[ChatMessage],
+        tools: Option<&[ToolDef]>,
+        max_tokens: Option<u32>,
+        temperature: Option<f64>,
+        reasoning_effort: Option<&crate::config::settings::ReasoningEffort>,
+        model_override: Option<&str>,
+    ) -> Result<LlmResponse, LlmError> {
         let request = LlmRequest {
-            model: self.model.clone(),
+            model: model_override.unwrap_or(&self.model).to_string(),
             messages,
             tools,
             max_tokens,
@@ -205,8 +218,22 @@ impl LlmClient {
         reasoning_effort: Option<&crate::config::settings::ReasoningEffort>,
     ) -> Result<impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>, LlmError>
     {
+        self.chat_stream_with_model(messages, tools, max_tokens, temperature, reasoning_effort, None).await
+    }
+
+    /// 带模型覆盖的流式聊天补全（用于回退模型）
+    pub async fn chat_stream_with_model(
+        &self,
+        messages: &[ChatMessage],
+        tools: Option<&[ToolDef]>,
+        max_tokens: Option<u32>,
+        temperature: Option<f64>,
+        reasoning_effort: Option<&crate::config::settings::ReasoningEffort>,
+        model_override: Option<&str>,
+    ) -> Result<impl futures_util::Stream<Item = Result<StreamChunk, LlmError>> + use<>, LlmError>
+    {
         let request = LlmRequest {
-            model: self.model.clone(),
+            model: model_override.unwrap_or(&self.model).to_string(),
             messages,
             tools,
             max_tokens,

@@ -208,6 +208,9 @@ pub struct AgentConfig {
     /// Skill name → body 映射（运行时注入，非持久化）
     #[serde(skip)]
     pub skills: std::collections::HashMap<String, String>,
+    /// 主模型失败时使用的回退模型（model id），None 表示不启用回退
+    #[serde(default)]
+    pub fallback_model: Option<String>,
 }
 
 /// 功能开关
@@ -269,6 +272,7 @@ impl Default for AgentConfig {
             temperature: 0.7,
             reasoning_effort: None,
             skills: std::collections::HashMap::new(),
+            fallback_model: None,
         }
     }
 }

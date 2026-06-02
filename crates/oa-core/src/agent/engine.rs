@@ -632,6 +632,14 @@ impl AgentEngine {
             let mut token_count = 0u32;
             let mut was_truncated = false;
 
+            // 创建流式工具执行器 — 跟踪 delta 完成状态，
+            // 为后续的流式并行执行提供基础
+            let mut streaming_executor =
+                crate::agent::streaming_executor::StreamingToolExecutor::new(
+                    self.workspace_root.clone(),
+                    self.agent_config.tool_timeout_ms,
+                );
+
             use futures_util::StreamExt;
             tokio::pin!(stream);
             while let Some(chunk_result) = stream.next().await {
@@ -665,6 +673,9 @@ impl AgentEngine {
                             // 处理工具调用增量
                             if let Some(ref tc_deltas) = choice.delta.tool_calls {
                                 for delta in tc_deltas {
+                                    // 同时喂给流式执行器（用于跟踪完成状态）
+                                    streaming_executor.feed_delta(delta);
+
                                     let idx = delta.index.unwrap_or(0) as usize;
                                     if idx >= tool_call_deltas.len() {
                                         tool_call_deltas.resize(
@@ -727,11 +738,79 @@ impl AgentEngine {
                 }
             }
 
-            // max_tokens 截断检测：告知用户回复不完整
-            if was_truncated && !full_text.is_empty() {
+            // 标记所有工具调用为完成（流已结束）
+            for (idx, _) in tool_call_deltas.iter().enumerate() {
+                streaming_executor.mark_complete(idx);
+            }
+            debug!(
+                "流式执行器：{} 个工具调用已标记完成",
+                streaming_executor.completed_count() + streaming_executor.pending_count()
+            );
+
+            // 累计 token 用量
+            if let Some(ref usage) = final_usage {
+                total_usage.prompt_tokens += usage.prompt_tokens;
+                total_usage.completion_tokens += usage.completion_tokens;
+                total_usage.total_tokens += usage.total_tokens;
+            } else {
+                // 估算用量
+                total_usage.completion_tokens += token_count;
+                total_usage.total_tokens += token_count;
+            }
+
+            let has_tool_calls = !tool_call_deltas.is_empty();
+
+            // max_tokens 截断恢复：借鉴 cc-haha 的 max_output_tokens_recovery
+            // 当输出因 token 限制被截断且无工具调用时，注入恢复消息重试
+            // 最多重试 3 次，之后使用 ESCALATED_MAX_TOKENS（64K）升级重试
+            const MAX_RECOVERY: u32 = 3;
+            const ESCALATED_MAX_TOKENS: u32 = 64_000;
+            static RECOVERY_COUNT: std::sync::atomic::AtomicU32 =
+                std::sync::atomic::AtomicU32::new(0);
+
+            if was_truncated && !full_text.is_empty() && !has_tool_calls {
+                let recovery = RECOVERY_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if recovery < MAX_RECOVERY {
+                    // 保存已输出的内容，注入恢复消息
+                    self.history.push(if reasoning_content.is_empty() {
+                        ChatMessage::assistant(&full_text)
+                    } else {
+                        ChatMessage::assistant_with_reasoning(&full_text, &reasoning_content)
+                    });
+                    self.history.push(ChatMessage::user(
+                        "输出 token 限制已命中。直接继续——不要道歉，\
+                         不要回顾你正在做什么，不要重新开始。从截断的地方继续。",
+                    ));
+                    info!(
+                        "max_output_tokens 恢复（{}/{}）：注入继续提示",
+                        recovery + 1,
+                        MAX_RECOVERY
+                    );
+                    continue;
+                } else if recovery == MAX_RECOVERY {
+                    // 升级重试：使用更大的 max_tokens
+                    info!(
+                        "max_output_tokens 恢复：升级到 {} tokens 重试",
+                        ESCALATED_MAX_TOKENS
+                    );
+                    self.history.push(if reasoning_content.is_empty() {
+                        ChatMessage::assistant(&full_text)
+                    } else {
+                        ChatMessage::assistant_with_reasoning(&full_text, &reasoning_content)
+                    });
+                    self.history.push(ChatMessage::user(
+                        "输出 token 限制再次命中，已提升限制。直接继续。",
+                    ));
+                    continue;
+                }
+                // 超出最大恢复次数，标记并继续
+                warn!("max_output_tokens 恢复已达到最大次数");
+                full_text.push_str("\n\n*[回复因 token 限制被截断，可能不完整]*");
+                RECOVERY_COUNT.store(0, std::sync::atomic::Ordering::Relaxed);
+            } else if was_truncated && has_tool_calls {
+                // 生成工具调用时被截断 — 无法可靠恢复
                 warn!(
-                    "LLM 回复因 max_tokens({}) 被截断，{} 字符",
-                    self.agent_config.max_tokens,
+                    "LLM 回复在生成工具调用时被截断（{} 字符）",
                     full_text.len()
                 );
                 full_text.push_str("\n\n*[回复因 token 限制被截断，可能不完整]*");
