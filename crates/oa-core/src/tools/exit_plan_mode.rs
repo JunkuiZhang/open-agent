@@ -26,7 +26,11 @@ impl Tool for ExitPlanModeTool {
          \n在 Plan 模式下完成设计方案后调用此工具。\
          \n参数 allowedPrompts 声明实现阶段需要使用的 Bash 命令（如 run tests、install dependencies），\
          用于后续权限审批。\
-         \n调用后用户会审查计划，批准后自动切回之前的权限模式。"
+         \n\n重要：只用于需要写代码的实施类任务。\
+         纯探索/研究任务（收集信息、搜索文件、阅读代码）不要调用此工具。\
+         \n\n示例：\
+         \nGOOD — 在方案设计完成后 exit_plan_mode\
+         \nBAD — 搜索代码后 exit_plan_mode（纯探索任务，不需要退出 Plan）"
     }
 
     fn schema(&self) -> Value {

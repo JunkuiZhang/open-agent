@@ -37,7 +37,18 @@ impl Tool for EnterPlanModeTool {
          \n- 用户已给详细指令\
          \n- 纯探索/研究任务（用 Explore agent）\
          \n\n注意：Plan 模式下只能读文件、写计划文件和任务列表，禁止修改代码。\
-         子 Agent 中不能调用此工具。"
+         子 Agent 中不能调用此工具。\
+         \n\n## 示例\n\
+         \nGOOD — 调用 enter_plan_mode：\
+         \n- 用户：添加用户认证 — 涉及 session/JWT 选型、中间件、多文件\
+         \n- 用户：实现 dark mode — 架构决策多、涉及大量组件\
+         \n- 用户：重构数据库查询 — 影响已有行为，需设计方案\
+         \n\nBAD — 不要调用 enter_plan_mode：\
+         \n- 用户：fix README typo — 单行修复\
+         \n- 用户：add console.log to debug — 简单加一行\
+         \n- 用户：哪些文件处理路由？ — 纯探索任务（用 Explore agent）\
+         \n\n如果不确定是否需要，先开始工作——用 ask_user_question 问具体问题，\
+         而非直接进入 Plan 模式。"
     }
 
     fn schema(&self) -> Value {
