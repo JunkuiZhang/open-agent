@@ -5,5 +5,8 @@
 /// Plan 模式下的系统提示词
 pub const PLAN_PROMPT: &str = include_str!("plan.md");
 
+/// 记忆系统使用说明
+pub const MEMORY_PROMPT: &str = include_str!("memory.md");
+
 /// Plan 模式下的计划文件名
 pub const PLAN_FILENAME: &str = ".open-agent-plan.md";

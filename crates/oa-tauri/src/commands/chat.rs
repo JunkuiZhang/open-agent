@@ -590,6 +590,10 @@ fn build_system_prompt(
     inject_date(&mut prompt);
     inject_platform_info(&mut prompt);
 
+    // 注入记忆系统使用说明
+    prompt.push_str("\n\n");
+    prompt.push_str(oa_core::prompts::MEMORY_PROMPT);
+
     // 注入 Skills 列表
     if !skill_list.is_empty() {
         prompt.push_str(&format!(
