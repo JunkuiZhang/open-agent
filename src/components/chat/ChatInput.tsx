@@ -137,7 +137,7 @@ export default function ChatInput({ onSend, onCancel, isGenerating, disabled }: 
       }
       if (e.key === "Tab") {
         e.preventDefault();
-        const cmd = filteredCommands[0]; // Tab 始终补全第一候选项
+        const cmd = filteredCommands[selectedIndex];
         if (cmd) {
           setInput(`/${cmd} `);
           setShowCommands(false);
