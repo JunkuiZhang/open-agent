@@ -139,13 +139,37 @@ pub async fn send_message(
             _ => agent_profile.permission_mode.clone(),
         };
 
-        let system_prompt = build_system_prompt(
+        let mut system_prompt = build_system_prompt(
             &agent_profile.system_prompt,
             workspace.as_deref(),
             &resolved_permission_mode,
             &model.name,
             &skill_list_text,
         );
+
+        // Dream 记忆整合检查
+        {
+            let store = state.conversation_store.read();
+            if let Some(ref ws) = workspace {
+                let mem_dir = ws.join(".open-agent/memory");
+                if let Some(_dir) =
+                    oa_core::memory::dream::check_and_trigger(&mem_dir, &store, conv_id)
+                {
+                    system_prompt.push_str(
+                        "\n\n<system-reminder>\n\
+                         ## 记忆整合建议\n\n\
+                         你已积累多个新会话，建议在适当时机运行记忆整合。\n\
+                         1. 读取 MEMORY.md 索引和所有记忆文件\n\
+                         2. 合并重复/相似的记忆\n\
+                         3. 删除过时/错误的记忆（注意交叉引用）\n\
+                         4. 更新 MEMORY.md 索引\n\
+                         完成后将 `.consolidate-lock` 文件 touch 更新时间戳。\n\
+                         在后台 agent 中执行以非阻塞方式完成。\n\
+                         </system-reminder>"
+                    );
+                }
+            }
+        }
 
         // 回退模型：如果配置了多个模型，使用第二个作为 fallback
         let fallback_model = if config.models.len() > 1 {

@@ -156,6 +156,19 @@ impl ConversationStore {
         summaries
     }
 
+    /// 统计自某时间点以来更新过的对话数（排除当前对话）
+    pub fn count_updated_since(
+        &self,
+        since: chrono::DateTime<chrono::Utc>,
+        exclude_id: Option<uuid::Uuid>,
+    ) -> usize {
+        self.conversations
+            .values()
+            .filter(|c| c.updated_at > since)
+            .filter(|c| exclude_id.map_or(true, |id| c.id != id))
+            .count()
+    }
+
     /// 从磁盘加载指定对话
     pub fn load_conversation(&mut self, conv_id: Uuid) -> Result<&Conversation, StoreError> {
         if self.conversations.contains_key(&conv_id) {

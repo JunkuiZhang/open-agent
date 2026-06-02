@@ -3,6 +3,7 @@
 //! 基于文件的记忆系统：一个记忆一个 .md 文件，
 //! MEMORY.md 只存索引，模型按需 read_file 读取具体记忆。
 
+pub mod dream;
 pub mod relevance;
 use std::path::{Path, PathBuf};
 
