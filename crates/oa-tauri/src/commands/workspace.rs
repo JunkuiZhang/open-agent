@@ -72,7 +72,7 @@ pub fn set_workspace(
     // 异步加载 MCP 配置（避免阻塞 workspace 切换响应）
     let mcp_state = state.mcp_manager.clone();
     let p_clone = p.clone();
-    tokio::spawn(async move {
+    tauri::async_runtime::spawn(async move {
         let config = oa_core::mcp::load_mcp_config(Some(&p_clone));
         let mcp = oa_core::mcp::McpManager::from_config(&config).await;
         if mcp.is_empty() {
