@@ -1201,10 +1201,7 @@ impl AgentEngine {
                         self.agent_config.permission_mode = PermissionMode::Plan;
 
                         // 注入 plan_mode system reminder
-                        let reminder = build_plan_mode_reminder(
-                            &self.workspace_root,
-                            &self.agent_config.system_prompt,
-                        );
+                        let reminder = build_plan_mode_reminder(&self.workspace_root);
                         self.history.push(ChatMessage::user(&reminder));
                         self.history.push(ChatMessage::tool(
                             call.id.clone(),
@@ -1228,7 +1225,8 @@ impl AgentEngine {
 
                         // 读取计划文件
                         let plan_path = self.workspace_root.join(crate::prompts::PLAN_FILENAME);
-                        let plan_content = std::fs::read_to_string(&plan_path)
+                        let plan_content = tokio::fs::read_to_string(&plan_path)
+                            .await
                             .unwrap_or_else(|_| "(计划文件不存在或无法读取)".into());
 
                         emitter.emit(AgentEvent::PlanReviewRequested {
@@ -2295,13 +2293,11 @@ impl EventEmitter for SubAgentEmitter {
 // ── 后台 Agent 辅助 ──
 
 /// 截断通知文本（确保不截断在 UTF-8 字符中间）
-/// 构建 Plan 模式 system reminder
-fn build_plan_mode_reminder(workspace: &std::path::Path, base_prompt: &str) -> String {
+fn build_plan_mode_reminder(workspace: &std::path::Path) -> String {
     let plan_path = workspace.join(crate::prompts::PLAN_FILENAME);
     let exists = plan_path.exists();
     format!(
-        "{base_prompt}\n\n\
-         <system-reminder>\n\
+        "<system-reminder>\n\
          Plan mode is active. You MUST NOT make any edits (except the plan file), \
          run non-readonly tools, or make any changes to the system.\n\
          \n\
