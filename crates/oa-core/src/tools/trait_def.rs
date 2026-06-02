@@ -24,8 +24,6 @@ pub struct ToolContext {
     pub timeout_ms: u64,
     /// 预览模式：不实际修改文件，仅返回将要变更的内容
     pub dry_run: bool,
-    /// 是否在子 Agent 中执行（限制某些工具如 EnterPlanMode）
-    pub is_sub_agent: bool,
 }
 
 /// 工具定义（用于发送给 LLM）

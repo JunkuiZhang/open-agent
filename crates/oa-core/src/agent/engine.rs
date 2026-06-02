@@ -190,7 +190,7 @@ pub struct AgentEngine {
     pub(crate) conversation_store: Option<Arc<parking_lot::RwLock<ConversationStore>>>,
     /// 多层次上下文压缩管道
     pub(crate) compaction_pipeline: crate::agent::compaction::CompactionPipeline,
-    /// 是否为子 Agent（影响 ToolContext.is_sub_agent）
+    /// 是否为子 Agent（控制 enter_plan_mode 等工具的可用性）
     pub(crate) is_sub_agent: bool,
 }
 
@@ -987,7 +987,6 @@ impl AgentEngine {
                                     workspace_root: workspace,
                                     timeout_ms: timeout,
                                     dry_run: false,
-                                    is_sub_agent: false,
                                 };
                                 emitter.emit(AgentEvent::ToolCall {
                                     id: &call_id,
@@ -1550,8 +1549,7 @@ impl AgentEngine {
                             workspace_root: self.workspace_root.clone(),
                             timeout_ms: self.agent_config.tool_timeout_ms,
                             dry_run: true,
-                            is_sub_agent: self.is_sub_agent,
-                        };
+                                                    };
                         let dry_result = self
                             .tool_registry
                             .execute(&call.function.name, dry_ctx, args.clone())
@@ -1700,7 +1698,6 @@ impl AgentEngine {
                             workspace_root: workspace,
                             timeout_ms: timeout,
                             dry_run: false,
-                            is_sub_agent: false,
                         };
                         let start = Instant::now();
                         let mut result = registry.execute(&call.function.name, ctx, args).await;
