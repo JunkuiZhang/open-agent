@@ -86,11 +86,35 @@ pub(crate) struct JsonRpcError {
     pub message: String,
 }
 
-#[derive(Debug, Serialize)]
-#[allow(dead_code)]
-pub(crate) struct JsonRpcNotification {
-    pub jsonrpc: String,
-    pub method: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub params: Option<Value>,
+
+// ── 错误类型 ──
+
+#[derive(Debug, thiserror::Error)]
+pub enum McpError {
+    #[error("MCP server '{0}' 缺少 command 字段")]
+    MissingCommand(String),
+    #[error("MCP server '{0}' 启动失败：{1}")]
+    Spawn(String, #[source] std::io::Error),
+    #[error("MCP server '{0}' 缺少 stdio")]
+    NoStdio(String),
+    #[error("MCP server '{0}' 协议错误：{1}")]
+    Protocol(String, String),
+    #[error("MCP 工具 '{0}' 返回错误 ({1}): {2}")]
+    ToolError(String, i64, String),
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    #[error("JSON 错误：{0}")]
+    Json(#[from] serde_json::Error),
+    #[error("MCP server '{0}' 响应超时（{1}s）")]
+    Timeout(String, u64),
+    #[error("MCP server '{0}' 连接断开")]
+    Disconnected(String),
+    #[error("MCP 错误：{0}")]
+    Other(String),
+}
+
+impl From<String> for McpError {
+    fn from(s: String) -> Self {
+        McpError::Other(s)
+    }
 }

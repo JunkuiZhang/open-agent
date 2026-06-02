@@ -9,7 +9,7 @@ use tokio::sync::Mutex;
 use tracing::{info, warn};
 
 use super::client::McpClient;
-use super::types::{McpConfig, McpPermission, McpToolDef};
+use super::types::{McpConfig, McpError, McpPermission, McpToolDef};
 
 /// MCP 工具全名的分隔符
 pub const MCP_PREFIX: &str = "mcp__";
@@ -89,16 +89,16 @@ impl McpManager {
     /// 执行 MCP 工具调用
     ///
     /// `full_name` 格式：`mcp__{server}__{tool}`
-    pub async fn execute(&self, full_name: &str, args: Value) -> Result<String, String> {
+    pub async fn execute(&self, full_name: &str, args: Value) -> Result<String, McpError> {
         let (server, tool) = self
             .tool_index
             .get(full_name)
-            .ok_or_else(|| format!("未找到 MCP 工具：{full_name}"))?;
+            .ok_or_else(|| McpError::Other(format!("未找到 MCP 工具：{full_name}")))?;
 
         let client = self
             .clients
             .get(server)
-            .ok_or_else(|| format!("MCP server '{server}' 未连接"))?;
+            .ok_or_else(|| McpError::Other(format!("MCP server '{server}' 未连接")))?;
 
         let mut guard = client.lock().await;
         guard.call_tool(tool, args).await

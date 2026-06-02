@@ -8,4 +8,4 @@ pub mod manager;
 pub mod types;
 
 pub use manager::{MCP_PREFIX, McpManager, load_mcp_config};
-pub use types::{McpConfig, McpPermission, McpServerConfig, McpToolDef};
+pub use types::{McpConfig, McpError, McpPermission, McpServerConfig, McpToolDef};

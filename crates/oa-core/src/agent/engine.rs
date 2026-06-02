@@ -913,8 +913,11 @@ impl AgentEngine {
                                 }
                                 Err(e) => {
                                     warn!("MCP 工具 {} 执行失败：{e}", tool_name);
-                                    self.history
-                                        .push(ChatMessage::tool(call.id.clone(), e, true));
+                                    self.history.push(ChatMessage::tool(
+                                        call.id.clone(),
+                                        e.to_string(),
+                                        true,
+                                    ));
                                 }
                             }
                             tool_calls_count += 1;

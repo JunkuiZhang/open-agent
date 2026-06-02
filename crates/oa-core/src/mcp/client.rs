@@ -11,7 +11,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tracing::{info, warn};
 
-use super::types::{JsonRpcRequest, JsonRpcResponse, McpServerConfig, McpToolDef};
+use super::types::{JsonRpcRequest, JsonRpcResponse, McpError, McpServerConfig, McpToolDef};
 
 /// MCP 客户端 — 管理与单个 MCP server 的 stdio 连接
 pub struct McpClient {
@@ -34,11 +34,11 @@ pub struct McpClient {
 
 impl McpClient {
     /// 启动 server 进程并完成 MCP 初始化握手
-    pub async fn connect(name: &str, config: &McpServerConfig) -> Result<Self, String> {
+    pub async fn connect(name: &str, config: &McpServerConfig) -> Result<Self, McpError> {
         let command = config
             .command
             .as_deref()
-            .ok_or_else(|| format!("MCP server '{name}' 缺少 command 字段"))?;
+            .ok_or_else(|| McpError::MissingCommand(name.into()))?;
 
         let mut cmd = Command::new(command);
         cmd.args(&config.args);
@@ -52,16 +52,10 @@ impl McpClient {
 
         let mut process = cmd
             .spawn()
-            .map_err(|e| format!("启动 MCP server '{name}' 失败：{e}"))?;
+            .map_err(|e| McpError::Spawn(name.into(), e))?;
 
-        let stdin = process
-            .stdin
-            .take()
-            .ok_or_else(|| format!("无法获取 '{name}' 的 stdin"))?;
-        let stdout = process
-            .stdout
-            .take()
-            .ok_or_else(|| format!("无法获取 '{name}' 的 stdout"))?;
+        let stdin = process.stdin.take().ok_or_else(|| McpError::NoStdio(name.into()))?;
+        let stdout = process.stdout.take().ok_or_else(|| McpError::NoStdio(name.into()))?;
 
         let mut client = Self {
             name: name.to_string(),
@@ -83,22 +77,13 @@ impl McpClient {
                 "version": env!("CARGO_PKG_VERSION")
             }
         });
-        let _response = client
-            .send_request("initialize", Some(init_params))
-            .await
-            .map_err(|e| format!("MCP server '{name}' initialize 失败：{e}"))?;
+        let _response = client.send_request("initialize", Some(init_params)).await?;
 
         // 2. initialized 通知
-        client
-            .send_notification("notifications/initialized", None)
-            .await
-            .map_err(|e| format!("MCP server '{name}' initialized 通知失败：{e}"))?;
+        client.send_notification("notifications/initialized", None).await?;
 
         // 3. tools/list
-        let tools_response = client
-            .send_request("tools/list", None)
-            .await
-            .map_err(|e| format!("MCP server '{name}' tools/list 失败：{e}"))?;
+        let tools_response = client.send_request("tools/list", None).await?;
 
         client.tools = parse_tools_list(&tools_response)?;
         info!(
@@ -111,20 +96,18 @@ impl McpClient {
     }
 
     /// 调用工具并返回结果文本
-    pub async fn call_tool(&mut self, tool_name: &str, args: Value) -> Result<String, String> {
+    pub async fn call_tool(&mut self, tool_name: &str, args: Value) -> Result<String, McpError> {
         let params = serde_json::json!({
             "name": tool_name,
             "arguments": args
         });
-        let response = self
-            .send_request("tools/call", Some(params))
-            .await
-            .map_err(|e| format!("tools/call '{tool_name}' 失败：{e}"))?;
+        let response = self.send_request("tools/call", Some(params)).await?;
 
         if let Some(err) = response.error {
-            return Err(format!(
-                "MCP 工具 '{}' 返回错误 ({}): {}",
-                tool_name, err.code, err.message
+            return Err(McpError::ToolError(
+                tool_name.into(),
+                err.code,
+                err.message,
             ));
         }
 
@@ -165,19 +148,13 @@ impl McpClient {
     // ── 内部方法 ──
 
     /// 写入一行 newline-delimited JSON 到 stdin
-    async fn write_line(&mut self, json: &str) -> Result<(), String> {
+    async fn write_line(&mut self, json: &str) -> Result<(), McpError> {
         self.stdin
             .write_all(json.as_bytes())
             .await
-            .map_err(|e| format!("写入 stdin 失败：{e}"))?;
-        self.stdin
-            .write_all(b"\n")
-            .await
-            .map_err(|e| format!("写入 stdin 换行失败：{e}"))?;
-        self.stdin
-            .flush()
-            .await
-            .map_err(|e| format!("flush stdin 失败：{e}"))?;
+            .map_err(McpError::Io)?;
+        self.stdin.write_all(b"\n").await.map_err(McpError::Io)?;
+        self.stdin.flush().await.map_err(McpError::Io)?;
         Ok(())
     }
 
@@ -186,7 +163,7 @@ impl McpClient {
         &mut self,
         method: &str,
         params: Option<Value>,
-    ) -> Result<JsonRpcResponse, String> {
+    ) -> Result<JsonRpcResponse, McpError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let request = JsonRpcRequest {
             jsonrpc: "2.0".into(),
@@ -194,28 +171,18 @@ impl McpClient {
             method: method.into(),
             params,
         };
-        let json = serde_json::to_string(&request).map_err(|e| format!("JSON 序列化失败：{e}"))?;
+        let json = serde_json::to_string(&request).map_err(McpError::Json)?;
         self.write_line(&json).await?;
 
-        // 读取响应，带超时保护（防止 server 挂死）
         let read_future = async {
             let mut attempts = 0u32;
             loop {
                 attempts += 1;
                 if attempts > 100 {
-                    return Err(format!(
-                        "MCP server '{}' 在 100 行内未返回匹配的响应",
-                        self.name
-                    ));
+                    return Err(McpError::Disconnected(self.name.clone()));
                 }
-                let line = self
-                    .stdout_lines
-                    .next_line()
-                    .await
-                    .map_err(|e| format!("读取 stdout 失败：{e}"))?
-                    .ok_or_else(|| {
-                        format!("MCP server '{}' stdout 已关闭（进程可能已退出）", self.name)
-                    })?;
+                let line = self.stdout_lines.next_line().await.map_err(McpError::Io)?
+                    .ok_or_else(|| McpError::Disconnected(self.name.clone()))?;
 
                 let line = line.trim();
                 if line.is_empty() {
@@ -224,13 +191,9 @@ impl McpClient {
 
                 match serde_json::from_str::<JsonRpcResponse>(line) {
                     Ok(response) if response.id == id => return Ok(response),
-                    Ok(_other) => continue,
+                    Ok(_) => continue,
                     Err(_) => {
-                        warn!(
-                            "MCP server '{}' 输出非 JSON：{}",
-                            self.name,
-                            &line[..line.len().min(120)]
-                        );
+                        warn!("MCP server '{}' 输出非 JSON：{}", self.name, &line[..line.len().min(120)]);
                         continue;
                     }
                 }
@@ -239,42 +202,25 @@ impl McpClient {
 
         tokio::time::timeout(self.timeout, read_future)
             .await
-            .map_err(|_| {
-                format!(
-                    "MCP server '{}' 响应超时（{}s）",
-                    self.name,
-                    self.timeout.as_secs()
-                )
-            })?
+            .map_err(|_| McpError::Timeout(self.name.clone(), self.timeout.as_secs()))?
     }
 
-    /// 发送 JSON-RPC 通知（无需响应）
-    async fn send_notification(
-        &mut self,
-        method: &str,
-        params: Option<Value>,
-    ) -> Result<(), String> {
+    async fn send_notification(&mut self, method: &str, params: Option<Value>) -> Result<(), McpError> {
         let notification = serde_json::json!({
             "jsonrpc": "2.0",
             "method": method,
             "params": params
         });
-        let json =
-            serde_json::to_string(&notification).map_err(|e| format!("JSON 序列化失败：{e}"))?;
+        let json = serde_json::to_string(&notification).map_err(McpError::Json)?;
         self.write_line(&json).await
     }
 }
 
-/// 解析 tools/list 响应
-fn parse_tools_list(response: &JsonRpcResponse) -> Result<Vec<McpToolDef>, String> {
-    let result = response
-        .result
-        .as_ref()
-        .ok_or_else(|| "tools/list 响应无 result 字段".to_string())?;
-    let tools = result
-        .get("tools")
-        .and_then(|v| v.as_array())
-        .ok_or_else(|| "tools/list 响应中缺少 tools 数组".to_string())?;
+fn parse_tools_list(response: &JsonRpcResponse) -> Result<Vec<McpToolDef>, McpError> {
+    let result = response.result.as_ref()
+        .ok_or_else(|| McpError::Protocol("tools/list".into(), "响应无 result 字段".into()))?;
+    let tools = result.get("tools").and_then(|v| v.as_array())
+        .ok_or_else(|| McpError::Protocol("tools/list".into(), "缺少 tools 数组".into()))?;
 
     let mut parsed = Vec::new();
     for tool in tools {
