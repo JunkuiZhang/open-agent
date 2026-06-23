@@ -21,6 +21,7 @@ use crate::conversation::store::ConversationStore;
 use crate::error::AgentError;
 use crate::hooks::{HookContext, HookDispatcher, HookEvent, HookOutcome};
 use crate::llm::client::LlmClient;
+use crate::llm::deepseek::DeepSeekModelCapabilities;
 use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
 use crate::mcp::{McpManager, McpPermission};
@@ -2053,7 +2054,9 @@ impl AgentEngine {
         emitter: std::sync::Arc<dyn EventEmitter + Send + Sync>,
     ) -> Result<(), AgentError> {
         let total_tokens = self.token_counter.count_messages(&self.history);
-        let threshold = self.context_config.window_size * 80 / 100;
+        let caps = DeepSeekModelCapabilities::for_model(self.llm_client.model());
+        let threshold =
+            self.context_config.window_size * caps.compaction_threshold_percent / 100;
 
         // 运行多层次压缩管道（snip 等轻量层始终适用）
         {

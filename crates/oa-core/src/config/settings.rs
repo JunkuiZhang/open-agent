@@ -6,6 +6,7 @@
 //! 旧格式（无 models/agents 字段）在反序列化时自动迁移，无需调用者处理。
 
 use crate::hooks::HooksConfig;
+use crate::llm::deepseek::DeepSeekModelCapabilities;
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 
@@ -251,11 +252,12 @@ impl Default for AppConfig {
 
 impl Default for LlmConfig {
     fn default() -> Self {
+        let caps = DeepSeekModelCapabilities::for_model(DEFAULT_MODEL);
         Self {
             api_key: String::new(),
             model: DEFAULT_MODEL.into(),
             base_url: DEFAULT_BASE_URL.into(),
-            max_tokens: 4096,
+            max_tokens: caps.default_max_tokens,
             temperature: 0.7,
         }
     }
@@ -263,8 +265,9 @@ impl Default for LlmConfig {
 
 impl Default for ContextConfig {
     fn default() -> Self {
+        let caps = DeepSeekModelCapabilities::for_model(DEFAULT_MODEL);
         Self {
-            window_size: 64_000,
+            window_size: caps.context_window,
             compaction_strategy: CompactionStrategy::TruncateWithNotice,
             keep_recent_messages: 20,
         }
@@ -273,12 +276,13 @@ impl Default for ContextConfig {
 
 impl Default for AgentConfig {
     fn default() -> Self {
+        let caps = DeepSeekModelCapabilities::for_model(DEFAULT_MODEL);
         Self {
             system_prompt: String::new(),
             max_tool_rounds: 25,
             tool_timeout_ms: 30_000,
             permission_mode: PermissionMode::Auto,
-            max_tokens: 4096,
+            max_tokens: caps.default_max_tokens,
             temperature: 0.7,
             reasoning_effort: None,
             skills: std::collections::HashMap::new(),
@@ -302,15 +306,16 @@ impl Default for FeatureFlags {
 
 impl ModelProfile {
     fn default_model() -> Self {
+        let caps = DeepSeekModelCapabilities::for_model(DEFAULT_MODEL);
         Self {
             id: "default".into(),
             name: "DeepSeek Chat".into(),
             api_key: String::new(),
             base_url: DEFAULT_BASE_URL.into(),
             model: DEFAULT_MODEL.into(),
-            max_tokens: 4096,
+            max_tokens: caps.default_max_tokens,
             temperature: 0.7,
-            context_window: 64_000,
+            context_window: caps.context_window,
             reasoning_effort: None,
         }
     }
@@ -397,8 +402,12 @@ mod tests {
     #[test]
     fn test_default_config() {
         let cfg = AppConfig::default();
+        let caps = DeepSeekModelCapabilities::for_model(DEFAULT_MODEL);
         assert_eq!(cfg.models.len(), 1);
         assert_eq!(cfg.models[0].model, DEFAULT_MODEL);
+        assert_eq!(cfg.models[0].context_window, caps.context_window);
+        assert_eq!(cfg.models[0].max_tokens, caps.default_max_tokens);
+        assert_eq!(cfg.context.window_size, caps.context_window);
         assert_eq!(cfg.agents.len(), 1);
         assert_eq!(cfg.agents[0].name, "编程助手");
         assert_eq!(cfg.active_model().id, "default");
