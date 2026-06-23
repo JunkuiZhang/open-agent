@@ -78,7 +78,7 @@ pub async fn send_message(
         state
             .conversation_store
             .write()
-            .create(&title)
+            .create_with_id(conv_id, &title)
             .map_err(|e| e.to_string())?;
     } else {
         // 首次消息自动生成标题（替换默认的"新对话"）

@@ -109,6 +109,30 @@ impl ConversationStore {
         Ok(self.conversations.get(&id).unwrap())
     }
 
+    /// 使用指定 ID 创建新对话。
+    pub fn create_with_id(
+        &mut self,
+        id: Uuid,
+        title: impl Into<String>,
+    ) -> Result<&Conversation, StoreError> {
+        if self.conversations.contains_key(&id) {
+            return Err(StoreError::AlreadyExists(id));
+        }
+
+        let now = chrono::Utc::now();
+        let conv = Conversation {
+            id,
+            title: title.into(),
+            created_at: now,
+            updated_at: now,
+            messages: Vec::new(),
+            metadata: Default::default(),
+        };
+        self.conversations.insert(id, conv);
+        self.save_index()?;
+        Ok(self.conversations.get(&id).unwrap())
+    }
+
     /// 追加消息到对话。保存对话文件但不刷新索引（索引仅在 create/delete 时更新）。
     pub fn append_message(&mut self, conv_id: Uuid, message: Message) -> Result<(), StoreError> {
         let conv = self
@@ -269,6 +293,10 @@ pub enum StoreError {
     #[error("对话不存在：{0}")]
     NotFound(Uuid),
 
+    /// 对话已存在
+    #[error("对话已存在：{0}")]
+    AlreadyExists(Uuid),
+
     /// 文件读取错误
     #[error("读取文件失败：{path} —— {source}")]
     Read {
@@ -312,6 +340,23 @@ mod tests {
         let conv = store.create("测试对话").expect("创建失败");
         assert_eq!(conv.title, "测试对话");
         assert_eq!(conv.message_count(), 0);
+    }
+
+    #[test]
+    fn test_create_with_id_and_append() {
+        let (_tmp, mut store) = temp_store();
+        let id = Uuid::new_v4();
+
+        let conv = store.create_with_id(id, "指定 ID").expect("创建失败");
+        assert_eq!(conv.id, id);
+
+        store
+            .append_message(id, Message::user("Hello"))
+            .expect("追加失败");
+
+        let conv = store.get(id).expect("获取失败");
+        assert_eq!(conv.message_count(), 1);
+        assert_eq!(conv.title, "指定 ID");
     }
 
     #[test]
