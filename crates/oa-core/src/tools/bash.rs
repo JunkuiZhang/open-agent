@@ -109,20 +109,22 @@ impl Tool for BashTool {
             .and_then(|v| v.as_u64())
             .unwrap_or(ctx.timeout_ms);
 
-        let mut child = match Self::spawn_command(&command_str, &ctx.workspace_root) {
+        let child = match Self::spawn_command(&command_str, &ctx.workspace_root) {
             Ok(c) => c,
             Err(e) => return ToolOutput::error(format!("命令启动失败：{e}")),
         };
 
         let pid = child.id().unwrap_or(0);
 
-        // 带超时的等待
-        let outcome = tokio::time::timeout(Duration::from_millis(timeout_ms), child.wait()).await;
+        // wait_with_output 会持续 drain stdout/stderr，避免 pipe 填满导致子进程卡住。
+        let outcome =
+            tokio::time::timeout(Duration::from_millis(timeout_ms), child.wait_with_output()).await;
 
         match outcome {
-            Ok(Ok(status)) => {
-                let (stdout, stderr) = Self::read_output(&mut child).await;
-                let exit_code = status.code().unwrap_or(-1);
+            Ok(Ok(output)) => {
+                let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+                let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+                let exit_code = output.status.code().unwrap_or(-1);
                 Self::build_result(exit_code, &stdout, &stderr, self.max_output_chars)
             }
             Ok(Err(e)) => ToolOutput::error(format!("命令执行失败：{e}")),
@@ -133,7 +135,6 @@ impl Tool for BashTool {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 kill_process_group_force(pid);
                 // 尝试收集子进程最终状态
-                let _ = child.start_kill();
                 ToolOutput::error(format!(
                     "命令执行超时（{timeout_ms}ms）：{command_str}。进程组已终止。"
                 ))
@@ -185,25 +186,6 @@ impl BashTool {
         }
 
         command.kill_on_drop(true).spawn()
-    }
-
-    async fn read_output(child: &mut tokio::process::Child) -> (String, String) {
-        use tokio::io::AsyncReadExt;
-
-        let mut stdout_buf = Vec::new();
-        let mut stderr_buf = Vec::new();
-
-        if let Some(mut o) = child.stdout.take() {
-            let _ = o.read_to_end(&mut stdout_buf).await;
-        }
-        if let Some(mut e) = child.stderr.take() {
-            let _ = e.read_to_end(&mut stderr_buf).await;
-        }
-
-        (
-            String::from_utf8_lossy(&stdout_buf).to_string(),
-            String::from_utf8_lossy(&stderr_buf).to_string(),
-        )
     }
 
     fn build_result(exit_code: i32, stdout: &str, stderr: &str, max_chars: usize) -> ToolOutput {
