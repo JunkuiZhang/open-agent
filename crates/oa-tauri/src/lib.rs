@@ -56,7 +56,6 @@ pub fn run() {
             commands::project::get_project_context,
             commands::project::get_git_status,
             commands::tools::list_available_tools,
-            commands::tools::execute_tool,
             commands::system::get_system_info,
             commands::workspace::set_workspace,
             commands::workspace::get_workspace,

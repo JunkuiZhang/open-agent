@@ -10,7 +10,7 @@ import type {
   Task,
 } from "../types/chat";
 import type { AppConfig } from "../types/config";
-import type { ToolDefinition, ToolOutput } from "../types/tool";
+import type { ToolDefinition } from "../types/tool";
 
 export type SendMessageResult =
   | { type: "conversation"; conversationId: string }
@@ -124,14 +124,6 @@ export async function getGitStatus(
 /** 列出可用工具 */
 export async function listAvailableTools(): Promise<ToolDefinition[]> {
   return invoke("list_available_tools");
-}
-
-/** 直接执行工具（调试用） */
-export async function executeTool(
-  name: string,
-  args: Record<string, unknown>,
-): Promise<ToolOutput> {
-  return invoke("execute_tool", { name, args });
 }
 
 /** 列出所有可用 Skills */
