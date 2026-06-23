@@ -25,7 +25,7 @@ pub async fn send_message(
     conversation_id: Option<String>,
     message: String,
     permission_mode: Option<String>,
-) -> Result<String, String> {
+) -> Result<serde_json::Value, String> {
     cancel_current(state.inner());
 
     // ── Skills：先于对话创建处理 /help 和 /name 指令 ──
@@ -42,7 +42,10 @@ pub async fn send_message(
         if let Some(skill_name) = message.strip_prefix('/') {
             let skill_name = skill_name.trim();
             if skill_name == "help" {
-                return Ok(build_skill_help(&skill_registry));
+                return Ok(serde_json::json!({
+                    "type": "help",
+                    "content": build_skill_help(&skill_registry),
+                }));
             } else if let Some(skill) = skill_registry.find(skill_name) {
                 info!("Skill 已激活（显式）：{}", skill_name);
                 let injected = format!(
@@ -352,7 +355,10 @@ pub async fn send_message(
     // 存储任务句柄供后续取消/取消时等待
     *state.active_task.write() = Some(task_handle);
 
-    Ok(conv_id.to_string())
+    Ok(serde_json::json!({
+        "type": "conversation",
+        "conversationId": conv_id.to_string(),
+    }))
 }
 
 /// 取消当前生成
@@ -499,7 +505,7 @@ pub async fn delete_conversation(
 
 /// 创建新对话
 #[tauri::command]
-pub async fn new_conversation(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn new_conversation(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     *state.workspace_path.write() = None;
     state
         .emitter
@@ -510,7 +516,7 @@ pub async fn new_conversation(state: State<'_, AppState>) -> Result<String, Stri
     }
     let mut store = state.conversation_store.write();
     let conv = store.create("新对话").map_err(|e| e.to_string())?;
-    Ok(conv.id.to_string())
+    Ok(serde_json::json!({ "conversationId": conv.id.to_string() }))
 }
 
 /// 重命名对话

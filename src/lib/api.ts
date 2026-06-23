@@ -12,6 +12,10 @@ import type {
 import type { AppConfig } from "../types/config";
 import type { ToolDefinition, ToolOutput } from "../types/tool";
 
+export type SendMessageResult =
+  | { type: "conversation"; conversationId: string }
+  | { type: "help"; content: string };
+
 // ── 对话命令 ────────────────────────────────────────────────
 
 /** 发送消息，返回对话 ID */
@@ -19,7 +23,7 @@ export async function sendMessage(
   conversationId: string | undefined,
   message: string,
   permissionMode?: string,
-): Promise<{ conversationId: string }> {
+): Promise<SendMessageResult> {
   return invoke("send_message", { conversationId, message, permissionMode });
 }
 

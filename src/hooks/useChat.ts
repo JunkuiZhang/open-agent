@@ -273,13 +273,11 @@ export function useChat() {
 
       try {
         const { permissionMode } = useChatStore.getState();
-        const { conversationId } = await apiSendMessage(
+        const result = await apiSendMessage(
           activeId ?? undefined,
           content,
           permissionMode,
         );
-
-        if (!activeId) setActiveId(conversationId);
 
         appendMessage({
           id: crypto.randomUUID(),
@@ -287,6 +285,20 @@ export function useChat() {
           content,
           timestamp: Date.now(),
         });
+
+        if (result.type === "help") {
+          appendMessage({
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: result.content,
+            timestamp: Date.now(),
+          });
+          setIsGenerating(false);
+          setAgentState("done");
+          return;
+        }
+
+        if (!activeId) setActiveId(result.conversationId);
       } catch (err) {
         setIsGenerating(false);
         setAgentState("error");
