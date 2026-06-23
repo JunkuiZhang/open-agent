@@ -136,11 +136,16 @@ export async function listSkills(): Promise<
 // ── 工作空间命令 ────────────────────────────────────────────
 
 /** 设置工作空间路径 */
+export type SetWorkspaceResult =
+  | { requiresTrust: false; path: string }
+  | { requiresTrust: true; path: string; risks: string[] };
+
 export async function setWorkspace(
   path: string,
   conversationId?: string,
-): Promise<void> {
-  return invoke("set_workspace", { path, conversationId });
+  trustProjectConfig?: boolean,
+): Promise<SetWorkspaceResult> {
+  return invoke("set_workspace", { path, conversationId, trustProjectConfig });
 }
 
 /** 获取指定对话的工作空间路径 */

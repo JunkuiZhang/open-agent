@@ -44,13 +44,23 @@ pub fn set_workspace(
     state: State<'_, AppState>,
     path: String,
     conversation_id: Option<String>,
-) -> Result<(), String> {
+    trust_project_config: Option<bool>,
+) -> Result<serde_json::Value, String> {
     let p = PathBuf::from(&path);
     if !p.exists() {
         return Err(format!("目录不存在：{path}"));
     }
     if !p.is_dir() {
         return Err(format!("路径不是目录：{path}"));
+    }
+
+    let risks = project_config_risks(&p);
+    if !risks.is_empty() && !trust_project_config.unwrap_or(false) {
+        return Ok(serde_json::json!({
+            "requiresTrust": true,
+            "path": path,
+            "risks": risks,
+        }));
     }
 
     save_workspace_file(&p);
@@ -93,7 +103,10 @@ pub fn set_workspace(
         serde_json::json!({ "path": path, "conversationId": conversation_id }),
     );
 
-    Ok(())
+    Ok(serde_json::json!({
+        "requiresTrust": false,
+        "path": path,
+    }))
 }
 
 /// 获取指定对话的工作空间（优先从元数据读取）
@@ -126,4 +139,15 @@ pub async fn open_folder_dialog(app: tauri::AppHandle) -> Result<Option<String>,
         .add_filter("所有文件", &["*"])
         .blocking_pick_folder();
     Ok(result.map(|p| p.to_string()))
+}
+
+fn project_config_risks(workspace: &std::path::Path) -> Vec<&'static str> {
+    let mut risks = Vec::new();
+    if workspace.join(".open-agent").join("hooks.json").exists() {
+        risks.push("项目包含 hooks 配置，可能在会话或工具调用时执行本地命令");
+    }
+    if workspace.join(".mcp.json").exists() {
+        risks.push("项目包含 MCP 配置，可能启动本地 MCP server 进程");
+    }
+    risks
 }

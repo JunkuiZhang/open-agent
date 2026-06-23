@@ -39,7 +39,20 @@ export function getCommand(name: string): CommandHandler | undefined {
 registerCommand("open-project", async (convId?: string): Promise<string | null> => {
   const folder = await openFolderDialog();
   if (folder) {
-    await setWorkspace(folder, convId);
+    const result = await setWorkspace(folder, convId);
+    if (result.requiresTrust) {
+      const message = [
+        "此项目包含可执行的项目级配置：",
+        "",
+        ...result.risks.map((risk) => `- ${risk}`),
+        "",
+        "仅在信任此项目来源时继续打开。",
+      ].join("\n");
+      if (!window.confirm(message)) {
+        return "已取消打开项目。";
+      }
+      await setWorkspace(folder, convId, true);
+    }
     return `已打开项目：${folder}`;
   }
   return null;
