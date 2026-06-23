@@ -71,6 +71,14 @@ pub async fn send_message(
         files.clear();
     }
 
+    // 先确认 LLM 客户端可用，避免创建/保存了用户消息后才失败。
+    let llm_client = {
+        let guard = state.llm_client.read();
+        guard
+            .clone()
+            .ok_or_else(|| "LLM 客户端未配置，请先在设置中填写 API Key".to_string())?
+    };
+
     let conversation_exists = {
         let store = state.conversation_store.read();
         store.get(conv_id).is_some()
@@ -86,11 +94,14 @@ pub async fn send_message(
     } else {
         // 首次消息自动生成标题（替换默认的"新对话"）
         let mut store = state.conversation_store.write();
-        if let Some(conv) = store.get_mut(conv_id) {
-            if conv.title == "新对话" {
-                conv.title = truncate_for_title(&resolved_message, 30);
-                conv.updated_at = chrono::Utc::now();
-            }
+        let should_rename = store
+            .get(conv_id)
+            .map(|conv| conv.title == "新对话")
+            .unwrap_or(false);
+        if should_rename {
+            store
+                .rename(conv_id, truncate_for_title(&resolved_message, 30))
+                .map_err(|e| e.to_string())?;
         }
     }
 
@@ -102,12 +113,6 @@ pub async fn send_message(
         .map_err(|e| e.to_string())?;
 
     // 收集所有需要的数据（在 spawn 之前）
-    let llm_client = {
-        let guard = state.llm_client.read();
-        guard
-            .clone()
-            .ok_or_else(|| "LLM 客户端未配置，请先在设置中填写 API Key".to_string())?
-    };
     let emitter = state.emitter.clone();
 
     // 获取对话绑定的工作空间（优先会话元数据 → 回退全局缓存）
