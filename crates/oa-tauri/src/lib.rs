@@ -1,7 +1,7 @@
 //! Tauri 应用构建器。
 //!
 //! 负责：初始化 AppState、注册所有命令处理器、配置日志系统、
-//! 设置插件（shell、dialog、fs）。
+//! 设置插件（shell、dialog）。
 
 pub mod commands;
 pub mod events;
@@ -27,7 +27,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
         .manage(app_state)
         .setup(|app| {
             // 将 AppHandle 绑定到事件发射器
