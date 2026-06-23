@@ -458,6 +458,9 @@ fn contains_any(text: &str, needles: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use secrecy::SecretString;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     #[test]
     fn classifies_authentication_errors() {
@@ -536,5 +539,94 @@ mod tests {
 
         assert_eq!(chunks.len(), 1);
         assert!(leftover.starts_with("data: {\"id\":\"2\""));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP listener; run with `cargo test -p oa-core mock_deepseek -- --ignored`"]
+    async fn mock_deepseek_server_exercises_real_chat_request() {
+        let response_body = r#"{
+            "id": "mock-1",
+            "object": "chat.completion",
+            "created": 1710000000,
+            "model": "deepseek-chat",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": "mock ok"
+                },
+                "finish_reason": "stop"
+            }],
+            "usage": {
+                "prompt_tokens": 4,
+                "completion_tokens": 2,
+                "total_tokens": 6
+            }
+        }"#;
+        let server = spawn_mock_deepseek_server(response_body).await;
+        let client = LlmClient::new(
+            SecretString::from("sk-test".to_string()),
+            server.base_url.clone(),
+            "deepseek-chat",
+        )
+        .with_max_retries(0);
+
+        let response = client
+            .chat(
+                &[ChatMessage::user("ping")],
+                None,
+                Some(32),
+                Some(0.1),
+                None,
+            )
+            .await
+            .expect("mock response");
+
+        assert_eq!(response.choices[0].message.content.as_deref(), Some("mock ok"));
+        assert_eq!(response.usage.unwrap().total_tokens, 6);
+        let request = server.request.await.expect("mock request");
+        assert!(request.starts_with("POST /v1/chat/completions HTTP/1.1"));
+        assert!(request.contains("authorization: Bearer sk-test"));
+        assert!(request.contains("\"model\":\"deepseek-chat\""));
+        assert!(request.contains("\"stream\":false"));
+    }
+
+    struct MockDeepSeekServer {
+        base_url: String,
+        request: tokio::sync::oneshot::Receiver<String>,
+    }
+
+    async fn spawn_mock_deepseek_server(response_body: &'static str) -> MockDeepSeekServer {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind mock");
+        let addr = listener.local_addr().expect("mock addr");
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept mock");
+            let mut buf = vec![0; 8192];
+            let n = socket.read(&mut buf).await.expect("read request");
+            let request = String::from_utf8_lossy(&buf[..n]).to_string();
+            let _ = tx.send(request);
+
+            let response = format!(
+                "HTTP/1.1 200 OK\r\n\
+                 content-type: application/json\r\n\
+                 content-length: {}\r\n\
+                 connection: close\r\n\
+                 \r\n\
+                 {}",
+                response_body.len(),
+                response_body
+            );
+            socket
+                .write_all(response.as_bytes())
+                .await
+                .expect("write response");
+        });
+
+        MockDeepSeekServer {
+            base_url: format!("http://{addr}/v1"),
+            request: rx,
+        }
     }
 }
