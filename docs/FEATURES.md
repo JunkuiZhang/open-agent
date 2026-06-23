@@ -2,16 +2,16 @@
 
 > **说明**：此文件是功能跟踪表。在这里添加你想要的功能，然后根据此列表更新相关模块和文档。
 >
-> 状态图例：🟢 已实现  |  🟡 开发中  |  🔵 已计划  |  ⚪ 待规划
+> 状态图例：🟢 已实现  |  🟡 开发中/部分实现  |  🔵 已计划/暂缓  |  ⚪ 待规划
 
 ## 核心功能
 
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
-| 1 | Agentic Loop（思考-行动-观察循环） | 🟡 开发中 | P0 | LLM 客户端、工具系统 | `agent/engine.rs` 已实现，含状态机、EventEmitter trait、NoOpEmitter |
+| 1 | Agentic Loop（思考-行动-观察循环） | 🟢 已实现 | P0 | LLM 客户端、工具系统 | `agent/engine.rs`，含状态机、事件流、审批、子 Agent、压缩 |
 | 2 | DeepSeek API 集成（OpenAI 兼容格式） | 🟢 已实现 | P0 | 无 | `llm/types.rs` + `llm/client.rs`，支持 chat + streaming + 重试 |
-| 3 | 工具系统（Tool Use） | 🟡 开发中 | P0 | Agent 引擎 | 7 个工具已实现，含路径校验和测试 |
-| 4 | 流式 Token 输出 | 🟡 开发中 | P0 | LLM 客户端 SSE | `client.rs:chat_stream()` 已实现 SSE 流解析 |
+| 3 | 工具系统（Tool Use） | 🟢 已实现 | P0 | Agent 引擎 | 文件、搜索、Shell、Web、Plan/Todo、Sub-agent、Skill、MCP 工具，含安全边界测试 |
+| 4 | 流式 Token 输出 | 🟢 已实现 | P0 | LLM 客户端 SSE | `client.rs:chat_stream()` 已实现 SSE、reasoning、tool call delta 解析 |
 | 5 | 配置管理 | 🟢 已实现 | P0 | 无 | `config/settings.rs`（AppConfig + TOML 序列化）、`config/file.rs`（读写 + 平台路径）、环境变量覆盖 |
 | 6 | 对话管理（CRUD） | 🟢 已实现 | P0 | 无 | `conversation/message.rs`（Message/Conversation 类型）、`conversation/store.rs`（JSON 持久化 + 索引）、`conversation/summary.rs`（标题/摘要生成） |
 
@@ -20,13 +20,13 @@
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
 | 7 | 对话界面 | 🟢 已实现 | P0 | 流式输出 | ChatView + MessageList + ChatInput |
-| 8 | 工具调用可视化 | 🟡 开发中 | P1 | 工具系统 | 工具结果使用 details 折叠显示 |
-| 9 | 代码块语法高亮 | ⚪ 待规划 | P1 | 对话界面 | 后续迭代 |
-| 10 | Markdown 渲染 | ⚪ 待规划 | P1 | 对话界面 | 后续迭代 |
+| 8 | 工具调用可视化 | 🟢 已实现 | P1 | 工具系统 | TaskTree + Activity 面板展示工具状态、耗时、错误和审批历史 |
+| 9 | 代码块语法高亮 | 🟢 已实现 | P1 | 对话界面 | `react-syntax-highlighter` |
+| 10 | Markdown 渲染 | 🟢 已实现 | P1 | 对话界面 | `react-markdown` + `remark-gfm` |
 | 11 | 对话侧边栏 | 🟢 已实现 | P1 | 对话管理 | 对话列表 + 新建/删除/切换 |
 | 12 | 设置面板 | 🟢 已实现 | P1 | 配置管理 | 模态窗，API Key/模型/温度/系统提示词/工具轮次 |
 | 13 | 生成取消 | 🟢 已实现 | P1 | Agent 引擎 | ChatInput 取消按钮 + cancel_generation 命令 |
-| 14 | 状态栏 | 🟢 已实现 | P2 | Agent 引擎 | 状态指示 + 模型名 |
+| 14 | 状态栏 | 🟢 已实现 | P2 | Agent 引擎 | 状态、权限模式、上下文 token、运行指标、上下文文件 |
 | 15 | 欢迎页 | 🟢 已实现 | P2 | 无 | EmptyState + 开始新对话按钮 |
 
 ## 项目上下文
@@ -36,7 +36,7 @@
 | 16 | Git 状态感知 | 🟢 已实现 | P1 | git CLI | `project/git.rs`，gix + git CLI 双通道，分支/变更/提交 |
 | 17 | 项目结构扫描 | 🟢 已实现 | P1 | 无 | `project/scanner.rs`，文件树、项目类型、构建配置检测 |
 | 18 | 上下文自动注入 | 🟢 已实现 | P1 | Git 状态、项目扫描 | `project/context.rs`，`build_context_text()` 生成 `<project_context>` XML |
-| 19 | 项目侧边栏 | 🔵 已计划 | P2 | Git 状态、项目扫描 | GitStatusPanel、FileTree |
+| 19 | 项目侧边栏 | 🔵 暂缓 | P2 | Git 状态、项目扫描 | Git 变更面板已按当前计划暂缓 |
 
 ## 上下文窗口
 
@@ -44,25 +44,25 @@
 |---|---|---|---|---|---|
 | 20 | Token 计数 | 🟢 已实现 | P1 | 无 | `llm/token_counter.rs` 已实现，含测试 |
 | 21 | 上下文窗口压缩 | 🟢 已实现 | P1 | Token 计数 | `agent/compaction.rs` + `engine.rs:compact_if_needed()`，Summary/DropOldest |
-| 22 | 对话摘要生成 | 🔵 已计划 | P2 | LLM 客户端 | 用于压缩时生成摘要和对话标题 |
+| 22 | 对话摘要生成 | 🟢 已实现 | P2 | LLM 客户端 | 压缩摘要和标题生成均已接入 |
 
 ## 安全
 
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
-| 23 | API Key 安全存储 | 🔵 已计划 | P0 | 无 | secrecy::SecretString + 文件权限 600 |
-| 24 | 路径校验（防目录穿越） | 🔵 已计划 | P0 | 无 | 所有文件工具使用 canonicalize 校验 |
-| 25 | Shell 命令权限控制 | 🔵 已计划 | P1 | 无 | 允许/禁止命令列表，首次执行确认 |
-| 26 | 工具执行超时 | 🔵 已计划 | P1 | 无 | 默认 30 秒，可配置 |
-| 27 | 工具结果截断 | 🔵 已计划 | P2 | 无 | 超过 4000 字符截断 |
+| 23 | API Key 安全存储 | 🟡 部分实现 | P0 | 无 | `SecretString` 已用于运行时；配置文件权限已收紧 |
+| 24 | 路径校验（防目录穿越） | 🟢 已实现 | P0 | 无 | 文件工具统一校验 workspace 边界、父级穿越和 symlink |
+| 25 | Shell 命令权限控制 | 🟡 部分实现 | P1 | 无 | Edit/Plan/Auto 权限模式 + Bash 风险提示；持久化前缀白名单待增强 |
+| 26 | 工具执行超时 | 🟢 已实现 | P1 | 无 | 默认 30 秒，可配置，Bash 超时会终止进程组 |
+| 27 | 工具结果截断 | 🟢 已实现 | P2 | 无 | 按工具元数据和 SnipLayer 截断超长输出 |
 
 ## 高级功能（未来）
 
 | # | 功能 | 状态 | 优先级 | 依赖项 | 备注 |
 |---|---|---|---|---|---|
-| 28 | MCP 协议支持 | ⚪ 待规划 | P2 | 工具系统 | 从 MCP 服务器加载额外工具 |
-| 29 | 多模型/多提供商切换 | ⚪ 待规划 | P2 | LLM 客户端 | 支持 OpenAI、Anthropic 等 |
-| 30 | 深色/浅色主题 | ⚪ 待规划 | P2 | 无 | CSS 变量 + Tailwind dark: 修饰符 |
+| 28 | MCP 协议支持 | 🟡 开发中 | P2 | 工具系统 | stdio MCP server 加载、权限 allow/ask/deny |
+| 29 | 多模型配置（DeepSeek-only） | 🟡 开发中 | P2 | LLM 客户端 | 仅面向 DeepSeek/OpenAI-compatible 配置；多 provider 不作为近期目标 |
+| 30 | 深色/浅色主题 | 🟢 已实现 | P2 | 无 | light/dark/system |
 | 31 | 多工作空间支持 | ⚪ 待规划 | P3 | 项目上下文 | 同时打开多个项目目录 |
 | 32 | CLI 前端 | ⚪ 待规划 | P3 | oa-core | 复用核心逻辑，构建命令行版本 |
 | 33 | VS Code 扩展 | ⚪ 待规划 | P3 | oa-core | 复用核心逻辑 |

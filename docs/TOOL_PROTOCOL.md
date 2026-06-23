@@ -2,7 +2,7 @@
 
 ## 概述
 
-Open-Agent 使用 **OpenAI function-calling 格式**作为工具使用协议。这与 DeepSeek API 完全兼容，同时也兼容 OpenAI 和其他 OpenAI 格式兼容的 API 提供商。
+Open-Agent 使用 DeepSeek API 支持的 **OpenAI function-calling 兼容格式**作为工具协议。当前项目只围绕 DeepSeek / DeepSeek-compatible endpoint 做稳定性和测试保障，不把多 provider 作为近期目标。
 
 ## 在线格式
 
@@ -132,8 +132,17 @@ pub trait Tool: Send + Sync {
     /// 参数 JSON Schema（OpenAI parameters 字段）
     fn schema(&self) -> Value;
 
-    /// 执行工具，传入已解析的 JSON 参数
-    async fn call(&self, args: Value) -> ToolOutput;
+    /// 执行工具，传入运行时上下文和已解析的 JSON 参数
+    async fn call(&self, ctx: ToolContext, args: Value) -> ToolOutput;
+
+    /// 是否为只读工具。Edit 模式下只读工具可自动执行。
+    fn is_read_only(&self) -> bool { false }
+
+    /// 是否为文件写入工具。Edit 模式下会触发 dry-run diff 审批。
+    fn is_file_writer(&self) -> bool { false }
+
+    /// 工具结果最大字符数，超出后由 SnipLayer 截断。
+    fn max_result_size_chars(&self) -> usize { 100_000 }
 
     /// 转换为 ToolDefinition 供 API 请求使用
     fn to_definition(&self) -> ToolDefinition {
@@ -153,7 +162,8 @@ pub trait Tool: Send + Sync {
 
 ```rust
 pub struct ToolRegistry {
-    tools: HashMap<String, Box<dyn Tool>>,
+    tools: HashMap<String, Arc<dyn Tool>>,
+    metadata: HashMap<String, ToolMetadata>,
 }
 
 impl ToolRegistry {
@@ -170,7 +180,7 @@ impl ToolRegistry {
     pub fn all_definitions(&self) -> Vec<ToolDefinition>;
 
     /// 执行指定工具
-    pub async fn execute(&self, name: &str, args: Value) -> ToolOutput;
+    pub async fn execute(&self, name: &str, ctx: ToolContext, args: Value) -> ToolOutput;
 }
 ```
 

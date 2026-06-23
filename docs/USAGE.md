@@ -11,6 +11,8 @@
 
 ## 多 Agent 系统
 
+Open-Agent 当前以 DeepSeek 为唯一重点模型族。设置页允许维护多个模型配置，但这些配置应视为 DeepSeek / DeepSeek-compatible endpoint，而不是多 provider 管理中心。
+
 主 Agent 可通过 `agent` 工具启动子 Agent 处理复杂任务。子 Agent 运行在受限工具集和独立上下文中，结果返回主 Agent 继续处理。
 
 ### 子 Agent 类型
@@ -81,7 +83,7 @@ allowed-tools: bash, read_file, grep, glob
 | `name` | ✅ | kebab-case 唯一标识 |
 | `description` | ✅ | 一句话，LLM 靠它匹配意图 |
 | `allowed-tools` | ❌ | 逗号分隔的工具白名单，不填 = 全部 |
-| `model` | ❌ | 覆盖模型名（TODO） |
+| `model` | ❌ | 预留字段，当前运行时不覆盖主模型 |
 | `hidden` | ❌ | true = `/help` 不显示，只能隐式触发 |
 
 ### 存放位置（优先级从低到高）
@@ -113,6 +115,42 @@ allowed-tools: bash, read_file, grep, glob
 |-------|------|
 | `commit` | 生成 conventional commits 格式的 commit message 并提交 |
 | `review` | 审查当前分支改动，输出结构化报告 |
+
+---
+
+## 桌面工作台
+
+左侧包含三个主要视图：
+
+| 视图 | 用途 |
+|---|---|
+| `Tasks` | 展示 `manage_todo_list` 维护的任务，并标记最近一次 todo 工具更新 |
+| `Activity` | 展示本会话工具调用时间线、耗时、结果和审批历史 |
+| `History` | 对话列表、新建、切换、删除和重命名 |
+
+底部状态栏展示 Agent 状态、权限模式、工作区、上下文 token。点击模型名可查看：
+
+- token usage 和上下文窗口占比
+- system/tools/messages token 分解
+- 工具成功/失败数
+- 压缩次数
+- 当前上下文文件列表
+
+---
+
+## 质量检查
+
+```bash
+bun run verify
+```
+
+`verify` 会运行前端构建、Rust workspace 测试和 Tauri crate 检查。
+
+离线 DeepSeek mock server 测试默认被忽略，因为某些沙箱环境不允许绑定 loopback TCP。可在允许本地 TCP 的环境单独运行：
+
+```bash
+cargo test -p oa-core mock_deepseek -- --ignored
+```
 
 ---
 
