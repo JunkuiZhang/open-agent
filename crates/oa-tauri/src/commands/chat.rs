@@ -527,11 +527,11 @@ pub async fn rename_conversation(
     title: String,
 ) -> Result<(), String> {
     let conv_id = Uuid::try_parse(&conversation_id).map_err(|e| e.to_string())?;
-    let mut store = state.conversation_store.write();
-    let conv = store.get_mut(conv_id).ok_or("对话不存在")?;
-    conv.title = title;
-    conv.updated_at = chrono::Utc::now();
-    Ok(())
+    state
+        .conversation_store
+        .write()
+        .rename(conv_id, title)
+        .map_err(|e| e.to_string())
 }
 
 /// 取消当前正在运行的生成

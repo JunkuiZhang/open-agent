@@ -58,10 +58,12 @@ pub fn set_workspace(
     // 存储到对话元数据
     if let Some(id_str) = &conversation_id {
         if let Ok(conv_id) = uuid::Uuid::try_parse(id_str) {
-            let mut store = state.conversation_store.write();
-            if let Some(conv) = store.get_mut(conv_id) {
-                conv.metadata.working_directory = Some(path.clone());
-                conv.updated_at = chrono::Utc::now();
+            if let Err(e) = state
+                .conversation_store
+                .write()
+                .set_working_directory(conv_id, path.clone())
+            {
+                warn!("保存对话工作空间失败：{e}");
             }
         }
     }

@@ -133,7 +133,7 @@ impl ConversationStore {
         Ok(self.conversations.get(&id).unwrap())
     }
 
-    /// 追加消息到对话。保存对话文件但不刷新索引（索引仅在 create/delete 时更新）。
+    /// 追加消息到对话，并同步刷新对话文件和索引。
     pub fn append_message(&mut self, conv_id: Uuid, message: Message) -> Result<(), StoreError> {
         let conv = self
             .conversations
@@ -141,6 +141,37 @@ impl ConversationStore {
             .ok_or(StoreError::NotFound(conv_id))?;
         conv.push_message(message);
         self.save_conversation(conv_id)?;
+        self.save_index()?;
+        Ok(())
+    }
+
+    /// 重命名对话，并持久化对话文件和索引。
+    pub fn rename(&mut self, conv_id: Uuid, title: impl Into<String>) -> Result<(), StoreError> {
+        let conv = self
+            .conversations
+            .get_mut(&conv_id)
+            .ok_or(StoreError::NotFound(conv_id))?;
+        conv.title = title.into();
+        conv.updated_at = chrono::Utc::now();
+        self.save_conversation(conv_id)?;
+        self.save_index()?;
+        Ok(())
+    }
+
+    /// 更新对话绑定的工作目录，并持久化对话文件和索引。
+    pub fn set_working_directory(
+        &mut self,
+        conv_id: Uuid,
+        working_directory: impl Into<String>,
+    ) -> Result<(), StoreError> {
+        let conv = self
+            .conversations
+            .get_mut(&conv_id)
+            .ok_or(StoreError::NotFound(conv_id))?;
+        conv.metadata.working_directory = Some(working_directory.into());
+        conv.updated_at = chrono::Utc::now();
+        self.save_conversation(conv_id)?;
+        self.save_index()?;
         Ok(())
     }
 
@@ -374,6 +405,60 @@ mod tests {
 
         let conv = store.get(id).expect("获取失败");
         assert_eq!(conv.message_count(), 2);
+    }
+
+    #[test]
+    fn test_append_message_updates_index() {
+        let (_tmp, mut store) = temp_store();
+        let conv = store.create("测试").expect("创建失败");
+        let id = conv.id;
+
+        store
+            .append_message(id, Message::user("Hello"))
+            .expect("追加失败");
+
+        let summaries = store.load_index().expect("读取索引失败");
+        let summary = summaries.iter().find(|s| s.id == id).expect("摘要不存在");
+        assert_eq!(summary.message_count, 1);
+    }
+
+    #[test]
+    fn test_rename_persists() {
+        let (tmp, mut store) = temp_store();
+        let conv = store.create("旧标题").expect("创建失败");
+        let id = conv.id;
+
+        store.rename(id, "新标题").expect("重命名失败");
+
+        let mut reloaded = ConversationStore::new(tmp.path().to_path_buf());
+        reloaded.load_all().expect("加载失败");
+        let conv = reloaded.get(id).expect("对话不存在");
+        assert_eq!(conv.title, "新标题");
+
+        let summaries = reloaded.load_index().expect("读取索引失败");
+        let summary = summaries.iter().find(|s| s.id == id).expect("摘要不存在");
+        assert_eq!(summary.title, "新标题");
+    }
+
+    #[test]
+    fn test_working_directory_persists() {
+        let (tmp, mut store) = temp_store();
+        let conv = store.create("测试").expect("创建失败");
+        let id = conv.id;
+        let workspace = tmp.path().join("workspace");
+        let workspace_str = workspace.display().to_string();
+
+        store
+            .set_working_directory(id, workspace_str.clone())
+            .expect("保存工作目录失败");
+
+        let mut reloaded = ConversationStore::new(tmp.path().to_path_buf());
+        reloaded.load_all().expect("加载失败");
+        let conv = reloaded.get(id).expect("对话不存在");
+        assert_eq!(
+            conv.metadata.working_directory.as_deref(),
+            Some(workspace_str.as_str())
+        );
     }
 
     #[test]
