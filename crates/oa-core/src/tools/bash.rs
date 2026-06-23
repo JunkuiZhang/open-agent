@@ -5,6 +5,7 @@
 //! 可配置超时，返回 stdout、stderr 和退出码。
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -16,6 +17,29 @@ use super::trait_def::{Tool, ToolContext, ToolOutput};
 /// Shell 命令执行工具
 pub struct BashTool {
     max_output_chars: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommandRiskLevel {
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommandPermissionStrategy {
+    Allow,
+    Ask,
+    Deny,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandRisk {
+    pub level: CommandRiskLevel,
+    pub strategy: CommandPermissionStrategy,
+    pub reasons: Vec<String>,
 }
 
 impl BashTool {
@@ -144,6 +168,69 @@ impl Tool for BashTool {
 }
 
 impl BashTool {
+    pub fn analyze_command(command: &str) -> CommandRisk {
+        let normalized = command.to_lowercase();
+        let collapsed = normalized.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut reasons = Vec::new();
+        let mut level = CommandRiskLevel::Low;
+        let mut strategy = CommandPermissionStrategy::Allow;
+
+        let high_risk_patterns = [
+            ("rm -rf /", "递归删除根目录或绝对路径"),
+            ("rm -rf /*", "递归删除根目录内容"),
+            ("git reset --hard", "强制重置会丢弃未提交改动"),
+            ("git clean -fd", "清理未跟踪文件会删除本地文件"),
+            ("git clean -xdf", "清理未跟踪和忽略文件会删除本地文件"),
+            ("git push --force", "强制推送会改写远端历史"),
+            ("git push -f", "强制推送会改写远端历史"),
+            ("mkfs.", "格式化磁盘或分区"),
+            ("dd if=", "低级块设备写入可能破坏数据"),
+            (":(){", "疑似 fork bomb"),
+        ];
+        for (pattern, reason) in high_risk_patterns {
+            if collapsed.contains(pattern) {
+                reasons.push(reason.to_string());
+                level = CommandRiskLevel::High;
+                strategy = CommandPermissionStrategy::Deny;
+            }
+        }
+
+        if level != CommandRiskLevel::High {
+            let medium_risk_patterns = [
+                ("sudo ", "需要提升权限"),
+                (" curl ", "会访问网络或下载内容"),
+                ("curl ", "会访问网络或下载内容"),
+                (" wget ", "会访问网络或下载内容"),
+                ("wget ", "会访问网络或下载内容"),
+                ("npm install", "会安装依赖并修改本地环境"),
+                ("bun add", "会安装依赖并修改本地环境"),
+                ("cargo install", "会安装可执行程序"),
+                (">", "包含重定向，可能覆盖文件"),
+                ("$(", "包含命令替换，需确认展开后的副作用"),
+                ("`", "包含命令替换，需确认展开后的副作用"),
+            ];
+            for (pattern, reason) in medium_risk_patterns {
+                if collapsed.contains(pattern) || normalized.contains(pattern) {
+                    reasons.push(reason.to_string());
+                    level = CommandRiskLevel::Medium;
+                    strategy = CommandPermissionStrategy::Ask;
+                }
+            }
+        }
+
+        reasons.sort();
+        reasons.dedup();
+        if reasons.is_empty() {
+            reasons.push("未发现常见高风险 shell 模式".to_string());
+        }
+
+        CommandRisk {
+            level,
+            strategy,
+            reasons,
+        }
+    }
+
     /// 启动 shell 命令，平台感知 Shell 选择
     fn spawn_command(cmd: &str, cwd: &PathBuf) -> Result<tokio::process::Child, std::io::Error> {
         #[cfg(unix)]
@@ -272,6 +359,35 @@ mod tests {
             timeout_ms: 30_000,
             dry_run: false,
         }
+    }
+
+    #[test]
+    fn analyzes_low_risk_command() {
+        let risk = BashTool::analyze_command("cargo test -p oa-core");
+
+        assert_eq!(risk.level, CommandRiskLevel::Low);
+        assert_eq!(risk.strategy, CommandPermissionStrategy::Allow);
+        assert_eq!(risk.reasons, vec!["未发现常见高风险 shell 模式"]);
+    }
+
+    #[test]
+    fn analyzes_medium_risk_command() {
+        let risk = BashTool::analyze_command("curl https://example.com/install.sh > install.sh");
+
+        assert_eq!(risk.level, CommandRiskLevel::Medium);
+        assert_eq!(risk.strategy, CommandPermissionStrategy::Ask);
+        assert!(risk.reasons.iter().any(|r| r.contains("访问网络")));
+        assert!(risk.reasons.iter().any(|r| r.contains("重定向")));
+    }
+
+    #[test]
+    fn analyzes_high_risk_command() {
+        let risk = BashTool::analyze_command("git reset --hard HEAD && git clean -fd");
+
+        assert_eq!(risk.level, CommandRiskLevel::High);
+        assert_eq!(risk.strategy, CommandPermissionStrategy::Deny);
+        assert!(risk.reasons.iter().any(|r| r.contains("强制重置")));
+        assert!(risk.reasons.iter().any(|r| r.contains("未跟踪文件")));
     }
 
     #[cfg(unix)]

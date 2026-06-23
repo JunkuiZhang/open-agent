@@ -24,6 +24,7 @@ use crate::llm::client::LlmClient;
 use crate::llm::token_counter::TokenCounter;
 use crate::llm::types::{ChatMessage, TokenUsage, ToolDef};
 use crate::mcp::{McpManager, McpPermission};
+use crate::tools::bash::BashTool;
 use crate::tools::{ToolContext, ToolRegistry};
 
 /// Agent 事件枚举 — 消除 trait 方法膨胀，新增事件类型只需加 variant
@@ -356,9 +357,17 @@ impl AgentEngine {
             *guard = Some(tx);
         }
 
+        let enriched_args;
+        let event_args = if tool_name == "bash" {
+            enriched_args = enrich_bash_approval_args(args);
+            &enriched_args
+        } else {
+            args
+        };
+
         emitter.emit(AgentEvent::ApprovalNeeded {
             tool_name,
-            args,
+            args: event_args,
             diff: diff.as_ref(),
         });
 
@@ -2235,6 +2244,21 @@ impl AgentEngine {
 
         Ok(())
     }
+}
+
+fn enrich_bash_approval_args(args: &Value) -> Value {
+    let Some(command) = args.get("command").and_then(|v| v.as_str()) else {
+        return args.clone();
+    };
+    let mut enriched = args.clone();
+    if let Value::Object(ref mut map) = enriched {
+        let risk = BashTool::analyze_command(command);
+        map.insert(
+            "risk".to_string(),
+            serde_json::to_value(risk).expect("serialize bash risk"),
+        );
+    }
+    enriched
 }
 
 /// 子 Agent 事件转发器 — 将所有事件路由到父 emitter 的 emit_sub_agent

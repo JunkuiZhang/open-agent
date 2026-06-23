@@ -89,9 +89,15 @@ export interface ContextStats {
 }
 
 /** 工具审批请求 */
+export interface CommandRisk {
+  level: "low" | "medium" | "high";
+  strategy: "allow" | "ask" | "deny";
+  reasons: string[];
+}
+
 export interface ApprovalRequest {
   tool: string;
-  args: Record<string, unknown>;
+  args: Record<string, unknown> & { risk?: CommandRisk };
   diff?: {
     original: string;
     new: string;

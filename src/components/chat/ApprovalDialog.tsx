@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useChatStore } from "../../stores/chatStore";
 import { approveTool, denyTool } from "../../lib/api";
 import { toolLabel } from "../../lib/toolLabels";
+import type { CommandRisk } from "../../types/chat";
 
 export default function ApprovalDialog() {
   const { pendingApprovals, removePendingApproval, setPermissionMode } = useChatStore();
@@ -41,6 +42,7 @@ export default function ApprovalDialog() {
 
   const label = toolLabel(pending.tool);
   const detail = formatDetail(pending.tool, pending.args);
+  const risk = pending.tool === "bash" ? pending.args.risk : undefined;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30" onClick={() => setOpenDropdown(false)}>
@@ -54,6 +56,7 @@ export default function ApprovalDialog() {
             {detail}
           </pre>
         )}
+        {risk && <RiskSummary risk={risk} />}
         <div className="flex justify-end gap-2">
           <button
             onClick={handleDeny}
@@ -101,4 +104,39 @@ function formatDetail(tool: string, args: Record<string, unknown>): string {
   if (tool === "bash") return (args.command as string) || "";
   if (args.path) return args.path as string;
   return "";
+}
+
+function RiskSummary({ risk }: { risk: CommandRisk }) {
+  const tone =
+    risk.level === "high"
+      ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
+      : risk.level === "medium"
+        ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+        : "border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]";
+
+  return (
+    <div className={`mb-3 rounded-lg border p-2 text-xs ${tone}`}>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="font-medium">{riskLevelLabel(risk.level)}</span>
+        <span>{strategyLabel(risk.strategy)}</span>
+      </div>
+      <ul className="space-y-1">
+        {risk.reasons.map((reason) => (
+          <li key={reason}>{reason}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function riskLevelLabel(level: CommandRisk["level"]): string {
+  if (level === "high") return "高风险";
+  if (level === "medium") return "中风险";
+  return "低风险";
+}
+
+function strategyLabel(strategy: CommandRisk["strategy"]): string {
+  if (strategy === "deny") return "建议拒绝";
+  if (strategy === "ask") return "建议确认";
+  return "可自动执行";
 }
