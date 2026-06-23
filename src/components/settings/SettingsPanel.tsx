@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { getConfig, updateConfig } from "../../lib/api";
 import { useChatStore } from "../../stores/chatStore";
-import type { AppConfig, ModelProfile, AgentProfile } from "../../types/config";
+import type { AppConfig, ModelProfile, AgentProfile, PermissionMode } from "../../types/config";
 
 interface Props {
   onClose: () => void;
@@ -301,11 +301,12 @@ function AgentSection({
               <label className="text-xs text-[var(--color-text-secondary)]">权限模式</label>
               <select
                 value={a.permission_mode || "auto"}
-                onChange={(e) => update(i, { permission_mode: e.target.value as "auto" | "edit" })}
+                onChange={(e) => update(i, { permission_mode: e.target.value as PermissionMode })}
                 className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2 py-1 text-xs outline-none"
               >
                 <option value="auto">自动批准 (Auto)</option>
                 <option value="edit">编辑确认 (Edit)</option>
+                <option value="plan">计划模式 (Plan)</option>
               </select>
             </div>
           </div>

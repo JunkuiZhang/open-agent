@@ -3,6 +3,8 @@
  * 字段名使用 snake_case 以匹配 Rust 后端的 serde 序列化。
  */
 
+export type PermissionMode = "auto" | "edit" | "plan";
+
 /** LLM 配置（向后兼容） */
 export interface LlmConfig {
   api_key: string;
@@ -33,7 +35,7 @@ export interface AgentProfile {
   system_prompt: string;
   max_tool_rounds: number;
   tool_timeout_ms: number;
-  permission_mode: "auto" | "edit";
+  permission_mode: PermissionMode;
 }
 
 /** 上下文配置 */
@@ -48,7 +50,7 @@ export interface AgentConfig {
   system_prompt: string;
   max_tool_rounds: number;
   tool_timeout_ms: number;
-  permission_mode: "auto" | "edit";
+  permission_mode: PermissionMode;
 }
 
 /** 功能开关 */
