@@ -15,6 +15,7 @@ export default function TaskList() {
 
   const workspacePath = useChatStore((s) => s.workspacePath);
   const activeId = useChatStore((s) => s.activeId);
+  const lastTodoToolCall = useChatStore((s) => s.lastTodoToolCall);
 
   const load = useCallback(() => {
     getTasks(activeId ?? undefined).then(setTasks).catch(console.error);
@@ -57,7 +58,14 @@ export default function TaskList() {
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-3">
-      <div className="text-xs font-semibold text-[var(--color-text)] mb-3">当前计划：</div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="text-xs font-semibold text-[var(--color-text)]">当前计划</div>
+        {lastTodoToolCall && (
+          <div className="text-[10px] text-[var(--color-text-secondary)]">
+            {new Date(lastTodoToolCall.timestamp).toLocaleTimeString()} 更新
+          </div>
+        )}
+      </div>
       <div className="space-y-1.5 pl-1 text-[13px]">
         {tasks.map((task) => {
           const isCompleted = task.status === "completed";
@@ -77,6 +85,11 @@ export default function TaskList() {
               <span className="shrink-0 mt-0.5 text-xs">{icon}</span>
               <span className={`leading-relaxed ${isCompleted ? "line-through" : ""}`}>
                 {task.title}
+                {isInProgress && lastTodoToolCall && (
+                  <span className="ml-2 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-normal text-amber-600 dark:text-amber-400">
+                    工具更新
+                  </span>
+                )}
               </span>
             </div>
           );

@@ -18,7 +18,7 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 export default function StatusBar() {
-  const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, permissionMode, setPermissionMode } =
+  const { agentState, isGenerating, workspacePath, lastUsage, messages, activeModelName, permissionMode, setPermissionMode, contextFiles } =
     useChatStore(
       useShallow((s) => ({
         agentState: s.agentState,
@@ -29,6 +29,7 @@ export default function StatusBar() {
         activeModelName: s.activeModelName,
         permissionMode: s.permissionMode,
         setPermissionMode: s.setPermissionMode,
+        contextFiles: s.contextFiles,
       }))
     );
   const [showStats, setShowStats] = useState(false);
@@ -126,6 +127,7 @@ export default function StatusBar() {
           roundUsage={roundUsage}
           messageCount={messages.length}
           activeModelName={activeModelName}
+          contextFiles={contextFiles}
         />
       )}
     </div>

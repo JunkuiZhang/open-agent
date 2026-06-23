@@ -14,6 +14,7 @@ import type {
   AgentMessageEvent,
   AgentDoneEvent,
   AgentErrorEvent,
+  ContextUpdatedEvent,
   SubAgentStartedEvent,
   SubAgentCompletedEvent,
   SubAgentEventPayload,
@@ -37,6 +38,11 @@ export function useChat() {
   const setLastUsage = useChatStore((s) => s.setLastUsage);
   const setIsCompacting = useChatStore((s) => s.setIsCompacting);
   const addPendingApproval = useChatStore((s) => s.addPendingApproval);
+  const recordApproval = useChatStore((s) => s.recordApproval);
+  const addActivity = useChatStore((s) => s.addActivity);
+  const updateActivity = useChatStore((s) => s.updateActivity);
+  const setContextFiles = useChatStore((s) => s.setContextFiles);
+  const setLastTodoToolCall = useChatStore((s) => s.setLastTodoToolCall);
 
   // ── Refs ──
   const thinkingMsgId = useRef<string | null>(null);
@@ -58,6 +64,22 @@ export function useChat() {
   // ── 审批 ──
   useTauriEvent<ApprovalRequest>("agent:approval_needed", (event) => {
     addPendingApproval(event);
+    const target = approvalTarget(event);
+    const entry = {
+      id: `approval-${Date.now()}-${event.tool}`,
+      type: "approval" as const,
+      tool: event.tool,
+      target,
+      timestamp: Date.now(),
+      status: "pending" as const,
+      riskLevel: event.args.risk?.level,
+    };
+    recordApproval(entry);
+    addActivity(entry);
+  });
+
+  useTauriEvent<ContextUpdatedEvent>("context:updated", (event) => {
+    setContextFiles(event.files);
   });
 
   // ── reasoning（DeepSeek thinking mode）──
@@ -111,6 +133,17 @@ export function useChat() {
     // 提取工具目标参数
     const args = event.arguments as Record<string, unknown>;
     const target = (args.path ?? args.command ?? args.pattern ?? "") as string;
+    if (event.name === "manage_todo_list") {
+      setLastTodoToolCall({ id: event.id, timestamp: Date.now() });
+    }
+    addActivity({
+      id: event.id,
+      type: "tool_call",
+      tool: event.name,
+      target: String(target),
+      timestamp: Date.now(),
+      status: "running",
+    });
 
     appendMessage({
       id: `tool-${event.id}`,
@@ -137,6 +170,12 @@ export function useChat() {
         toolErrorContent: event.isError ? event.content.slice(0, 500) : undefined,
       });
     }
+    updateActivity(event.id, {
+      type: "tool_result",
+      status: event.isError ? "error" : "success",
+      durationMs: event.durationMs,
+      isError: event.isError,
+    });
     setAgentState("responding");
   });
 
@@ -328,4 +367,9 @@ export function useChat() {
   }, [setIsGenerating, setAgentState, setStreamBuffer]);
 
   return { messages: useChatStore((s) => s.messages), sendMessage, cancel, isGenerating: useChatStore((s) => s.isGenerating), agentState };
+}
+
+function approvalTarget(event: ApprovalRequest): string {
+  const args = event.args;
+  return String(args.path ?? args.command ?? args.pattern ?? "");
 }

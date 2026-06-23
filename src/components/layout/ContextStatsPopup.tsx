@@ -1,4 +1,4 @@
-import type { ContextStats } from "../../types/chat";
+import type { ContextFileEntry, ContextStats } from "../../types/chat";
 
 interface Props {
   contextTokens: number;
@@ -8,6 +8,7 @@ interface Props {
   roundUsage: ContextStats["usage"] | undefined;
   messageCount: number;
   activeModelName: string;
+  contextFiles: ContextFileEntry[];
 }
 
 export default function ContextStatsPopup({
@@ -18,9 +19,10 @@ export default function ContextStatsPopup({
   roundUsage,
   messageCount,
   activeModelName,
+  contextFiles,
 }: Props) {
   return (
-    <div className="absolute bottom-7 right-2 z-50 w-64 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4 shadow-xl text-xs">
+    <div className="absolute bottom-7 right-2 z-50 w-72 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4 shadow-xl text-xs">
       <h3 className="mb-3 font-medium text-[var(--color-text)]">上下文窗口</h3>
 
       {!lastUsage ? (
@@ -136,8 +138,36 @@ export default function ContextStatsPopup({
               <span>{activeModelName}</span>
             </div>
           </div>
+
+          {contextFiles.length > 0 && (
+            <>
+              <div className="mb-2 mt-2 border-t border-[var(--color-border)]" />
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-medium text-[var(--color-text)]">上下文文件</span>
+                <span className="text-[var(--color-text-secondary)]">{contextFiles.length}</span>
+              </div>
+              <div className="max-h-32 space-y-1 overflow-y-auto pr-1">
+                {contextFiles.slice(0, 12).map((file) => (
+                  <div key={file.path} className="flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-[10px]" title={file.path}>
+                      {file.path}
+                    </span>
+                    <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] ${statusClass(file.status)}`}>
+                      {file.token_estimate.toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </div>
   );
+}
+
+function statusClass(status: ContextFileEntry["status"]): string {
+  if (status === "modified") return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
+  if (status === "created") return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
+  return "bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]";
 }

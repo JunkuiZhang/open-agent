@@ -5,7 +5,15 @@
  */
 
 import { create } from "zustand";
-import type { ConversationSummary, Message, AgentState, ContextStats, ApprovalRequest } from "../types/chat";
+import type {
+  ActivityEntry,
+  ContextFileEntry,
+  ConversationSummary,
+  Message,
+  AgentState,
+  ContextStats,
+  ApprovalRequest,
+} from "../types/chat";
 
 /** 浅层比较两个 record 的键值对，替代不可靠的 JSON.stringify */
 function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
@@ -32,9 +40,13 @@ interface ChatState {
   
   // 3-Panel Layout States
   pendingApprovals: ApprovalRequest[];
+  approvalHistory: ActivityEntry[];
+  activityTimeline: ActivityEntry[];
+  contextFiles: ContextFileEntry[];
+  lastTodoToolCall: { id: string; timestamp: number } | null;
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
-  activeLeftTab: "tasks" | "history";
+  activeLeftTab: "tasks" | "history" | "activity";
 
   setConversations: (conversations: ConversationSummary[]) => void;
   setActiveId: (id: string | null) => void;
@@ -55,9 +67,15 @@ interface ChatState {
   
   addPendingApproval: (approval: ApprovalRequest) => void;
   removePendingApproval: (tool: string, args: Record<string, unknown>) => void;
+  recordApproval: (entry: ActivityEntry) => void;
+  updateLatestApproval: (tool: string, target: string, status: "approved" | "denied") => void;
+  addActivity: (entry: ActivityEntry) => void;
+  updateActivity: (id: string, updates: Partial<ActivityEntry>) => void;
+  setContextFiles: (files: ContextFileEntry[]) => void;
+  setLastTodoToolCall: (value: { id: string; timestamp: number } | null) => void;
   setLeftPanelOpen: (open: boolean) => void;
   setRightPanelOpen: (open: boolean) => void;
-  setActiveLeftTab: (tab: "tasks" | "history") => void;
+  setActiveLeftTab: (tab: "tasks" | "history" | "activity") => void;
   /** 侧边栏刷新版本号，分支等操作时递增以触发列表刷新 */
   sidebarVersion: number;
   refreshSidebar: () => void;
@@ -81,6 +99,10 @@ export const useChatStore = create<ChatState>((set) => ({
   theme: (localStorage.getItem("theme") as "light" | "dark" | "system") || "light",
   
   pendingApprovals: [],
+  approvalHistory: [],
+  activityTimeline: [],
+  contextFiles: [],
+  lastTodoToolCall: null,
   leftPanelOpen: true,
   rightPanelOpen: false,
   activeLeftTab: "history",
@@ -134,6 +156,43 @@ export const useChatStore = create<ChatState>((set) => ({
       ),
     })),
 
+  recordApproval: (entry) =>
+    set((state) => ({
+      approvalHistory: [entry, ...state.approvalHistory].slice(0, 50),
+    })),
+
+  updateLatestApproval: (tool, target, status) =>
+    set((state) => {
+      let updated = false;
+      const apply = (entry: ActivityEntry) => {
+        if (!updated && entry.type === "approval" && entry.tool === tool && entry.target === target) {
+          updated = true;
+          return { ...entry, status };
+        }
+        return entry;
+      };
+      const approvalHistory = state.approvalHistory.map(apply);
+      updated = false;
+      const activityTimeline = state.activityTimeline.map(apply);
+      return { approvalHistory, activityTimeline };
+    }),
+
+  addActivity: (entry) =>
+    set((state) => ({
+      activityTimeline: [entry, ...state.activityTimeline].slice(0, 100),
+    })),
+
+  updateActivity: (id, updates) =>
+    set((state) => ({
+      activityTimeline: state.activityTimeline.map((entry) =>
+        entry.id === id ? { ...entry, ...updates } : entry,
+      ),
+    })),
+
+  setContextFiles: (contextFiles) => set({ contextFiles }),
+
+  setLastTodoToolCall: (lastTodoToolCall) => set({ lastTodoToolCall }),
+
   setLeftPanelOpen: (leftPanelOpen) => set({ leftPanelOpen }),
   setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
   setActiveLeftTab: (activeLeftTab) => set({ activeLeftTab }),
@@ -150,5 +209,9 @@ export const useChatStore = create<ChatState>((set) => ({
       lastUsage: null,
       isCompacting: false,
       pendingApprovals: [],
+      approvalHistory: [],
+      activityTimeline: [],
+      contextFiles: [],
+      lastTodoToolCall: null,
     }),
 }));

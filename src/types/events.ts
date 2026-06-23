@@ -2,7 +2,7 @@
  * Tauri 事件负载类型定义。
  */
 
-import type { TokenUsage, ToolCallInfo } from "./chat";
+import type { ContextFileEntry, TokenUsage, ToolCallInfo } from "./chat";
 
 /** 流式 Token 事件 */
 export interface AgentTokenEvent {
@@ -78,4 +78,8 @@ export interface SubAgentEventPayload {
   arguments?: Record<string, unknown>;
   isError?: boolean;
   durationMs?: number;
+}
+
+export interface ContextUpdatedEvent {
+  files: ContextFileEntry[];
 }

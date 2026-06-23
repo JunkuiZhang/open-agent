@@ -18,6 +18,7 @@ import type { ConversationSummary } from "../../types/chat";
 import type { AgentDoneEvent } from "../../types/events";
 import SettingsPanel from "../settings/SettingsPanel";
 import TaskList from "./TaskList";
+import ActivityPanel from "./ActivityPanel";
 
 export default function Sidebar() {
   const {
@@ -231,8 +232,9 @@ export default function Sidebar() {
             {/* Tab 切换 */}
             <div className="flex items-center justify-between px-3 pt-2 pb-1">
               <div className="flex space-x-1 rounded-lg bg-black/5 dark:bg-white/5 p-1 w-full">
-                <button onClick={() => setActiveLeftTab("tasks")} className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${activeLeftTab === "tasks" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>Tasks</button>
-                <button onClick={() => setActiveLeftTab("history")} className={`flex-1 rounded-md px-3 py-1 text-xs font-medium transition-colors ${activeLeftTab === "history" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>History</button>
+                <button onClick={() => setActiveLeftTab("tasks")} className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${activeLeftTab === "tasks" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>Tasks</button>
+                <button onClick={() => setActiveLeftTab("activity")} className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${activeLeftTab === "activity" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>Activity</button>
+                <button onClick={() => setActiveLeftTab("history")} className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${activeLeftTab === "history" ? "bg-[var(--color-bg)] text-[var(--color-text)] shadow-sm" : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"}`}>History</button>
               </div>
             </div>
 
@@ -268,6 +270,9 @@ export default function Sidebar() {
             </div>
             <div hidden={activeLeftTab !== "tasks"} className="flex-1 flex flex-col min-h-0">
               <TaskList />
+            </div>
+            <div hidden={activeLeftTab !== "activity"} className="flex-1 flex flex-col min-h-0">
+              <ActivityPanel />
             </div>
           </>
         )}

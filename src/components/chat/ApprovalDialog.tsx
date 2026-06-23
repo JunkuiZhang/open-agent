@@ -8,7 +8,7 @@ import { toolLabel } from "../../lib/toolLabels";
 import type { CommandRisk } from "../../types/chat";
 
 export default function ApprovalDialog() {
-  const { pendingApprovals, removePendingApproval, setPermissionMode } = useChatStore();
+  const { pendingApprovals, removePendingApproval, setPermissionMode, updateLatestApproval } = useChatStore();
   const [processing, setProcessing] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(false);
 
@@ -21,6 +21,7 @@ export default function ApprovalDialog() {
     try {
       if (switchToAuto) setPermissionMode("auto");
       await approveTool();
+      updateLatestApproval(pending.tool, approvalTarget(pending.args), "approved");
     } finally {
       removePendingApproval(pending.tool, pending.args);
       setProcessing(false);
@@ -32,6 +33,7 @@ export default function ApprovalDialog() {
     setProcessing(true);
     try {
       await denyTool();
+      updateLatestApproval(pending.tool, approvalTarget(pending.args), "denied");
     } finally {
       removePendingApproval(pending.tool, pending.args);
       setProcessing(false);
@@ -104,6 +106,10 @@ function formatDetail(tool: string, args: Record<string, unknown>): string {
   if (tool === "bash") return (args.command as string) || "";
   if (args.path) return args.path as string;
   return "";
+}
+
+function approvalTarget(args: Record<string, unknown>): string {
+  return String(args.path ?? args.command ?? args.pattern ?? "");
 }
 
 function RiskSummary({ risk }: { risk: CommandRisk }) {

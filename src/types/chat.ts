@@ -33,6 +33,24 @@ export interface SubAgentTool {
   durationMs?: number;
 }
 
+export interface ContextFileEntry {
+  path: string;
+  token_estimate: number;
+  status: "read" | "modified" | "created";
+}
+
+export interface ActivityEntry {
+  id: string;
+  type: "tool_call" | "tool_result" | "approval";
+  tool: string;
+  target: string;
+  timestamp: number;
+  status: "pending" | "running" | "success" | "error" | "approved" | "denied";
+  durationMs?: number;
+  isError?: boolean;
+  riskLevel?: CommandRisk["level"];
+}
+
 /** 消息（前端展示用） */
 export interface Message {
   id: string;
@@ -110,4 +128,6 @@ export interface Task {
   title: string;
   status: string;
   created_at: string;
+  relatedToolCallId?: string;
+  updatedAt?: number;
 }
