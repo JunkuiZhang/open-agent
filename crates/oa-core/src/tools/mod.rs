@@ -179,3 +179,71 @@ fn normalize_path(path: &Path) -> PathBuf {
         components.iter().collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn workspace_tempdir() -> TempDir {
+        tempfile::Builder::new()
+            .prefix("open-agent-tools-test-")
+            .tempdir_in(std::env::current_dir().expect("current dir"))
+            .expect("temp dir")
+    }
+
+    #[test]
+    fn validate_path_allows_existing_file_inside_workspace() {
+        let tmp = workspace_tempdir();
+        let root = tmp.path().join("workspace");
+        std::fs::create_dir_all(&root).expect("create workspace");
+        let file = root.join("src.txt");
+        std::fs::write(&file, "ok").expect("write file");
+
+        let resolved = validate_path("src.txt", &root).expect("path should be valid");
+
+        assert_eq!(resolved, std::fs::canonicalize(file).expect("canonical file"));
+    }
+
+    #[test]
+    fn validate_path_rejects_parent_traversal_outside_workspace() {
+        let tmp = workspace_tempdir();
+        let root = tmp.path().join("workspace");
+        std::fs::create_dir_all(&root).expect("create workspace");
+
+        let err = validate_path("../outside.txt", &root).expect_err("path should be rejected");
+
+        assert!(err.contains("路径超出工作目录范围"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_path_rejects_symlink_to_outside_workspace() {
+        use std::os::unix::fs::symlink;
+
+        let tmp = workspace_tempdir();
+        let root = tmp.path().join("workspace");
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir_all(&root).expect("create workspace");
+        std::fs::create_dir_all(&outside).expect("create outside");
+        let outside_file = outside.join("secret.txt");
+        std::fs::write(&outside_file, "secret").expect("write outside");
+        symlink(&outside_file, root.join("link.txt")).expect("create symlink");
+
+        let err = validate_path("link.txt", &root).expect_err("symlink should be rejected");
+
+        assert!(err.contains("路径超出工作目录范围"));
+    }
+
+    #[test]
+    fn validate_path_allows_new_file_when_parent_exists() {
+        let tmp = workspace_tempdir();
+        let root = tmp.path().join("workspace");
+        let dir = root.join("src");
+        std::fs::create_dir_all(&dir).expect("create dir");
+
+        let resolved = validate_path("src/new.txt", &root).expect("new file should be valid");
+
+        assert_eq!(resolved, std::fs::canonicalize(dir).unwrap().join("new.txt"));
+    }
+}

@@ -151,3 +151,33 @@ fn project_config_risks(workspace: &std::path::Path) -> Vec<&'static str> {
     }
     risks
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn project_config_risks_detects_hooks_and_mcp() {
+        let tmp = TempDir::new().expect("temp dir");
+        let hooks_dir = tmp.path().join(".open-agent");
+        std::fs::create_dir_all(&hooks_dir).expect("create hooks dir");
+        std::fs::write(hooks_dir.join("hooks.json"), "{}").expect("write hooks");
+        std::fs::write(tmp.path().join(".mcp.json"), "{}").expect("write mcp");
+
+        let risks = project_config_risks(tmp.path());
+
+        assert_eq!(risks.len(), 2);
+        assert!(risks.iter().any(|risk| risk.contains("hooks")));
+        assert!(risks.iter().any(|risk| risk.contains("MCP")));
+    }
+
+    #[test]
+    fn project_config_risks_empty_for_plain_workspace() {
+        let tmp = TempDir::new().expect("temp dir");
+
+        let risks = project_config_risks(tmp.path());
+
+        assert!(risks.is_empty());
+    }
+}

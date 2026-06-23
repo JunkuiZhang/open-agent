@@ -259,3 +259,70 @@ fn kill_process_group_force(pid: u32) {
 fn truncate(s: &str, max_len: usize) -> String {
     s.chars().take(max_len).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools::Tool;
+    use tempfile::TempDir;
+
+    fn ctx(root: PathBuf) -> ToolContext {
+        ToolContext {
+            workspace_root: root,
+            timeout_ms: 30_000,
+            dry_run: false,
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn captures_large_stdout_without_deadlock() {
+        let tmp = TempDir::new().expect("temp dir");
+        let tool = BashTool::new();
+        let result = tool
+            .call(
+                ctx(tmp.path().to_path_buf()),
+                serde_json::json!({
+                    "command": "yes line | head -n 20000",
+                    "timeout": 5000,
+                }),
+            )
+            .await;
+
+        assert!(!result.is_error, "{}", result.content);
+        assert!(result.content.contains("stdout:"));
+        assert!(result.content.contains("stdout 在 10000 字符处截断"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn non_zero_exit_is_error() {
+        let tmp = TempDir::new().expect("temp dir");
+        let tool = BashTool::new();
+        let result = tool
+            .call(
+                ctx(tmp.path().to_path_buf()),
+                serde_json::json!({ "command": "exit 7", "timeout": 5000 }),
+            )
+            .await;
+
+        assert!(result.is_error);
+        assert!(result.content.contains("退出码：7"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn timeout_marks_result_as_error() {
+        let tmp = TempDir::new().expect("temp dir");
+        let tool = BashTool::new();
+        let result = tool
+            .call(
+                ctx(tmp.path().to_path_buf()),
+                serde_json::json!({ "command": "sleep 2", "timeout": 100 }),
+            )
+            .await;
+
+        assert!(result.is_error);
+        assert!(result.content.contains("命令执行超时"));
+    }
+}

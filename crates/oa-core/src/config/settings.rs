@@ -415,6 +415,19 @@ mod tests {
     }
 
     #[test]
+    fn test_plan_permission_mode_round_trip() {
+        let mut cfg = AppConfig::default();
+        cfg.agent.permission_mode = PermissionMode::Plan;
+        cfg.agents[0].permission_mode = PermissionMode::Plan;
+
+        let toml_str = toml::to_string_pretty(&cfg).expect("序列化失败");
+        let restored: AppConfig = toml::from_str(&toml_str).expect("反序列化失败");
+
+        assert_eq!(restored.agent.permission_mode, PermissionMode::Plan);
+        assert_eq!(restored.agents[0].permission_mode, PermissionMode::Plan);
+    }
+
+    #[test]
     fn test_env_override() {
         let mut cfg = AppConfig::default();
         unsafe { std::env::set_var("OPEN_AGENT_API_KEY", "sk-env-test") };
