@@ -51,6 +51,17 @@ export interface ActivityEntry {
   riskLevel?: CommandRisk["level"];
 }
 
+export interface FileChangeRecord {
+  path: string;
+  original: string;
+  modified: string;
+  added_lines: number;
+  removed_lines: number;
+  tool_call_id: string;
+  tool_name: string;
+  timestamp: string;
+}
+
 /** 消息（前端展示用） */
 export interface Message {
   id: string;
@@ -76,6 +87,8 @@ export interface Message {
   toolErrorContent?: string;
   /** 子 Agent 内部工具调用（仅在 toolName=agent 时有效） */
   subAgentTools?: SubAgentTool[];
+  /** 本轮助手实际应用的文件改动 */
+  fileChanges?: FileChangeRecord[];
 }
 
 /** 对话摘要 */

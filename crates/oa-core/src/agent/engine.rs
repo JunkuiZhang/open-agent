@@ -3,6 +3,7 @@
 //! 负责：构建 LLM 请求 → 解析响应 → 执行工具 → 反馈结果 → 循环
 //! 直到 LLM 返回纯文本回复、达到最大轮次或发生错误。
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 use uuid::Uuid;
@@ -17,6 +18,7 @@ use std::path::PathBuf;
 use super::state::AgentState;
 use super::sub_agent::{SubAgentResult, SubAgentType};
 use crate::config::settings::{AgentConfig, CompactionStrategy, ContextConfig, PermissionMode};
+use crate::conversation::message::FileChangeRecord;
 use crate::conversation::store::ConversationStore;
 use crate::error::AgentError;
 use crate::hooks::{HookContext, HookDispatcher, HookEvent, HookOutcome};
@@ -53,6 +55,7 @@ pub enum AgentEvent<'a> {
     Message {
         content: &'a str,
         usage: Option<&'a TokenUsage>,
+        file_changes: &'a [FileChangeRecord],
     },
     Done(&'a RunSummary),
     Error {
@@ -156,6 +159,8 @@ pub struct RunSummary {
     pub tool_calls_count: u32,
     /// 本轮运行指标
     pub metrics: RunMetrics,
+    /// 本轮实际应用的文件改动
+    pub file_changes: Vec<FileChangeRecord>,
 }
 
 /// Agent 单轮运行指标。
@@ -165,6 +170,43 @@ pub struct RunMetrics {
     pub tool_error_count: u32,
     pub compaction_count: u32,
     pub error_type: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct PendingFileChange {
+    path: String,
+    original: String,
+    modified: String,
+    tool_name: String,
+}
+
+impl PendingFileChange {
+    fn into_record(self, tool_call_id: String) -> FileChangeRecord {
+        FileChangeRecord::new(
+            self.path,
+            self.original,
+            self.modified,
+            tool_call_id,
+            self.tool_name,
+        )
+    }
+
+    fn from_dry_run(tool_name: impl Into<String>, content: &str) -> Option<Self> {
+        let proposal: Value = serde_json::from_str(content).ok()?;
+        Some(Self {
+            path: proposal.get("file_path")?.as_str()?.to_string(),
+            original: proposal.get("original")?.as_str()?.to_string(),
+            modified: proposal.get("new")?.as_str()?.to_string(),
+            tool_name: tool_name.into(),
+        })
+    }
+
+    fn to_diff(&self) -> Value {
+        serde_json::json!({
+            "original": self.original,
+            "new": self.modified,
+        })
+    }
 }
 
 /// 上下文 token 用量分解
@@ -570,6 +612,8 @@ impl AgentEngine {
         let mut tool_calls_count = 0u32;
         let mut compaction_count = 0u32;
         let run_history_start = self.history.len();
+        let mut pending_file_changes: HashMap<String, PendingFileChange> = HashMap::new();
+        let mut applied_file_changes: Vec<FileChangeRecord> = Vec::new();
 
         // 添加系统提示词（仅当历史中不存在 system 消息时）
         let has_system = self
@@ -992,6 +1036,14 @@ impl AgentEngine {
                                 tc.function.name.as_str(),
                                 "agent" | "skill" | "ask_user_question" | "plan_write"
                             ) || tc.function.name.starts_with(crate::mcp::MCP_PREFIX)
+                            {
+                                return false;
+                            }
+                            if self
+                                .tool_registry
+                                .get_metadata(&tc.function.name)
+                                .map(|t| t.is_file_writer)
+                                .unwrap_or(false)
                             {
                                 return false;
                             }
@@ -1549,43 +1601,35 @@ impl AgentEngine {
                         }
 
                         // 解析提议
-                        let proposal: Value = match serde_json::from_str(&dry_result.content) {
-                            Ok(v) => v,
-                            Err(_) => {
-                                self.history.push(ChatMessage::tool(
-                                    call.id.clone(),
-                                    format!("解析提议失败：{}", dry_result.content),
-                                    true,
-                                ));
-                                continue;
-                            }
+                        let Some(pending_change) = PendingFileChange::from_dry_run(
+                            call.function.name.clone(),
+                            &dry_result.content,
+                        ) else {
+                            self.history.push(ChatMessage::tool(
+                                call.id.clone(),
+                                format!("解析提议失败：{}", dry_result.content),
+                                true,
+                            ));
+                            continue;
                         };
-
-                        let file_path = proposal["file_path"].as_str().unwrap_or("");
-                        let original = proposal["original"].as_str().unwrap_or("");
-                        let new_content = proposal["new"].as_str().unwrap_or("");
-
-                        let diff = serde_json::json!({
-                            "original": original,
-                            "new": new_content
-                        });
 
                         // Phase 2: 等待用户审查（走统一审批通道，附带 diff）
                         if self
                             .request_approval(
                                 &call.function.name,
                                 &args,
-                                Some(diff),
+                                Some(pending_change.to_diff()),
                                 emitter.clone(),
                             )
                             .await
                         {
+                            pending_file_changes.insert(call.id.clone(), pending_change);
                             approved_calls.push(call.clone());
                         } else {
                             info!("用户拒绝了文件修改：{}", call.function.name);
                             self.history.push(ChatMessage::tool(
                                 call.id.clone(),
-                                format!("用户拒绝了对此文件的修改：{file_path}"),
+                                format!("用户拒绝了对此文件的修改：{}", pending_change.path),
                                 true,
                             ));
                         }
@@ -1605,6 +1649,26 @@ impl AgentEngine {
                         }
                         approved_calls.push(call.clone());
                     } else {
+                        if is_fw {
+                            let args = Self::parse_tool_args(call);
+                            let dry_ctx = ToolContext {
+                                workspace_root: self.workspace_root.clone(),
+                                timeout_ms: self.agent_config.tool_timeout_ms,
+                                dry_run: true,
+                            };
+                            let dry_result = self
+                                .tool_registry
+                                .execute(&call.function.name, dry_ctx, args)
+                                .await;
+                            if !dry_result.is_error {
+                                if let Some(change) = PendingFileChange::from_dry_run(
+                                    call.function.name.clone(),
+                                    &dry_result.content,
+                                ) {
+                                    pending_file_changes.insert(call.id.clone(), change);
+                                }
+                            }
+                        }
                         approved_calls.push(call.clone());
                     }
                 }
@@ -1914,10 +1978,15 @@ impl AgentEngine {
                             };
 
                             self.history.push(ChatMessage::tool(
-                                call.id,
+                                call.id.clone(),
                                 snipped_content,
                                 result.is_error,
                             ));
+                            if !result.is_error {
+                                if let Some(change) = pending_file_changes.remove(&call.id) {
+                                    applied_file_changes.push(change.into_record(call.id));
+                                }
+                            }
                             tool_calls_count += 1;
                         }
                         Err(err) => {
@@ -1948,6 +2017,7 @@ impl AgentEngine {
                 tool_calls_count,
                 compaction_count,
                 run_history_start,
+                applied_file_changes,
                 start,
                 emitter.clone(),
             );
@@ -1970,6 +2040,7 @@ impl AgentEngine {
             tool_calls_count,
             compaction_count,
             run_history_start,
+            applied_file_changes,
             start,
             emitter.clone(),
         )
@@ -1985,15 +2056,14 @@ impl AgentEngine {
         tool_calls_count: u32,
         compaction_count: u32,
         run_history_start: usize,
+        file_changes: Vec<FileChangeRecord>,
         start: Instant,
         emitter: std::sync::Arc<dyn EventEmitter + Send + Sync>,
     ) -> Result<RunSummary, AgentError> {
-        self.history.push({
-            if reasoning_content.is_empty() {
-                ChatMessage::assistant(final_text)
-            } else {
-                ChatMessage::assistant_with_reasoning(final_text, reasoning_content)
-            }
+        self.history.push(if reasoning_content.is_empty() {
+            ChatMessage::assistant(final_text)
+        } else {
+            ChatMessage::assistant_with_reasoning(final_text, reasoning_content)
         });
 
         let (ctx_total, breakdown) = self.compute_context_stats();
@@ -2008,11 +2078,13 @@ impl AgentEngine {
             elapsed_ms: start.elapsed().as_millis() as u64,
             tool_calls_count,
             metrics,
+            file_changes: file_changes.clone(),
         };
 
         emitter.emit(AgentEvent::Message {
             content: final_text,
             usage: message_usage,
+            file_changes: &file_changes,
         });
         emitter.emit(AgentEvent::Done(&summary));
 

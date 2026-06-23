@@ -9,7 +9,17 @@ import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 const DIFF_PANEL_WIDTH = 500;
 
 export default function DiffCanvas() {
-  const { rightPanelOpen, setRightPanelOpen, pendingApprovals, removePendingApproval, theme, permissionMode, setPermissionMode } = useChatStore();
+  const {
+    rightPanelOpen,
+    setRightPanelOpen,
+    pendingApprovals,
+    removePendingApproval,
+    activeFileChange,
+    setActiveFileChange,
+    theme,
+    permissionMode,
+    setPermissionMode,
+  } = useChatStore();
   const [isDark, setIsDark] = useState(false);
   const [renderSideBySide, setRenderSideBySide] = useState(false);
   const [planContent, setPlanContent] = useState<string | null>(null);
@@ -20,6 +30,7 @@ export default function DiffCanvas() {
 
   const diffApprovals = pendingApprovals.filter(a => a.diff);
   const hasDiff = diffApprovals.length > 0;
+  const showHistoryDiff = !hasDiff && activeFileChange !== null;
 
   const loadPlan = useCallback(async () => {
     try { const c = await readPlanFile(); setPlanContent(c); } catch { setPlanContent(null); }
@@ -63,8 +74,8 @@ export default function DiffCanvas() {
   });
 
   const showDiff = hasDiff;
-  const showPlan = !showDiff && planContent !== null;
-  const isVisible = rightPanelOpen && (showDiff || (showPlan && permissionMode === "plan"));
+  const showPlan = !showDiff && !showHistoryDiff && planContent !== null;
+  const isVisible = rightPanelOpen && (showDiff || showHistoryDiff || (showPlan && permissionMode === "plan"));
 
   // 有 diff 自动打开
   useEffect(() => {
@@ -118,7 +129,9 @@ export default function DiffCanvas() {
   if (!actualRender) return null;
 
   const edit = diffApprovals[0];
-  const filePath = (edit?.args?.path as string) || "未知文件";
+  const filePath = showHistoryDiff
+    ? activeFileChange.path
+    : (edit?.args?.path as string) || "未知文件";
   const language = filePath.endsWith(".tsx") || filePath.endsWith(".ts") ? "typescript"
     : filePath.endsWith(".js") || filePath.endsWith(".jsx") ? "javascript"
     : filePath.endsWith(".rs") ? "rust"
@@ -130,16 +143,24 @@ export default function DiffCanvas() {
     <aside className="flex w-[500px] shrink-0 flex-col border-l border-[var(--color-border)] bg-[var(--color-bg)] shadow-2xl z-20 transition-all duration-300">
       <div className="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-2.5">
         <span className="text-xs font-medium text-[var(--color-text)]">
-          {showDiff ? `提议的修改 — ${filePath}` : ".open-agent-plan.md"}
+          {showDiff ? `提议的修改 — ${filePath}` : showHistoryDiff ? `本轮修改 — ${filePath}` : ".open-agent-plan.md"}
         </span>
         <div className="flex items-center gap-2">
           {showPlan && <button onClick={loadPlan} className="text-xs text-[var(--color-accent)] hover:underline">刷新</button>}
-          {showDiff && (
+          {(showDiff || showHistoryDiff) && (
             <label className="flex items-center gap-1 cursor-pointer text-xs text-[var(--color-text-secondary)]">
               <input type="checkbox" checked={renderSideBySide} onChange={(e) => setRenderSideBySide(e.target.checked)} /> 分屏
             </label>
           )}
-          <button onClick={() => setRightPanelOpen(false)} className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/5 text-xs">✕</button>
+          <button
+            onClick={() => {
+              setRightPanelOpen(false);
+              if (showHistoryDiff) setActiveFileChange(null);
+            }}
+            className="rounded p-1 hover:bg-black/5 dark:hover:bg-white/5 text-xs"
+          >
+            ✕
+          </button>
         </div>
       </div>
 
@@ -219,6 +240,17 @@ export default function DiffCanvas() {
             </div>
           </div>
         </>
+      )}
+
+      {showHistoryDiff && activeFileChange && (
+        <div className="flex-1 overflow-hidden">
+          <DiffEditor height="100%" language={language}
+            original={activeFileChange.original} modified={activeFileChange.modified}
+            theme={isDark ? "vs-dark" : "light"}
+            options={{ renderSideBySide, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 13 }}
+            loading={<div className="flex h-full items-center justify-center text-sm text-[var(--color-text-secondary)]">加载 Diff 引擎中<span className="animate-pulse">...</span></div>}
+          />
+        </div>
       )}
     </aside>
   );

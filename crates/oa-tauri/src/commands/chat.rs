@@ -319,7 +319,14 @@ pub async fn send_message(
                 // 压缩后引擎历史可能比 store 短，偏移不能超过历史长度
                 let skip = prev_count.min(engine.history().len().saturating_sub(1));
                 let mut store = conversation_store.write();
-                for m in engine.history().iter().skip(skip) {
+                let final_assistant_index = engine.history().iter().rposition(|m| {
+                    m.role == oa_core::llm::types::Role::Assistant
+                        && m.content.as_deref() == Some(summary.final_message.as_str())
+                });
+                for (idx, m) in engine.history().iter().enumerate().skip(skip) {
+                    if Some(idx) == final_assistant_index {
+                        continue;
+                    }
                     if let Some(msg) = Message::from_chat_message(m) {
                         if msg.role() == "user" {
                             continue;
@@ -328,6 +335,17 @@ pub async fn send_message(
                             error!("保存历史消息失败：{e}");
                         }
                     }
+                }
+                let final_reasoning = final_assistant_index
+                    .and_then(|idx| engine.history().get(idx))
+                    .and_then(|m| m.reasoning_content.clone());
+                let final_msg = Message::assistant_with_file_changes(
+                    summary.final_message,
+                    final_reasoning,
+                    summary.file_changes,
+                );
+                if let Err(e) = store.append_message(conv_id, final_msg) {
+                    error!("保存最终助手消息失败：{e}");
                 }
             }
             Err(oa_core::error::AgentError::Cancelled) => {
@@ -424,6 +442,7 @@ pub async fn get_conversation_history(
                 Message::Assistant {
                     tool_calls,
                     reasoning_content,
+                    file_changes,
                     ..
                 } => {
                     if !tool_calls.is_empty() {
@@ -445,6 +464,9 @@ pub async fn get_conversation_history(
                     }
                     if let Some(rc) = reasoning_content {
                         json["reasoningContent"] = serde_json::json!(rc);
+                    }
+                    if !file_changes.is_empty() {
+                        json["fileChanges"] = serde_json::json!(file_changes);
                     }
                 }
                 Message::Tool {

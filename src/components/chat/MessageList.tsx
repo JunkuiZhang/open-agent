@@ -11,7 +11,7 @@ import { oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type { Components } from "react-markdown";
 import { useShallow } from "zustand/react/shallow";
 import { useChatStore } from "../../stores/chatStore";
-import type { Message } from "../../types/chat";
+import type { FileChangeRecord, Message } from "../../types/chat";
 import TaskTree from "./TaskTree";
 import {
   branchConversation,
@@ -79,6 +79,56 @@ function MarkdownBody({ text }: { text: string }) {
   );
 }
 
+function formatFileName(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+function FileChangeSummary({ changes }: { changes: FileChangeRecord[] }) {
+  const { setActiveFileChange, setRightPanelOpen } = useChatStore(
+    useShallow((s) => ({
+      setActiveFileChange: s.setActiveFileChange,
+      setRightPanelOpen: s.setRightPanelOpen,
+    })),
+  );
+
+  if (changes.length === 0) return null;
+
+  return (
+    <div className="mt-3 border-t border-[var(--color-border)]/70 pt-2">
+      <div className="mb-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+        文件改动
+      </div>
+      <div className="flex flex-col gap-1">
+        {changes.map((change) => (
+          <button
+            key={`${change.tool_call_id}:${change.path}`}
+            type="button"
+            onClick={() => {
+              setActiveFileChange(change);
+              setRightPanelOpen(true);
+            }}
+            className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs hover:bg-[var(--color-bg-secondary)]"
+            title="查看 Diff"
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-medium text-[var(--color-text)]">
+                {formatFileName(change.path)}
+              </span>
+              <span className="block truncate text-[11px] text-[var(--color-text-secondary)]">
+                {change.path}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
+              <span className="text-green-600">+{change.added_lines}</span>
+              <span className="text-red-600">-{change.removed_lines}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 
 export default function MessageList({
@@ -208,7 +258,12 @@ export default function MessageList({
               {msg.role === "user" ? (
                 <div className="whitespace-pre-wrap">{msg.content}</div>
               ) : (
-                <MarkdownBody text={msg.content} />
+                <>
+                  <MarkdownBody text={msg.content} />
+                  {msg.role === "assistant" && msg.fileChanges && (
+                    <FileChangeSummary changes={msg.fileChanges} />
+                  )}
+                </>
               )}
 
               {/* 分支按钮：悬停显示，当前正在生成的消息不显示 */}

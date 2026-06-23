@@ -9,6 +9,70 @@ use uuid::Uuid;
 
 use crate::llm::types::{ChatMessage, Role, ToolCall};
 
+/// Agent 实际应用的文件改动记录。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FileChangeRecord {
+    pub path: String,
+    pub original: String,
+    pub modified: String,
+    pub added_lines: u32,
+    pub removed_lines: u32,
+    pub tool_call_id: String,
+    pub tool_name: String,
+    pub timestamp: DateTime<Utc>,
+}
+
+impl FileChangeRecord {
+    pub fn new(
+        path: impl Into<String>,
+        original: impl Into<String>,
+        modified: impl Into<String>,
+        tool_call_id: impl Into<String>,
+        tool_name: impl Into<String>,
+    ) -> Self {
+        let original = original.into();
+        let modified = modified.into();
+        let (added_lines, removed_lines) = count_line_delta(&original, &modified);
+        Self {
+            path: path.into(),
+            original,
+            modified,
+            added_lines,
+            removed_lines,
+            tool_call_id: tool_call_id.into(),
+            tool_name: tool_name.into(),
+            timestamp: Utc::now(),
+        }
+    }
+}
+
+fn count_line_delta(original: &str, modified: &str) -> (u32, u32) {
+    let original_lines: Vec<&str> = original.lines().collect();
+    let modified_lines: Vec<&str> = modified.lines().collect();
+    let common = lcs_line_count(&original_lines, &modified_lines) as u32;
+    (
+        modified_lines.len() as u32 - common,
+        original_lines.len() as u32 - common,
+    )
+}
+
+fn lcs_line_count(a: &[&str], b: &[&str]) -> usize {
+    let mut prev = vec![0usize; b.len() + 1];
+    let mut curr = vec![0usize; b.len() + 1];
+    for left in a {
+        for (j, right) in b.iter().enumerate() {
+            curr[j + 1] = if left == right {
+                prev[j] + 1
+            } else {
+                curr[j].max(prev[j + 1])
+            };
+        }
+        std::mem::swap(&mut prev, &mut curr);
+        curr.fill(0);
+    }
+    prev[b.len()]
+}
+
 /// 对话中的消息
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -34,6 +98,9 @@ pub enum Message {
         /// 工具调用列表
         #[serde(default)]
         tool_calls: Vec<ToolCall>,
+        /// 本轮助手实际应用的文件改动
+        #[serde(default)]
+        file_changes: Vec<FileChangeRecord>,
         /// 时间戳
         timestamp: DateTime<Utc>,
     },
@@ -114,6 +181,7 @@ impl Message {
             content: Some(content.into()),
             reasoning_content: None,
             tool_calls: Vec::new(),
+            file_changes: Vec::new(),
             timestamp: Utc::now(),
         }
     }
@@ -125,6 +193,23 @@ impl Message {
             content,
             reasoning_content: None,
             tool_calls,
+            file_changes: Vec::new(),
+            timestamp: Utc::now(),
+        }
+    }
+
+    /// 创建助手消息（含文件改动记录）
+    pub fn assistant_with_file_changes(
+        content: impl Into<String>,
+        reasoning_content: Option<String>,
+        file_changes: Vec<FileChangeRecord>,
+    ) -> Self {
+        Message::Assistant {
+            id: Uuid::new_v4(),
+            content: Some(content.into()),
+            reasoning_content,
+            tool_calls: Vec::new(),
+            file_changes,
             timestamp: Utc::now(),
         }
     }
@@ -199,6 +284,7 @@ impl Message {
                 content: msg.content.clone(),
                 reasoning_content: msg.reasoning_content.clone(),
                 tool_calls: msg.tool_calls.clone().unwrap_or_default(),
+                file_changes: Vec::new(),
                 timestamp: Utc::now(),
             }),
             Role::Tool => {
@@ -266,5 +352,60 @@ impl Conversation {
     /// 将所有消息转换为 ChatMessage 列表（用于 LLM 请求）
     pub fn to_chat_messages(&self) -> Vec<ChatMessage> {
         self.messages.iter().map(|m| m.to_chat_message()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_change_counts_added_and_removed_lines() {
+        let change = FileChangeRecord::new(
+            "/tmp/a.rs",
+            "fn main() {\n    old();\n}\n",
+            "fn main() {\n    new();\n    extra();\n}\n",
+            "call_1",
+            "edit_file",
+        );
+
+        assert_eq!(change.added_lines, 2);
+        assert_eq!(change.removed_lines, 1);
+    }
+
+    #[test]
+    fn assistant_without_file_changes_deserializes_as_empty() {
+        let json = r#"{
+            "type": "Assistant",
+            "id": "00000000-0000-0000-0000-000000000001",
+            "content": "done",
+            "tool_calls": [],
+            "timestamp": "2026-06-24T00:00:00Z"
+        }"#;
+
+        let message: Message = serde_json::from_str(json).expect("old assistant message");
+        match message {
+            Message::Assistant { file_changes, .. } => assert!(file_changes.is_empty()),
+            _ => panic!("expected assistant"),
+        }
+    }
+
+    #[test]
+    fn assistant_with_file_changes_round_trips() {
+        let change = FileChangeRecord::new("src/a.rs", "", "fn main() {}\n", "call_1", "write_file");
+        let message = Message::assistant_with_file_changes("done", None, vec![change]);
+
+        let json = serde_json::to_string(&message).expect("serialize");
+        let restored: Message = serde_json::from_str(&json).expect("deserialize");
+
+        match restored {
+            Message::Assistant { file_changes, .. } => {
+                assert_eq!(file_changes.len(), 1);
+                assert_eq!(file_changes[0].path, "src/a.rs");
+                assert_eq!(file_changes[0].added_lines, 1);
+                assert_eq!(file_changes[0].removed_lines, 0);
+            }
+            _ => panic!("expected assistant"),
+        }
     }
 }

@@ -270,6 +270,7 @@ export function useChat() {
       id: crypto.randomUUID(),
       role: "assistant",
       content: event.content,
+      fileChanges: event.fileChanges,
       timestamp: Date.now(),
     });
     setStreamBuffer("");

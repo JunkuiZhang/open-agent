@@ -285,9 +285,18 @@ impl EventEmitter for TauriEventEmitter {
                     "durationMs": duration_ms,
                 }),
             ),
-            AgentEvent::Message { content, usage } => (
+            AgentEvent::Message {
+                content,
+                usage,
+                file_changes,
+            } => (
                 EVENT_MESSAGE,
-                serde_json::json!({ "role": "assistant", "content": content, "usage": usage }),
+                serde_json::json!({
+                    "role": "assistant",
+                    "content": content,
+                    "usage": usage,
+                    "fileChanges": file_changes,
+                }),
             ),
             AgentEvent::Done(summary) => (
                 EVENT_DONE,

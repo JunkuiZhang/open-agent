@@ -13,6 +13,7 @@ import type {
   AgentState,
   ContextStats,
   ApprovalRequest,
+  FileChangeRecord,
 } from "../types/chat";
 
 /** 浅层比较两个 record 的键值对，替代不可靠的 JSON.stringify */
@@ -40,6 +41,7 @@ interface ChatState {
   
   // 3-Panel Layout States
   pendingApprovals: ApprovalRequest[];
+  activeFileChange: FileChangeRecord | null;
   approvalHistory: ActivityEntry[];
   activityTimeline: ActivityEntry[];
   contextFiles: ContextFileEntry[];
@@ -66,6 +68,7 @@ interface ChatState {
   setTheme: (theme: "light" | "dark" | "system") => void;
   
   addPendingApproval: (approval: ApprovalRequest) => void;
+  setActiveFileChange: (change: FileChangeRecord | null) => void;
   removePendingApproval: (tool: string, args: Record<string, unknown>) => void;
   recordApproval: (entry: ActivityEntry) => void;
   updateLatestApproval: (tool: string, target: string, status: "approved" | "denied") => void;
@@ -99,6 +102,7 @@ export const useChatStore = create<ChatState>((set) => ({
   theme: (localStorage.getItem("theme") as "light" | "dark" | "system") || "light",
   
   pendingApprovals: [],
+  activeFileChange: null,
   approvalHistory: [],
   activityTimeline: [],
   contextFiles: [],
@@ -148,6 +152,8 @@ export const useChatStore = create<ChatState>((set) => ({
       );
       return { pendingApprovals: [...others, approval] };
     }),
+
+  setActiveFileChange: (activeFileChange) => set({ activeFileChange }),
 
   removePendingApproval: (tool, args) =>
     set((state) => ({
@@ -209,6 +215,7 @@ export const useChatStore = create<ChatState>((set) => ({
       lastUsage: null,
       isCompacting: false,
       pendingApprovals: [],
+      activeFileChange: null,
       approvalHistory: [],
       activityTimeline: [],
       contextFiles: [],
