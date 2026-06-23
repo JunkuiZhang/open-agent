@@ -269,3 +269,103 @@ impl ChatMessage {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_normal_deepseek_response() {
+        let response: LlmResponse = serde_json::from_str(
+            r#"{
+                "id": "abc",
+                "object": "chat.completion",
+                "created": 1710000000,
+                "model": "deepseek-chat",
+                "choices": [{
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": "完成"
+                    },
+                    "finish_reason": "stop"
+                }],
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 2,
+                    "total_tokens": 12
+                }
+            }"#,
+        )
+        .expect("valid response");
+
+        assert_eq!(response.model.as_deref(), Some("deepseek-chat"));
+        assert_eq!(response.choices[0].message.content.as_deref(), Some("完成"));
+        assert_eq!(response.usage.unwrap().total_tokens, 12);
+    }
+
+    #[test]
+    fn parses_tool_call_response() {
+        let response: LlmResponse = serde_json::from_str(
+            r#"{
+                "choices": [{
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": null,
+                        "tool_calls": [{
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "read_file",
+                                "arguments": "{\"path\":\"/tmp/a.txt\"}"
+                            }
+                        }]
+                    },
+                    "finish_reason": "tool_calls"
+                }]
+            }"#,
+        )
+        .expect("valid tool response");
+
+        let tool_calls = response.choices[0]
+            .message
+            .tool_calls
+            .as_ref()
+            .expect("tool calls");
+        assert_eq!(tool_calls.len(), 1);
+        assert_eq!(tool_calls[0].id, "call_1");
+        assert_eq!(tool_calls[0].function.name, "read_file");
+        assert_eq!(tool_calls[0].function.arguments, r#"{"path":"/tmp/a.txt"}"#);
+    }
+
+    #[test]
+    fn tool_error_message_round_trips() {
+        let message = ChatMessage::tool("call_1".into(), "文件不存在".into(), true);
+        let json = serde_json::to_value(&message).expect("serialize tool message");
+
+        assert_eq!(json["role"], "tool");
+        assert_eq!(json["tool_call_id"], "call_1");
+        assert_eq!(json["content"], "[工具执行错误] 文件不存在");
+
+        let parsed: ChatMessage = serde_json::from_value(json).expect("deserialize tool message");
+        assert_eq!(parsed.role, Role::Tool);
+        assert_eq!(parsed.tool_call_id.as_deref(), Some("call_1"));
+        assert_eq!(parsed.content.as_deref(), Some("[工具执行错误] 文件不存在"));
+    }
+
+    #[test]
+    fn invalid_response_fixture_fails_to_parse() {
+        let err = serde_json::from_str::<LlmResponse>(
+            r#"{
+                "choices": [{
+                    "index": 0,
+                    "message": "not an object"
+                }]
+            }"#,
+        )
+        .expect_err("invalid response must fail");
+
+        assert!(err.to_string().contains("invalid type"));
+    }
+}

@@ -696,13 +696,7 @@ impl AgentEngine {
                                     message: format!(
                                         "主模型失败（{e}），回退模型也失败（{fb_err}）"
                                     ),
-                                    recoverable: matches!(
-                                        e,
-                                        crate::error::LlmError::RateLimited { .. }
-                                    ) || matches!(
-                                        fb_err,
-                                        crate::error::LlmError::RateLimited { .. }
-                                    ),
+                                    recoverable: e.is_retryable() || fb_err.is_retryable(),
                                 };
                                 emitter.emit(AgentEvent::StateChanged("error"));
                                 Err(AgentError::Llm(fb_err))
@@ -711,7 +705,7 @@ impl AgentEngine {
                     } else {
                         self.state = AgentState::Error {
                             message: e.to_string(),
-                            recoverable: matches!(e, crate::error::LlmError::RateLimited { .. }),
+                            recoverable: e.is_retryable(),
                         };
                         emitter.emit(AgentEvent::StateChanged("error"));
                         Err(AgentError::Llm(e))

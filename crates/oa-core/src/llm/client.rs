@@ -141,7 +141,11 @@ impl LlmClient {
                 }
                 Err(e) => {
                     warn!("请求失败（尝试 {attempt}/{}）：{e}", self.max_retries);
+                    let retryable = e.is_retryable();
                     last_error = Some(e);
+                    if !retryable {
+                        break;
+                    }
                 }
             }
         }
@@ -168,9 +172,9 @@ impl LlmClient {
             .await
             .map_err(|e| {
                 if e.is_timeout() {
-                    LlmError::Http("请求超时".into())
+                    LlmError::Network("请求超时".into())
                 } else if e.is_connect() {
-                    LlmError::Http(format!("连接失败：{e}"))
+                    LlmError::Network(format!("连接失败：{e}"))
                 } else {
                     LlmError::Http(e.to_string())
                 }
@@ -192,17 +196,14 @@ impl LlmClient {
         // 处理其他 HTTP 错误
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(LlmError::Api {
-                status: status.as_u16(),
-                body,
-            });
+            return Err(classify_api_error(status.as_u16(), body));
         }
 
         // 解析成功响应
         let llm_response: LlmResponse = response
             .json()
             .await
-            .map_err(|e| LlmError::Stream(format!("响应解析失败：{e}")))?;
+            .map_err(|e| LlmError::ResponseFormat(format!("响应解析失败：{e}")))?;
 
         Ok(llm_response)
     }
@@ -278,7 +279,11 @@ impl LlmClient {
                 }
                 Err(e) => {
                     warn!("流式请求失败（尝试 {attempt}/{}）：{e}", self.max_retries);
+                    let retryable = e.is_retryable();
                     last_error = Some(e);
+                    if !retryable {
+                        break;
+                    }
                 }
             }
         }
@@ -307,9 +312,9 @@ impl LlmClient {
             .await
             .map_err(|e| {
                 if e.is_timeout() {
-                    LlmError::Http("流式请求超时".into())
+                    LlmError::Network("流式请求超时".into())
                 } else if e.is_connect() {
-                    LlmError::Http(format!("流式连接失败：{e}"))
+                    LlmError::Network(format!("流式连接失败：{e}"))
                 } else {
                     LlmError::Http(e.to_string())
                 }
@@ -329,10 +334,7 @@ impl LlmClient {
 
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(LlmError::Api {
-                status: status.as_u16(),
-                body,
-            });
+            return Err(classify_api_error(status.as_u16(), body));
         }
 
         // 将 SSE 字节流转换为解析后的 StreamChunk 流
@@ -370,7 +372,7 @@ impl LlmClient {
 /// SSE 格式：`data: {...}\n\n`
 /// 跨 TCP 分段的帧会被保留在缓冲区中等待下一个 chunk 补全。
 /// 单行 JSON 解析失败仅 warn 并跳过，不终止整个流。
-fn parse_sse_with_buffer(buffer: &str) -> (Vec<StreamChunk>, String) {
+pub(crate) fn parse_sse_with_buffer(buffer: &str) -> (Vec<StreamChunk>, String) {
     let mut chunks = Vec::new();
     // 找到最后一个完整的 SSE 帧边界（\n\n）
     let last_complete = buffer.rfind("\n\n").map(|p| p + 2).unwrap_or(0);
@@ -398,4 +400,141 @@ fn parse_sse_with_buffer(buffer: &str) -> (Vec<StreamChunk>, String) {
     }
 
     (chunks, leftover)
+}
+
+fn classify_api_error(status: u16, body: String) -> LlmError {
+    let normalized = body.to_lowercase();
+
+    if matches!(status, 401 | 403)
+        || contains_any(
+            &normalized,
+            &[
+                "invalid api key",
+                "unauthorized",
+                "forbidden",
+                "authentication",
+            ],
+        )
+    {
+        return LlmError::Authentication(body);
+    }
+
+    if contains_any(
+        &normalized,
+        &[
+            "insufficient balance",
+            "insufficient_quota",
+            "quota",
+            "billing",
+            "balance",
+        ],
+    ) {
+        return LlmError::QuotaExceeded(body);
+    }
+
+    if matches!(status, 400 | 413)
+        && contains_any(
+            &normalized,
+            &[
+                "context length",
+                "context_length",
+                "maximum context",
+                "max context",
+                "token limit",
+                "too many tokens",
+            ],
+        )
+    {
+        return LlmError::ContextOverflow(body);
+    }
+
+    LlmError::Api { status, body }
+}
+
+fn contains_any(text: &str, needles: &[&str]) -> bool {
+    needles.iter().any(|needle| text.contains(needle))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_authentication_errors() {
+        let err = classify_api_error(401, r#"{"error":{"message":"Invalid API key"}}"#.into());
+        assert!(matches!(err, LlmError::Authentication(_)));
+        assert!(!err.is_retryable());
+    }
+
+    #[test]
+    fn classifies_quota_errors_from_body() {
+        let err = classify_api_error(400, "Insufficient Balance".into());
+        assert!(matches!(err, LlmError::QuotaExceeded(_)));
+        assert!(!err.is_retryable());
+    }
+
+    #[test]
+    fn classifies_context_overflow_errors() {
+        let err = classify_api_error(
+            400,
+            "This model's maximum context length is 65536 tokens".into(),
+        );
+        assert!(matches!(err, LlmError::ContextOverflow(_)));
+        assert!(!err.is_retryable());
+    }
+
+    #[test]
+    fn keeps_server_errors_retryable_api_errors() {
+        let err = classify_api_error(503, "upstream unavailable".into());
+        assert!(matches!(err, LlmError::Api { status: 503, .. }));
+        assert!(err.is_retryable());
+    }
+
+    #[test]
+    fn parses_streaming_reasoning_and_tool_call_delta() {
+        let frame = concat!(
+            "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"先检查\",\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\"}}]},\"finish_reason\":null}]}\n\n",
+            "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"pwd\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n",
+            "data: [DONE]\n\n",
+        );
+
+        let (chunks, leftover) = parse_sse_with_buffer(frame);
+
+        assert!(leftover.is_empty());
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(
+            chunks[0].choices[0].delta.reasoning_content.as_deref(),
+            Some("先检查")
+        );
+        let first_call = chunks[0].choices[0]
+            .delta
+            .tool_calls
+            .as_ref()
+            .expect("tool call delta")
+            .first()
+            .expect("first delta");
+        assert_eq!(first_call.id.as_deref(), Some("call_1"));
+        assert_eq!(
+            first_call.function.as_ref().and_then(|f| f.name.as_deref()),
+            Some("bash")
+        );
+        assert_eq!(
+            chunks[1].choices[0].delta.tool_calls.as_ref().unwrap()[0]
+                .function
+                .as_ref()
+                .and_then(|f| f.arguments.as_deref()),
+            Some("\"pwd\"}")
+        );
+    }
+
+    #[test]
+    fn keeps_incomplete_sse_frame_as_leftover() {
+        let (chunks, leftover) = parse_sse_with_buffer(
+            "data: {\"id\":\"1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}]}\n\n\
+             data: {\"id\":\"2\"",
+        );
+
+        assert_eq!(chunks.len(), 1);
+        assert!(leftover.starts_with("data: {\"id\":\"2\""));
+    }
 }

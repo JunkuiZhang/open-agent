@@ -45,6 +45,26 @@ pub enum LlmError {
     #[error("HTTP 错误：{0}")]
     Http(String),
 
+    /// 网络连接或超时错误
+    #[error("网络错误：{0}")]
+    Network(String),
+
+    /// API Key 无效或权限不足
+    #[error("认证失败：{0}")]
+    Authentication(String),
+
+    /// 余额不足或配额耗尽
+    #[error("额度不足：{0}")]
+    QuotaExceeded(String),
+
+    /// 请求上下文超过模型窗口
+    #[error("上下文超限：{0}")]
+    ContextOverflow(String),
+
+    /// 响应格式不符合预期
+    #[error("响应格式错误：{0}")]
+    ResponseFormat(String),
+
     /// API 返回错误
     #[error("API 返回错误：{status} - {body}")]
     Api { status: u16, body: String },
@@ -56,6 +76,23 @@ pub enum LlmError {
     /// 流错误
     #[error("流错误：{0}")]
     Stream(String),
+}
+
+impl LlmError {
+    /// 是否值得自动重试。
+    ///
+    /// 鉴权、余额、上下文窗口和响应格式错误通常需要用户或代码修正，
+    /// 重试只会放大延迟和配额消耗。
+    pub fn is_retryable(&self) -> bool {
+        match self {
+            Self::Network(_) | Self::Http(_) | Self::RateLimited { .. } | Self::Stream(_) => true,
+            Self::Api { status, .. } => *status >= 500,
+            Self::Authentication(_)
+            | Self::QuotaExceeded(_)
+            | Self::ContextOverflow(_)
+            | Self::ResponseFormat(_) => false,
+        }
+    }
 }
 
 /// 配置错误
