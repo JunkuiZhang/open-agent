@@ -5,6 +5,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "check:frontend": "tsc && vite build",
+    "check:core": "cargo test -p oa-core",
+    "check:tauri": "cargo check -p oa-tauri",
+    "verify": "bun run check:frontend && cargo test && cargo check -p oa-tauri",
     "preview": "vite preview",
     "tauri": "tauri"
   },
