@@ -104,6 +104,12 @@ export interface ContextStats {
     tools: number;
     messages: number;
   };
+  metrics?: {
+    toolSuccessCount: number;
+    toolErrorCount: number;
+    compactionCount: number;
+    errorType?: string | null;
+  };
 }
 
 /** 工具审批请求 */

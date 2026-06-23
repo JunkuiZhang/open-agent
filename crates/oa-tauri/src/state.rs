@@ -301,6 +301,12 @@ impl EventEmitter for TauriEventEmitter {
                         "tools": summary.token_breakdown.tools,
                         "messages": summary.token_breakdown.messages,
                     },
+                    "metrics": {
+                        "toolSuccessCount": summary.metrics.tool_success_count,
+                        "toolErrorCount": summary.metrics.tool_error_count,
+                        "compactionCount": summary.metrics.compaction_count,
+                        "errorType": summary.metrics.error_type,
+                    },
                 }),
             ),
             AgentEvent::Error {

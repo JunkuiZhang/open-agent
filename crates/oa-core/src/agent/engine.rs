@@ -154,6 +154,17 @@ pub struct RunSummary {
     pub elapsed_ms: u64,
     /// 执行的工具调用次数
     pub tool_calls_count: u32,
+    /// 本轮运行指标
+    pub metrics: RunMetrics,
+}
+
+/// Agent 单轮运行指标。
+#[derive(Debug, Clone, Default)]
+pub struct RunMetrics {
+    pub tool_success_count: u32,
+    pub tool_error_count: u32,
+    pub compaction_count: u32,
+    pub error_type: Option<String>,
 }
 
 /// 上下文 token 用量分解
@@ -557,6 +568,8 @@ impl AgentEngine {
         let start = Instant::now();
         let mut total_usage = TokenUsage::default();
         let mut tool_calls_count = 0u32;
+        let mut compaction_count = 0u32;
+        let run_history_start = self.history.len();
 
         // 添加系统提示词（仅当历史中不存在 system 消息时）
         let has_system = self
@@ -633,7 +646,7 @@ impl AgentEngine {
             }
 
             // 压缩历史（如果需要，可能调用 LLM 生成摘要）
-            self.compact_if_needed(emitter.clone()).await?;
+            compaction_count += self.compact_if_needed(emitter.clone()).await?;
 
             // ── 思考阶段 ──
             let request_id = Uuid::new_v4();
@@ -1933,6 +1946,8 @@ impl AgentEngine {
                 &total_usage,
                 final_usage.as_ref(),
                 tool_calls_count,
+                compaction_count,
+                run_history_start,
                 start,
                 emitter.clone(),
             );
@@ -1953,6 +1968,8 @@ impl AgentEngine {
             &total_usage,
             Some(&total_usage),
             tool_calls_count,
+            compaction_count,
+            run_history_start,
             start,
             emitter.clone(),
         )
@@ -1966,6 +1983,8 @@ impl AgentEngine {
         round_usage: &TokenUsage,
         message_usage: Option<&TokenUsage>,
         tool_calls_count: u32,
+        compaction_count: u32,
+        run_history_start: usize,
         start: Instant,
         emitter: std::sync::Arc<dyn EventEmitter + Send + Sync>,
     ) -> Result<RunSummary, AgentError> {
@@ -1978,6 +1997,7 @@ impl AgentEngine {
         });
 
         let (ctx_total, breakdown) = self.compute_context_stats();
+        let metrics = self.compute_run_metrics(run_history_start, compaction_count, None);
         let summary = RunSummary {
             conversation_id: self.conversation_id,
             final_message: final_text.to_string(),
@@ -1987,6 +2007,7 @@ impl AgentEngine {
             context_window_size: self.context_config.window_size,
             elapsed_ms: start.elapsed().as_millis() as u64,
             tool_calls_count,
+            metrics,
         };
 
         emitter.emit(AgentEvent::Message {
@@ -2009,6 +2030,36 @@ impl AgentEngine {
         );
 
         Ok(summary)
+    }
+
+    fn compute_run_metrics(
+        &self,
+        run_history_start: usize,
+        compaction_count: u32,
+        error_type: Option<String>,
+    ) -> RunMetrics {
+        let mut metrics = RunMetrics {
+            compaction_count,
+            error_type,
+            ..RunMetrics::default()
+        };
+
+        for msg in self.history.iter().skip(run_history_start) {
+            if msg.role != crate::llm::types::Role::Tool {
+                continue;
+            }
+            if msg
+                .content
+                .as_deref()
+                .is_some_and(|content| content.starts_with("[工具执行错误]"))
+            {
+                metrics.tool_error_count += 1;
+            } else {
+                metrics.tool_success_count += 1;
+            }
+        }
+
+        metrics
     }
 
     /// 调用 LLM 生成对话摘要
@@ -2052,7 +2103,8 @@ impl AgentEngine {
     async fn compact_if_needed(
         &mut self,
         emitter: std::sync::Arc<dyn EventEmitter + Send + Sync>,
-    ) -> Result<(), AgentError> {
+    ) -> Result<u32, AgentError> {
+        let mut compaction_count = 0;
         let total_tokens = self.token_counter.count_messages(&self.history);
         let caps = DeepSeekModelCapabilities::for_model(self.llm_client.model());
         let threshold =
@@ -2077,11 +2129,12 @@ impl AgentEngine {
             // Reset circuit breaker if any layer succeeded
             if results.iter().any(|r| r.did_compact) {
                 self.compaction_pipeline.breaker().reset();
+                compaction_count += results.iter().filter(|r| r.did_compact).count() as u32;
             }
         }
 
         if total_tokens < threshold {
-            return Ok(());
+            return Ok(compaction_count);
         }
 
         debug!("触发上下文压缩：{total_tokens} tokens，阈值 {threshold} tokens");
@@ -2134,7 +2187,7 @@ impl AgentEngine {
                     // 消息太少不值得摘要，跳过
                     info!("消息太少，跳过 LLM 摘要");
                     emitter.emit(AgentEvent::Compacted(total_tokens));
-                    return Ok(());
+                    return Ok(compaction_count);
                 }
 
                 let summary_text = match self.generate_summary(&to_summarize).await {
@@ -2165,6 +2218,7 @@ impl AgentEngine {
                 let new_tokens = self.token_counter.count_messages(&self.history);
                 info!("上下文压缩完成：{total_tokens} → {new_tokens} tokens");
                 emitter.emit(AgentEvent::Compacted(new_tokens));
+                compaction_count += 1;
             }
             CompactionStrategy::DropOldest => {
                 let keep = self
@@ -2241,11 +2295,14 @@ impl AgentEngine {
                         "上下文压缩完成（DropOldest）：剩余 {} 条消息",
                         self.history.len()
                     );
+                    let new_tokens = self.token_counter.count_messages(&self.history);
+                    emitter.emit(AgentEvent::Compacted(new_tokens));
+                    compaction_count += 1;
                 }
             }
         }
 
-        Ok(())
+        Ok(compaction_count)
     }
 }
 

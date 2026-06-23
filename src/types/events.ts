@@ -45,6 +45,12 @@ export interface AgentDoneEvent {
     tools: number;
     messages: number;
   };
+  metrics: {
+    toolSuccessCount: number;
+    toolErrorCount: number;
+    compactionCount: number;
+    errorType?: string | null;
+  };
 }
 
 /** 错误事件 */

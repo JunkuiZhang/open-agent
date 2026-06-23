@@ -127,6 +127,32 @@ export default function ContextStatsPopup({
             </>
           )}
 
+          {lastUsage.metrics && (
+            <>
+              <div className="mb-2 border-t border-[var(--color-border)]" />
+              <div className="space-y-1">
+                <div className="flex justify-between">
+                  <span>工具成功</span>
+                  <span className="font-mono">{lastUsage.metrics.toolSuccessCount}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>工具失败</span>
+                  <span className="font-mono">{lastUsage.metrics.toolErrorCount}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>压缩次数</span>
+                  <span className="font-mono">{lastUsage.metrics.compactionCount}</span>
+                </div>
+                {lastUsage.metrics.errorType && (
+                  <div className="flex justify-between">
+                    <span>错误类型</span>
+                    <span>{lastUsage.metrics.errorType}</span>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
           <div className="mb-2 border-t border-[var(--color-border)]" />
           <div className="space-y-1">
             <div className="flex justify-between">
