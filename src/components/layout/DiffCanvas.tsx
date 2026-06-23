@@ -243,14 +243,21 @@ export default function DiffCanvas() {
       )}
 
       {showHistoryDiff && activeFileChange && (
-        <div className="flex-1 overflow-hidden">
-          <DiffEditor height="100%" language={language}
-            original={activeFileChange.original} modified={activeFileChange.modified}
-            theme={isDark ? "vs-dark" : "light"}
-            options={{ renderSideBySide, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 13 }}
-            loading={<div className="flex h-full items-center justify-center text-sm text-[var(--color-text-secondary)]">加载 Diff 引擎中<span className="animate-pulse">...</span></div>}
-          />
-        </div>
+        <>
+          {(activeFileChange.original_truncated || activeFileChange.modified_truncated) && (
+            <div className="border-b border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-700 dark:text-yellow-300">
+              这个历史 Diff 内容较大，已截断保存；增删行统计仍基于完整内容。
+            </div>
+          )}
+          <div className="flex-1 overflow-hidden">
+            <DiffEditor height="100%" language={language}
+              original={activeFileChange.original} modified={activeFileChange.modified}
+              theme={isDark ? "vs-dark" : "light"}
+              options={{ renderSideBySide, readOnly: true, minimap: { enabled: false }, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 13 }}
+              loading={<div className="flex h-full items-center justify-center text-sm text-[var(--color-text-secondary)]">加载 Diff 引擎中<span className="animate-pulse">...</span></div>}
+            />
+          </div>
+        </>
       )}
     </aside>
   );

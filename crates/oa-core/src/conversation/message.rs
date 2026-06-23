@@ -9,12 +9,19 @@ use uuid::Uuid;
 
 use crate::llm::types::{ChatMessage, Role, ToolCall};
 
+const MAX_FILE_CHANGE_CONTENT_BYTES: usize = 80_000;
+const MAX_LINE_DELTA_CELLS: usize = 2_000_000;
+
 /// Agent 实际应用的文件改动记录。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileChangeRecord {
     pub path: String,
     pub original: String,
     pub modified: String,
+    #[serde(default)]
+    pub original_truncated: bool,
+    #[serde(default)]
+    pub modified_truncated: bool,
     pub added_lines: u32,
     pub removed_lines: u32,
     pub tool_call_id: String,
@@ -33,10 +40,14 @@ impl FileChangeRecord {
         let original = original.into();
         let modified = modified.into();
         let (added_lines, removed_lines) = count_line_delta(&original, &modified);
+        let (original, original_truncated) = truncate_file_change_content(original);
+        let (modified, modified_truncated) = truncate_file_change_content(modified);
         Self {
             path: path.into(),
             original,
             modified,
+            original_truncated,
+            modified_truncated,
             added_lines,
             removed_lines,
             tool_call_id: tool_call_id.into(),
@@ -49,11 +60,32 @@ impl FileChangeRecord {
 fn count_line_delta(original: &str, modified: &str) -> (u32, u32) {
     let original_lines: Vec<&str> = original.lines().collect();
     let modified_lines: Vec<&str> = modified.lines().collect();
-    let common = lcs_line_count(&original_lines, &modified_lines) as u32;
+    let common = bounded_common_line_count(&original_lines, &modified_lines) as u32;
     (
         modified_lines.len() as u32 - common,
         original_lines.len() as u32 - common,
     )
+}
+
+fn bounded_common_line_count(a: &[&str], b: &[&str]) -> usize {
+    if a.len().saturating_mul(b.len()) <= MAX_LINE_DELTA_CELLS {
+        return lcs_line_count(a, b);
+    }
+
+    let mut prefix = 0;
+    while prefix < a.len() && prefix < b.len() && a[prefix] == b[prefix] {
+        prefix += 1;
+    }
+
+    let mut suffix = 0;
+    while suffix + prefix < a.len()
+        && suffix + prefix < b.len()
+        && a[a.len() - 1 - suffix] == b[b.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+
+    prefix + suffix
 }
 
 fn lcs_line_count(a: &[&str], b: &[&str]) -> usize {
@@ -71,6 +103,28 @@ fn lcs_line_count(a: &[&str], b: &[&str]) -> usize {
         curr.fill(0);
     }
     prev[b.len()]
+}
+
+fn truncate_file_change_content(content: String) -> (String, bool) {
+    if content.len() <= MAX_FILE_CHANGE_CONTENT_BYTES {
+        return (content, false);
+    }
+
+    let mut end = MAX_FILE_CHANGE_CONTENT_BYTES.min(content.len());
+    while end > 0 && !content.is_char_boundary(end) {
+        end -= 1;
+    }
+    if let Some(last_newline) = content[..end].rfind('\n') {
+        end = last_newline + 1;
+    }
+
+    let omitted = content.len() - end;
+    let mut truncated = content[..end].to_string();
+    truncated.push_str(&format!(
+        "\n... [{omitted} 字节已省略，历史 Diff 仅保留前 {} 字节] ...\n",
+        MAX_FILE_CHANGE_CONTENT_BYTES
+    ));
+    (truncated, true)
 }
 
 /// 对话中的消息
@@ -391,6 +445,25 @@ mod tests {
     }
 
     #[test]
+    fn old_file_change_records_default_truncation_flags() {
+        let json = r#"{
+            "path": "src/a.rs",
+            "original": "",
+            "modified": "fn main() {}\n",
+            "added_lines": 1,
+            "removed_lines": 0,
+            "tool_call_id": "call_1",
+            "tool_name": "write_file",
+            "timestamp": "2026-06-24T00:00:00Z"
+        }"#;
+
+        let change: FileChangeRecord = serde_json::from_str(json).expect("old file change record");
+
+        assert!(!change.original_truncated);
+        assert!(!change.modified_truncated);
+    }
+
+    #[test]
     fn assistant_with_file_changes_round_trips() {
         let change = FileChangeRecord::new("src/a.rs", "", "fn main() {}\n", "call_1", "write_file");
         let message = Message::assistant_with_file_changes("done", None, vec![change]);
@@ -404,8 +477,24 @@ mod tests {
                 assert_eq!(file_changes[0].path, "src/a.rs");
                 assert_eq!(file_changes[0].added_lines, 1);
                 assert_eq!(file_changes[0].removed_lines, 0);
+                assert!(!file_changes[0].original_truncated);
+                assert!(!file_changes[0].modified_truncated);
             }
             _ => panic!("expected assistant"),
         }
+    }
+
+    #[test]
+    fn file_change_truncates_large_content_but_keeps_line_counts() {
+        let original = "same\n";
+        let modified = format!("same\n{}", "x\n".repeat(90_000));
+
+        let change = FileChangeRecord::new("src/large.txt", original, modified, "call_1", "write_file");
+
+        assert!(!change.original_truncated);
+        assert!(change.modified_truncated);
+        assert!(change.modified.len() < 81_000);
+        assert_eq!(change.added_lines, 90_000);
+        assert_eq!(change.removed_lines, 0);
     }
 }

@@ -55,6 +55,8 @@ export interface FileChangeRecord {
   path: string;
   original: string;
   modified: string;
+  original_truncated?: boolean;
+  modified_truncated?: boolean;
   added_lines: number;
   removed_lines: number;
   tool_call_id: string;
