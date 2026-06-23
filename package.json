@@ -6,9 +6,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "check:frontend": "tsc && vite build",
+    "test:frontend": "vitest run",
     "check:core": "cargo test -p oa-core",
     "check:tauri": "cargo check -p oa-tauri",
-    "verify": "bun run check:frontend && cargo test && cargo check -p oa-tauri",
+    "verify": "bun run check:frontend && bun run test:frontend && cargo test && cargo check -p oa-tauri",
     "preview": "vite preview",
     "tauri": "tauri"
   },
@@ -26,14 +27,19 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/react-syntax-highlighter": "^15.5.13",
     "@vitejs/plugin-react": "^4.0.0",
     "autoprefixer": "^10.0.0",
+    "jsdom": "^29.1.1",
     "postcss": "^8.0.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "vitest": "^4.1.9"
   }
 }
